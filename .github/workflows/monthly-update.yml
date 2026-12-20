@@ -1,0 +1,67 @@
+name: Monthly Open Data Refresh & GDPR Deploy
+
+on:
+  schedule:
+    # Run automatically on the 10th of every month at 05:00 UTC
+    - cron: '0 5 10 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monthly-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node 20 (JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run automated Open Data refresh & mandatory GDPR gate
+        run: |
+          python scripts/auto_monthly_refresh.py
+          node --check app/app.js
+          node --check app/lib/docx_export.js
+
+      - name: Commit updated datasets to main & deploy app/ to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add app/peers_elections.js app/build_meta.js
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+
+          STAMP=$(date -u +"%Y-%m-%d")
+          git commit -m "Automated monthly Open Data refresh & GDPR check ($STAMP)"
+          git push origin main
+
+          # Sync app/ cleanly to gh-pages branch
+          git fetch origin gh-pages:gh-pages
+          git worktree add /tmp/gh-pages-deploy gh-pages
+          cp -r app/* /tmp/gh-pages-deploy/
+          cd /tmp/gh-pages-deploy
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy monthly Open Data refresh ($STAMP)"
+            git push origin gh-pages
+          fi
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove /tmp/gh-pages-deploy --force

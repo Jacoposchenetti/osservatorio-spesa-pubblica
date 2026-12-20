@@ -8,6 +8,9 @@
   const RADAR = window.ANAC_RADAR || { meta: {}, byComune: {}, entities: [], splits: [], suppliers: [], cases: [] };
   const PUBFIN = window.PUBLIC_FINANCE || { meta: {}, oslByComune: {}, pccByCf: {}, macro: [] };
   const SECTORS_DATA = window.ANAC_SECTORS || { meta: {}, sectors: [] };
+  const ECON_DATA = window.ANAC_ECONOMETRICS || { meta: {}, bunching: {}, overruns: {} };
+  const PEERS_EL = window.PEERS_ELECTIONS || { meta: {}, elections: {}, cycle: [], clusters: [], peers: {}, topOutliers: [], commissariati: [] };
+  const PNRR_SUB = window.ANAC_PNRR_SUB || { meta: {}, subappalti: {}, pnrr: {} };
   const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
   const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
   const REV_LABELS = EXTRAS.meta.revLabels || [];
@@ -377,6 +380,7 @@
     expSortDir: 'desc',
     expPage: 1,
     expPageSize: 50,
+    expSubView: 'table', // 'table' | 'peers' | 'elections'
     dossierCat: 'all',
     currentDrawerMuni: null,
     drawerHistMetric: 'l1',
@@ -397,6 +401,17 @@
     anacSort: {}, // viewKey -> { col, dir: 'asc'|'desc' }
     anacSectorId: 'PSICOLOGIA',
     anacSectorSub: 'cigs',
+    anacEconRegime: 'sf140',
+    anacEconOverMode: 'delay',
+    anacEconTbl: 'bunch',
+    netFocusType: 'ent',
+    netFocusCf: '',
+    netHistory: [],
+    netTbl: 'mono',
+    netExcludeTypos: true,
+    anacPnrrTbl: 'pnrr_ents',
+    anacPnrrMode: 'reg',
+    anacSubMode: 'reg',
     anacPage: 1,
     compareIds: loadLocalJson('obc_compare_v1', []),
     watchlist: loadLocalJson('obc_watchlist_v1', {}), // { id: { note: '', addedAt: ts } }
@@ -894,6 +909,13 @@
   let anacTopChart = null;
   let expDistChart = null;
   let expTopChart = null;
+  let econBunchChart = null;
+  let econBunchRegChart = null;
+  let econOverChart = null;
+  let peerDistChart = null;
+  let elecCycleChart = null;
+  let pnrrMainChart = null;
+  let subMainChart = null;
 
   // =========================================================================
   // Editorial 2x Retina PNG Exporter (charts + Italy map with header/footer)
@@ -1390,7 +1412,25 @@
       let metricUnit = '€ M';
       let titleTxt = 'Top 10 nella selezione corrente';
       let barClr = '#1e3a8a';
-      if (sv === 'sectors') {
+      if (sv === 'pnrr') {
+        const prows = getFilteredPnrrRows('pnrr_ents').slice(0, 10);
+        titleTxt = 'Top 10 Enti Attuatori PNRR (€ M)';
+        metricUnit = '€ M';
+        barClr = '#0284c7';
+        items = prows.map(e => ({ lbl: e.n.slice(0, 24), val: +(e.eur / 1e6).toFixed(1), full: `${e.n}: ${fmtEur(e.eur)} (${e.finePct}% conclusi)` }));
+      } else if (sv === 'network') {
+        const nrows = getFilteredNetRows('bridges').slice(0, 10);
+        titleTxt = 'Top 10 Fornitori Ponte (N° Enti collegati)';
+        metricUnit = 'enti';
+        barClr = '#d97706';
+        items = nrows.map(s => ({ lbl: s.n.slice(0, 24), val: s.deg, full: `${s.n}: ${s.deg} enti nel grafo (${fmtEur(s.eur)})` }));
+      } else if (sv === 'econ') {
+        const erows = getFilteredEconRows('bunch').slice(0, 10);
+        titleTxt = 'Top 10 Enti · Indice Bunching (×)';
+        metricUnit = '×';
+        barClr = '#dc2626';
+        items = erows.map(e => ({ lbl: e.n.slice(0, 24), val: e.ratio, full: `${e.n}: ${e.ratio}× (${e.below} diretti sotto vs ${e.above} sopra)` }));
+      } else if (sv === 'sectors') {
         const sec = projectSectorForRange(getActiveSector());
         const srows = getFilteredSectorRows(sec, 'cigs').slice(0, 10);
         titleTxt = `Top 10 bandi · ${sec ? sec.short : 'Settore'}`;
@@ -2297,7 +2337,225 @@
     });
   }
 
+  function getFilteredPeerRows() {
+    const q = normTxt(state.expSearch.trim());
+    const base = (PEERS_EL.topOutliers || []).filter(o => {
+      if (state.geoRegion && o.reg !== state.geoRegion) return false;
+      if (state.expMinPop && o.pop < state.expMinPop) return false;
+      if (q && textMatchRank(o.ente, q, `${o.sigla} ${o.reg} ${o.ck}`) >= 99) return false;
+      return true;
+    });
+    return applyAnacSort('exp_peers', base);
+  }
+
+  function getFilteredCommRows() {
+    const q = normTxt(state.expSearch.trim());
+    const base = (PEERS_EL.commissariati || []).filter(c => {
+      if (state.geoRegion && c.reg !== state.geoRegion) return false;
+      if (state.expMinPop && c.pop < state.expMinPop) return false;
+      if (q && textMatchRank(c.ente, q, `${c.sigla} ${c.reg} ${c.car}`) >= 99) return false;
+      return true;
+    });
+    return applyAnacSort('exp_comm', base);
+  }
+
+  function renderExplorerSpecialView(slot) {
+    const esv = state.expSubView;
+    const scope = state.geoProvince ? `Prov. ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const metricsMeta = PEERS_EL.meta?.metrics || [];
+
+    if (esv === 'peers') {
+      const rows = getFilteredPeerRows();
+      const byMetric = metricsMeta.map((mm, idx) => ({
+        lbl: mm.lbl,
+        cnt: rows.filter(r => r.topIdx === idx).length
+      }));
+      slot.innerHTML = `
+        <div class="viz-card" style="margin-bottom:14px;">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">MOTORE "GEMELLI STATISTICI" · Z-SCORE ROBUSTO (MAD) SU 15 CLUSTER</div>
+              <div class="viz-title" id="peer-dist-title">Comuni outlier rispetto ai propri "Gemelli Statistici" — ${escHtml(scope)}</div>
+              <div class="viz-sub" id="peer-dist-sub">${fmtInt(rows.length)} comuni con scostamento Z &ge; +3,0 rispetto alla mediana dei pari (stessa Macro-Area e fascia demografica).</div>
+            </div>
+            <div class="viz-actions">
+              <button type="button" class="btn-png" data-dl-chart="peerDist" title="Scarica grafico PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="peerDist" title="Aggiungi grafico a un Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:230px;"><canvas id="peer-dist-chart"></canvas></div>
+        </div>
+
+        <div class="table-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('exp_peers', 'ente', 'Comune')}${thS('exp_peers', 'reg', 'Regione')}${thS('exp_peers', 'pop', 'Abitanti', 'num')}
+            <th>Cluster Gemelli</th><th>Voce più anomala</th>
+            ${thS('exp_peers', 'val', 'Valore Comune', 'num')}${thS('exp_peers', 'med', 'Mediana Gemelli', 'num')}
+            ${thS('exp_peers', 'maxZ', 'Z-score', 'num')}${thS('exp_peers', 'anomCnt', 'Outlier /7', 'num')}${thS('exp_peers', 'eyr', 'Elezioni', 'num')}
+          </tr></thead>
+          <tbody>${rows.slice(0, 80).map(o => {
+            const mm = metricsMeta[o.topIdx] || { lbl: 'Spesa', unit: '' };
+            return `<tr data-id="${o.id}" style="cursor:pointer;">
+              <td><strong>${escHtml(o.ente)}</strong> <span style="color:var(--subtle);">(${escHtml(o.sigla)})</span>${o.comm ? ' <span class="badge b-purple">Comm.</span>' : ''}</td>
+              <td>${escHtml(o.reg)}</td>
+              <td class="num">${fmtInt(o.pop)}</td>
+              <td style="font-size:11.5px; color:var(--muted);">${escHtml(o.ck.replace('|', ' · '))} <small>(n=${o.nPeers})</small></td>
+              <td><span class="badge b-slate">${escHtml(mm.lbl)}</span></td>
+              <td class="num"><strong style="color:var(--danger);">${mm.unit === '%' ? o.val.toFixed(1) + '%' : '€ ' + fmtInt(Math.round(o.val))}</strong></td>
+              <td class="num">${mm.unit === '%' ? o.med.toFixed(1) + '%' : '€ ' + fmtInt(Math.round(o.med))}</td>
+              <td class="num"><strong style="color:var(--danger);">+${o.maxZ.toFixed(1)}&sigma;</strong></td>
+              <td class="num"><strong>${o.anomCnt}/7</strong></td>
+              <td class="num">${o.eyr || '—'}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`;
+
+      const pCanvas = document.getElementById('peer-dist-chart');
+      if (pCanvas) {
+        if (peerDistChart) peerDistChart.destroy();
+        peerDistChart = new Chart(pCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: byMetric.map(x => x.lbl),
+            datasets: [{
+              label: 'Comuni outlier (voce principale)',
+              data: byMetric.map(x => x.cnt),
+              backgroundColor: ['#1e3a8a', '#0284c7', '#059669', '#d97706', '#ea580c', '#dc2626', '#7c3aed'],
+              borderRadius: 4
+            }]
+          },
+          options: {
+            devicePixelRatio: 3,
+            indexAxis: 'y',
+            animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${fmtInt(c.parsed.x)} comuni outlier` } } },
+            scales: {
+              x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { precision: 0, font: { size: 10 } } },
+              y: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' } } }
+            }
+          }
+        });
+      }
+      slot.querySelectorAll('tbody tr[data-id]').forEach(tr => {
+        tr.onclick = () => openDrawerById(tr.dataset.id);
+      });
+      bindAnacSortHeaders(slot);
+      return;
+    }
+
+    // esv === 'elections'
+    const commRows = getFilteredCommRows();
+    const cyc = PEERS_EL.cycle || [];
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Comuni con date Viminale DAIT</div><div class="kpi-val" style="color:var(--navy-900);">${fmtInt(PEERS_EL.meta?.matchedElections || 0)}</div><div class="kpi-sub">Anagrafe Sindaci aggiornata al ${escHtml(PEERS_EL.meta?.viminaleDate || '2026')}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Picco pre-elettorale (t&minus;1)</div><div class="kpi-val" style="color:var(--danger);">+${cyc[1]?.totUPct || 0}%</div><div class="kpi-sub">Uscite totali de-trendate vs baseline (+${cyc[3]?.totUPct || 0}% a t+1)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Spesa Corrente pre-voto (t&minus;1)</div><div class="kpi-val" style="color:var(--warn);">+${cyc[1]?.u1Pct || 0}%</div><div class="kpi-sub">Scende a +${cyc[3]?.u1Pct || 0}% nell'anno post-elettorale (t+1)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Comuni Commissariati (${escHtml(scope)})</div><div class="kpi-val" style="color:#7c3aed;">${fmtInt(commRows.length)}</div><div class="kpi-sub">Organi straordinari in carica (Viminale DAIT)</div></div>
+      </div>
+
+      <div class="viz-card" style="margin-bottom:14px;">
+        <div class="viz-head">
+          <div>
+            <div class="viz-kicker">ECONOMETRIA POLITICA · CICLO ELETTORALE DELLA SPESA (7.770 COMUNI · SIOPE 2017–2025)</div>
+            <div class="viz-title" id="elec-cycle-title">Andamento spesa comunale attorno all'anno delle elezioni (t&minus;2 &rarr; t+2)</div>
+            <div class="viz-sub" id="elec-cycle-sub">Variazione % media de-trendata rispetto alla mediana del singolo comune: picco nell'anno pre-elettorale (t&minus;1) e frenata post-voto (t+1).</div>
+          </div>
+          <div class="viz-actions">
+            <button type="button" class="btn-png" data-dl-chart="elecCycle" title="Scarica infografica PNG">&#8595; PNG</button>
+            <button type="button" class="btn-add-rep" data-rep-chart="elecCycle" title="Aggiungi grafico a un Report">+ Report</button>
+          </div>
+        </div>
+        <div class="viz-canvas-wrap" style="height:260px;"><canvas id="elec-cycle-chart"></canvas></div>
+      </div>
+
+      <div class="card-title" style="margin-bottom:8px;">
+        <span>Comuni attualmente Commissariati — Organi Straordinari Viminale DAIT (${commRows.length})</span>
+        <span class="card-sub">Clicca una riga per aprire la Scheda Comune con i marker elettorali e di commissariamento.</span>
+      </div>
+      <div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('exp_comm', 'ente', 'Comune')}${thS('exp_comm', 'reg', 'Regione')}${thS('exp_comm', 'pop', 'Abitanti', 'num')}
+          ${thS('exp_comm', 'car', 'Organo Straordinario')}${thS('exp_comm', 'dt', 'In carica dal')}
+          ${thS('exp_comm', 'l1', 'Fido scoperto L1', 'num')}${thS('exp_comm', 'nacPct', 'Spesa opaca', 'num')}${thS('exp_comm', 'maxZ', 'Max Z Gemelli', 'num')}
+        </tr></thead>
+        <tbody>${commRows.map(c => `<tr data-id="${c.id}" style="cursor:pointer;">
+          <td><strong>${escHtml(c.ente)}</strong> <span style="color:var(--subtle);">(${escHtml(c.sigla)})</span></td>
+          <td>${escHtml(c.reg)}</td>
+          <td class="num">${fmtInt(c.pop)}</td>
+          <td><span class="badge b-purple">${escHtml(c.car)}</span></td>
+          <td>${escHtml(c.dt || '—')}</td>
+          <td class="num">${c.l1 > 0 ? `<strong style="color:var(--danger);">${fmtEur(c.l1)}</strong>` : '—'}</td>
+          <td class="num">${c.nacPct.toFixed(1)}%</td>
+          <td class="num">${c.maxZ >= 2.5 ? `<strong style="color:var(--danger);">+${c.maxZ.toFixed(1)}&sigma;</strong>` : `+${c.maxZ.toFixed(1)}&sigma;`}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+
+    const cCanvas = document.getElementById('elec-cycle-chart');
+    if (cCanvas && cyc.length) {
+      if (elecCycleChart) elecCycleChart.destroy();
+      elecCycleChart = new Chart(cCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: cyc.map(x => x.lbl),
+          datasets: [
+            {
+              label: 'Uscite Totali (% vs baseline comune)',
+              data: cyc.map(x => x.totUPct),
+              backgroundColor: cyc.map(x => x.k === -1 ? '#dc2626' : (x.k === 0 ? '#ea580c' : (x.k === 1 ? '#0284c7' : '#64748b'))),
+              borderRadius: 5,
+              order: 2,
+              yAxisID: 'y'
+            },
+            {
+              type: 'line',
+              label: 'Spesa Corrente U1 (% vs baseline)',
+              data: cyc.map(x => x.u1Pct),
+              borderColor: '#0b1f3a',
+              backgroundColor: '#0b1f3a',
+              borderWidth: 3,
+              pointRadius: 5.5,
+              pointBackgroundColor: '#ffffff',
+              pointBorderColor: '#0b1f3a',
+              pointBorderWidth: 2.5,
+              tension: 0.25,
+              order: 1,
+              yAxisID: 'y'
+            }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3,
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: +${c.parsed.y.toFixed(2)}% (n=${fmtInt(cyc[c.dataIndex].n)} comuni)` } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' } } },
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, title: { display: true, text: 'Scostamento % medio de-trendato', font: { size: 10, weight: '700' } }, ticks: { callback: v => '+' + v + '%' } }
+          }
+        }
+      });
+    }
+    slot.querySelectorAll('tbody tr[data-id]').forEach(tr => {
+      tr.onclick = () => openDrawerById(tr.dataset.id);
+    });
+    bindAnacSortHeaders(slot);
+  }
+
   function renderExplorerTable() {
+    const stdWrap = document.getElementById('exp-std-wrap');
+    const spSlot = document.getElementById('exp-special-slot');
+    if (state.expSubView !== 'table' && stdWrap && spSlot) {
+      stdWrap.style.display = 'none';
+      spSlot.style.display = 'block';
+      renderExplorerSpecialView(spSlot);
+      return;
+    }
+    if (stdWrap) stdWrap.style.display = '';
+    if (spSlot) spSlot.style.display = 'none';
+
     const rows = getSortedExplorerRows();
     renderExplorerVisuals(rows);
     const total = rows.length;
@@ -2478,6 +2736,42 @@
     });
   }
 
+  const ELECTION_LINE_PLUGIN = {
+    id: 'electionLines',
+    afterDatasetsDraw(chart) {
+      const markers = chart.options?.plugins?.electionLines?.markers || [];
+      if (!markers.length) return;
+      const xScale = chart.scales.x;
+      const { top, bottom } = chart.chartArea;
+      const ctx = chart.ctx;
+      for (const mk of markers) {
+        const idx = YEARS.indexOf(mk.yr);
+        if (idx < 0) continue;
+        const x = xScale.getPixelForValue(idx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = mk.color || '#0284c7';
+        ctx.lineWidth = 1.8;
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '800 9px system-ui, -apple-system, sans-serif';
+        const tw = ctx.measureText(mk.lbl).width + 8;
+        const bx = Math.min(Math.max(x - tw / 2, chart.chartArea.left + 2), chart.chartArea.right - tw - 2);
+        const by = top + (mk.offsetY || 2);
+        ctx.fillStyle = mk.color || '#0284c7';
+        ctx.fillRect(bx, by, tw, 15);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mk.lbl, bx + tw / 2, by + 7.5);
+        ctx.restore();
+      }
+    }
+  };
+
   function renderDrawerHistChart(m) {
     const hRows = buildHistoryRows(m);
     const metric = state.drawerHistMetric;
@@ -2489,10 +2783,29 @@
       pat: { label: 'Patrocinio legale esterno (€)', vals: hRows.map(r => r.pat), color: '#be185d', isPct: false },
     };
     const cfg = configs[metric] || configs.l1;
+
+    // Build Viminale Election + Commissario vertical markers for this municipality
+    const markers = [];
+    const elInfo = PEERS_EL.elections ? PEERS_EL.elections[m.id] : null;
+    if (elInfo && elInfo[0]) {
+      const eyr = elInfo[0];
+      if (YEARS.includes(eyr)) markers.push({ yr: eyr, lbl: `Elez. ${eyr}`, color: '#0284c7', offsetY: 2 });
+      const prevYr = eyr - 5;
+      if (YEARS.includes(prevYr)) markers.push({ yr: prevYr, lbl: `Ciclo ${prevYr}`, color: '#64748b', offsetY: 2 });
+      if (elInfo[2] && elInfo[3]) {
+        const cm = String(elInfo[3]).match(/(\d{4})/);
+        if (cm) {
+          const cyr = Number(cm[1]);
+          if (YEARS.includes(cyr)) markers.push({ yr: cyr, lbl: `Comm. ${cyr}`, color: '#7c3aed', offsetY: 19 });
+        }
+      }
+    }
+
     const hCtx = document.getElementById('dr-hist-chart').getContext('2d');
     if (histChart) histChart.destroy();
     histChart = new Chart(hCtx, {
       type: 'line',
+      plugins: [ELECTION_LINE_PLUGIN],
       data: {
         labels: YEARS.map(String),
         datasets: [{
@@ -2508,9 +2821,11 @@
         }]
       },
       options: {
+        devicePixelRatio: 3,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
+          electionLines: { markers },
           legend: { display: false },
           tooltip: {
             callbacks: {
@@ -2521,6 +2836,7 @@
         scales: {
           y: {
             beginAtZero: true,
+            grace: '14%',
             grid: { color: '#f1f5f9' },
             ticks: { callback: v => cfg.isPct ? v + '%' : fmtEur(v), font: { size: 10 } }
           },
@@ -2723,8 +3039,10 @@
     });
     state.currentDrawerMuni = m;
     const yv = getYrView(m, state.year);
+    const elInfo = PEERS_EL.elections ? PEERS_EL.elections[m.id] : null;
+    const elMetaTxt = elInfo && elInfo[1] ? ` · Ultima elezione: ${elInfo[1]}` : '';
     document.getElementById('dr-title').textContent = `${m.ente} (${m.prov})`;
-    document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}`;
+    document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}${elMetaTxt}`;
     syncDrawerButtons();
 
     const sev = computeSev(m);
@@ -2732,6 +3050,9 @@
       `<span class="badge b-slate">Anno ${state.year} · Gravità: ${sev.score}</span>`,
       `<span class="badge ${m.recAny >= 4 ? 'b-purple' : 'b-slate'}">Recidiva 2017–25: ${m.recAny}/9 anni</span>`
     ];
+    if (elInfo && elInfo[2]) {
+      badges.push(`<span class="badge b-purple" title="Fonte: Ministero dell'Interno DAIT (${elInfo[3] || ''})">${escHtml(elInfo[2])} (${escHtml(elInfo[3] || '')})</span>`);
+    }
     if (m.pccF) {
       badges.push(`<span class="badge b-red">PCC: ${m.tmr25 != null ? (m.tmr25 >= 0 ? '+' : '') + m.tmr25.toFixed(0) + 'gg' : 'Deb. alto'}</span>`);
     }
@@ -2828,8 +3149,39 @@
         <button class="hist-tab ${state.drawerHistMetric === 'defCorr' ? 'active' : ''}" data-hm="defCorr">Deficit corrente (€)</button>
         <button class="hist-tab ${state.drawerHistMetric === 'pat' ? 'active' : ''}" data-hm="pat">Patrocinio legale (€)</button>
       </div>
-      <div style="height:180px; position:relative;"><canvas id="dr-hist-chart"></canvas></div>
+      <div style="height:185px; position:relative;"><canvas id="dr-hist-chart"></canvas></div>
+      ${elInfo && elInfo[1] ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">Linee verticali Viminale DAIT: <strong>Elezioni ${elInfo[0]}</strong> (${escHtml(elInfo[1])})${elInfo[2] ? ` · <strong>${escHtml(elInfo[2])}</strong> dal ${escHtml(elInfo[3])}` : ''}.</div>` : ''}
     </div>`);
+
+    // Statistical Twins ("Gemelli Statistici") Robust MAD Z-score Diagnostic Box
+    const pr = PEERS_EL.peers ? PEERS_EL.peers[m.id] : null;
+    if (pr && PEERS_EL.clusters && PEERS_EL.clusters[pr[0]]) {
+      const cl = PEERS_EL.clusters[pr[0]];
+      const metricsMeta = PEERS_EL.meta?.metrics || [];
+      const [ckIdx, maxZ, topIdx, anomCnt, ...zs] = pr;
+      const topM = metricsMeta[topIdx] || { lbl: 'Spesa', unit: '' };
+      const diagSummary = anomCnt > 0
+        ? `Rispetto ai <strong>${fmtInt(cl.n)} comuni gemelli</strong> (${escHtml(cl.k.replace('|', ' · '))}), questo comune presenta <strong>${anomCnt}/7 indicatori fuori scala (Z &ge; +2,5)</strong>; scostamento massimo su <strong>${escHtml(topM.lbl)}</strong> (<strong>Z = +${maxZ.toFixed(1)}</strong>, mediana gemelli: ${cl.meds[topIdx]} ${topM.unit}).`
+        : `Rispetto ai <strong>${fmtInt(cl.n)} comuni gemelli</strong> (${escHtml(cl.k.replace('|', ' · '))}), tutte le 7 dimensioni di spesa e debito rientrano nella fascia ordinaria (Z max = ${maxZ >= 0 ? '+' : ''}${maxZ.toFixed(1)}).`;
+      const zBars = zs.map((z, j) => {
+        const mm = metricsMeta[j] || { lbl: 'V' + j, unit: '' };
+        const clr = z >= 4 ? '#dc2626' : (z >= 2.5 ? '#ea580c' : (z <= -1.5 ? '#0284c7' : '#0f766e'));
+        const wPct = Math.min(100, Math.max(6, Math.round(Math.abs(z) / 8 * 100)));
+        return `<div style="display:grid; grid-template-columns:130px 1fr 56px; align-items:center; gap:8px; font-size:11.5px; margin-bottom:4px;">
+          <span style="color:var(--navy-900); font-weight:600;">${escHtml(mm.lbl)}</span>
+          <div style="background:#e2e8f0; border-radius:4px; height:8px; overflow:hidden;"><div style="width:${wPct}%; height:100%; background:${clr}; border-radius:4px;"></div></div>
+          <span style="text-align:right; font-weight:800; color:${clr};">${z >= 0 ? '+' : ''}${z.toFixed(1)}&sigma;</span>
+        </div>`;
+      }).join('');
+      parts.push(`<div style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:9px; padding:11px 13px;">
+        <div class="card-title" style="margin-bottom:5px; font-size:13px;">
+          <span>Motore "Gemelli Statistici" (Z-score robusto MAD)</span>
+          <span class="badge ${anomCnt >= 2 ? 'b-red' : (anomCnt === 1 ? 'b-amber' : 'b-green')}">${anomCnt}/7 outlier</span>
+        </div>
+        <div style="font-size:12px; color:#334155; margin-bottom:9px; line-height:1.45;">${diagSummary}</div>
+        ${zBars}
+      </div>`);
+    }
 
     const pccTmrTxt = m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg ritardo (TMP ${m.tmp25 != null ? m.tmp25.toFixed(1) + ' gg' : 'n/d'})` : 'Dato n/d';
     const pccDebTxt = m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d';
@@ -3788,9 +4140,12 @@
 
   function applyAnacSort(viewKey, rows) {
     const st = state.anacSort[viewKey];
-    if (!st || !st.col) return rows;
-    const spec = (ANAC_SORT_SPECS[viewKey] || {})[st.col];
-    if (!spec) return rows;
+    if (!st || !st.col || !rows.length) return rows;
+    let spec = (ANAC_SORT_SPECS[viewKey] || {})[st.col];
+    if (!spec) {
+      const firstVal = rows.find(r => r && r[st.col] != null)?.[st.col];
+      spec = { t: typeof firstVal === 'string' ? 's' : 'n', g: r => r[st.col] };
+    }
     const dir = st.dir === 'asc' ? 1 : -1;
     const copy = rows.slice();
     copy.sort((a, b) => {
@@ -3827,7 +4182,8 @@
           state.anacSort[vk] = { col, dir: (spec && spec.t === 's') ? 'asc' : 'desc' };
         }
         state.anacPage = 1;
-        renderAppaltiTab();
+        if (vk.startsWith('exp_')) renderExplorerTable();
+        else renderAppaltiTab();
       };
     });
   }
@@ -4182,17 +4538,1223 @@
     bindAnacSortHeaders(slot);
   }
 
+  const BUNCH_THR_PLUGIN = {
+    id: 'bunchThresholdLine',
+    afterDatasetsDraw(chart) {
+      const thrIdx = chart.options?.plugins?.bunchThresholdLine?.index;
+      const lbl = chart.options?.plugins?.bunchThresholdLine?.label || '';
+      if (thrIdx == null) return;
+      const xScale = chart.scales.x;
+      const { top, bottom } = chart.chartArea;
+      const x = xScale.getPixelForValue(thrIdx) - (xScale.getPixelForValue(1) - xScale.getPixelForValue(0)) / 2;
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2;
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (lbl) {
+        ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+        const tw = ctx.measureText(lbl).width + 12;
+        const bx = Math.min(Math.max(x - tw / 2, chart.chartArea.left + 2), chart.chartArea.right - tw - 2);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(bx, top + 3, tw, 18);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, bx + tw / 2, top + 12);
+      }
+      ctx.restore();
+    }
+  };
+
+  function getFilteredEconRows(tblKey) {
+    const rg = state.anacReg;
+    const q = normTxt(state.anacSearch.trim());
+    const filterList = (arr, getP, getS, getReg) => {
+      const rOk = rg ? (arr || []).filter(x => getReg(x) === rg) : (arr || []);
+      if (!q) return rOk;
+      return rOk.map((item, idx) => ({ item, idx, r: textMatchRank(getP(item), q, getS(item)) }))
+        .filter(x => x.r < 99)
+        .sort((a, b) => a.r - b.r || a.idx - b.idx)
+        .map(x => x.item);
+    };
+    const b = ECON_DATA.bunching || {};
+    const o = ECON_DATA.overruns || {};
+    if (tblKey === 'over_ents') {
+      return applyAnacSort('econ_over_ents', filterList(o.topEnts || [], e => e.n, e => `${e.cf} ${e.t} ${e.r}`, e => e.r));
+    }
+    if (tblKey === 'over_cases') {
+      return applyAnacSort('econ_over_cases', filterList(o.topCases || [], c => `${c.sa} ${c.ogg}`, c => `${c.cig} ${c.r} ${c.t} ${c.og}`, c => c.r));
+    }
+    return applyAnacSort('econ_bunch', filterList(b.topEnts || [], e => e.n, e => `${e.cf} ${e.t} ${e.r}`, e => e.r));
+  }
+
+  function renderEconometricsView(slot) {
+    const B = ECON_DATA.bunching || {};
+    const O = ECON_DATA.overruns || {};
+    if (!B.nat || !O.nat) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati econometrici non ancora caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const regB = rg && B.byReg && B.byReg[rg] ? B.byReg[rg] : null;
+    const regO = rg && O.byReg ? O.byReg.find(x => x.k === rg) : null;
+    const m140 = regB ? regB.m140 : (B.summary?.sf140 || {});
+    const m150 = regB ? regB.m150 : (B.summary?.lav150 || {});
+    const oSum = regO || O.nat;
+
+    const regime = state.anacEconRegime || 'sf140';
+    const overMode = state.anacEconOverMode || 'delay';
+    const tblKey = state.anacEconTbl || 'bunch';
+    const bunchRows = getFilteredEconRows('bunch');
+    const overEntRows = getFilteredEconRows('over_ents');
+    const overCaseRows = getFilteredEconRows('over_cases');
+
+    const regMeta = {
+      sf140:  { title: `Effetto Soglia Servizi/Forn. 2023–26 (€140k) · ${scope}`, thrIdx: 12, thrLbl: 'Soglia diretta € 140k', bins: B.bins.sf140, step: 5 },
+      lav150: { title: `Effetto Soglia Lavori 2020–26 (€150k) · ${scope}`, thrIdx: 12, thrLbl: 'Soglia diretta € 150k', bins: B.bins.lav150, step: 5 },
+      sf40:   { title: `Esperimento 2019 — Vecchia Soglia €40k · ${scope}`, thrIdx: 10, thrLbl: 'Vecchia soglia € 40k (2019)', bins: B.bins.sf40, step: 2 }
+    }[regime];
+
+    let tblHtml = '';
+    if (tblKey === 'bunch') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('econ_bunch', 'n', 'Ente Pubblico')}${thS('econ_bunch', 't', 'Tipologia')}${thS('econ_bunch', 'r', 'Regione')}
+          ${thS('econ_bunch', 'below', 'Diretti appena sotto', 'num')}${thS('econ_bunch', 'above', 'Appena sopra', 'num')}
+          ${thS('econ_bunch', 'ratio', 'Indice Bunching (×)', 'num')}${thS('econ_bunch', 'share', '% Fascia sotto', 'num')}${thS('econ_bunch', 'eur', 'Valore sotto soglia', 'num')}
+        </tr></thead>
+        <tbody>${bunchRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num"><strong style="color:var(--danger);">${fmtInt(e.below)}</strong></td>
+          <td class="num">${fmtInt(e.above)}</td>
+          <td class="num"><strong style="color:${e.ratio >= 5 ? 'var(--danger)' : (e.ratio >= 2.5 ? 'var(--warn)' : 'var(--navy-900)')};">${e.ratio.toFixed(2)}&times;</strong></td>
+          <td class="num">${e.share}%</td>
+          <td class="num">${fmtEur(e.eur)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tblKey === 'over_ents') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('econ_over_ents', 'n', 'Ente Pubblico')}${thS('econ_over_ents', 't', 'Tipologia')}${thS('econ_over_ents', 'r', 'Regione')}
+          ${thS('econ_over_ents', 'nDel', 'Chiusi', 'num')}${thS('econ_over_ents', 'latePct', '% Rit. >30gg', 'num')}${thS('econ_over_ents', 'avgDel', 'Ritardo medio', 'num')}
+          ${thS('econ_over_ents', 'nSal', 'SAL', 'num')}${thS('econ_over_ents', 'avgOver', 'Sforam. medio', 'num')}${thS('econ_over_ents', 'extraEur', 'Extracosto SAL', 'num')}${thS('econ_over_ents', 'nSusp', 'Sosp.', 'num')}${thS('econ_over_ents', 'resEur', 'Riserve Coll.', 'num')}
+        </tr></thead>
+        <tbody>${overEntRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num">${fmtInt(e.nDel)}</td>
+          <td class="num"><strong style="color:${e.latePct >= 50 ? 'var(--danger)' : 'var(--navy-900)'};">${e.latePct}%</strong></td>
+          <td class="num">${e.avgDel > 0 ? `+${fmtInt(e.avgDel)} gg` : '—'}</td>
+          <td class="num">${fmtInt(e.nSal)}</td>
+          <td class="num">${e.avgOver > 0 ? `+${e.avgOver}%` : '—'}</td>
+          <td class="num"><strong style="color:${e.extraEur >= 1e6 ? 'var(--danger)' : 'var(--navy-900)'};">${e.extraEur > 0 ? fmtEur(e.extraEur) : '—'}</strong></td>
+          <td class="num">${fmtInt(e.nSusp)}</td>
+          <td class="num">${e.resEur > 0 ? fmtEur(e.resEur) : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('econ_over_cases', 'yr', 'Anno')}${thS('econ_over_cases', 'sa', 'Ente Appaltante')}${thS('econ_over_cases', 'r', 'Regione')}${thS('econ_over_cases', 'og', 'Tipo')}
+          ${thS('econ_over_cases', 'base', 'Aggiudicaz.', 'num')}${thS('econ_over_cases', 'sal', 'Liquidato SAL', 'num')}${thS('econ_over_cases', 'overPct', 'Sforam.', 'num')}${thS('econ_over_cases', 'delay', 'Ritardo', 'num')}
+          <th>Oggetto &amp; CIG ANAC</th>
+        </tr></thead>
+        <tbody>${overCaseRows.slice(0, 60).map(c => `<tr>
+          <td><strong>${c.yr}</strong></td>
+          <td><strong>${escHtml(c.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(c.t)}</span></td>
+          <td>${escHtml(c.r)}</td>
+          <td><span class="badge b-slate">${escHtml(c.og)}</span></td>
+          <td class="num">${fmtEur(c.base)}</td>
+          <td class="num">${c.sal > 0 ? fmtEur(c.sal) : '—'}</td>
+          <td class="num">${c.overPct != null && c.overPct > 0 ? `<strong style="color:${c.overPct >= 25 ? 'var(--danger)' : 'var(--warn)'};">+${c.overPct}%</strong>` : '—'}</td>
+          <td class="num">${c.delay != null && c.delay > 0 ? `<strong style="color:${c.delay >= 180 ? 'var(--danger)' : 'var(--warn)'};">+${fmtInt(c.delay)} gg</strong>` : '—'}${c.susp > 0 ? `<br/><span style="font-size:10.5px;color:var(--subtle);">${c.susp} sosp.</span>` : ''}</td>
+          <td style="max-width:260px;font-size:11.5px;">${escHtml(c.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" style="font-weight:700;">CIG ${escHtml(c.cig)} &nearr;</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Effetto Soglia Servizi €140k (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--danger);">${m140.ratioDir || 0}&times;</div><div class="kpi-sub">${fmtInt(m140.belowDir || 0)} diretti in €125–140k vs ${fmtInt(m140.aboveAll || 0)} in €140–155k</div></div>
+        <div class="kpi-card"><div class="kpi-label">Effetto Soglia Lavori €150k (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--warn);">${m150.ratioDir || 0}&times;</div><div class="kpi-sub">${fmtInt(m150.belowDir || 0)} diretti in €135–150k vs ${fmtInt(m150.aboveAll || 0)} in €150–165k</div></div>
+        <div class="kpi-card"><div class="kpi-label">Contratti in ritardo &gt; 30 gg</div><div class="kpi-val" style="color:var(--navy-900);">${oSum.latePct}%</div><div class="kpi-sub">Ritardo medio: +${oSum.avgDel} gg · Su ${fmtInt(oSum.nDel)} contratti chiusi</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sforamento costi SAL &gt; +10%</div><div class="kpi-val" style="color:var(--danger);">${oSum.over10Pct}%</div><div class="kpi-sub">Extracosto: ${fmtEur(oSum.extraEur)} (medio +${oSum.avgOver}% su ${fmtInt(oSum.nSal)} SAL)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sospensioni &amp; Riserve collaudo</div><div class="kpi-val" style="color:var(--navy-700);">${fmtInt(oSum.nSusp)}</div><div class="kpi-sub">Riserve / contenziosi in collaudo: ${fmtEur(oSum.resEur)}</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">ANALISI ECONOMETRICA · BUNCHING (EFFETTO SOGLIA)</div>
+              <div class="viz-title" id="econ-bunch-title">${escHtml(regMeta.title)}</div>
+              <div class="viz-sub" id="econ-bunch-sub">Distribuzione dei contratti intorno alla soglia legale di affidamento diretto (esclusi Accordi Quadro).</div>
+            </div>
+            <div class="viz-actions">
+              <select id="econ-bunch-regime" class="viz-mini-sel">
+                <option value="sf140" ${regime === 'sf140' ? 'selected' : ''}>Servizi/Forn. 2023–26 (€140k)</option>
+                <option value="lav150" ${regime === 'lav150' ? 'selected' : ''}>Lavori 2020–26 (€150k)</option>
+                <option value="sf40" ${regime === 'sf40' ? 'selected' : ''}>Esperimento 2019 (€40k)</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="econBunch" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="econBunch" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:285px;"><canvas id="econ-bunch-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">CONFRONTO TERRITORIALE · INDICE DI BUNCHING</div>
+              <div class="viz-title" id="econ-bunch-reg-title">Intensità dell'Effetto Soglia per Regione (${regime === 'lav150' ? 'Lavori €150k' : 'Servizi €140k'})</div>
+              <div class="viz-sub" id="econ-bunch-reg-sub">Rapporto tra affidamenti diretti appena sotto soglia e contratti nella fascia simmetrica appena sopra.</div>
+            </div>
+            <div class="viz-actions">
+              <button type="button" class="btn-png" data-dl-chart="econBunchReg" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="econBunchReg" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:285px;"><canvas id="econ-bunch-reg-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="viz-card" style="margin-bottom:14px;">
+        <div class="viz-head">
+          <div>
+            <div class="viz-kicker">ESECUZIONE CONTRATTI ANAC · AVVIO, FINE LAVORI, SAL &amp; COLLAUDO</div>
+            <div class="viz-title" id="econ-over-title">Ritardi effettivi di ultimazione e sforamenti di costo (SAL vs Aggiudicazione)</div>
+            <div class="viz-sub" id="econ-over-sub">Confronto tra data termine contrattuale e ultimazione effettiva (avvio/fine-contratto) e tra importo aggiudicato e SAL liquidati.</div>
+          </div>
+          <div class="viz-actions">
+            <select id="econ-over-mode" class="viz-mini-sel">
+              <option value="delay" ${overMode === 'delay' ? 'selected' : ''}>Ritardo medio per Regione (gg)</option>
+              <option value="extra" ${overMode === 'extra' ? 'selected' : ''}>Extracosto SAL per Regione (€ M)</option>
+              <option value="yearly" ${overMode === 'yearly' ? 'selected' : ''}>Andamento annuo 2019–2026</option>
+            </select>
+            <button type="button" class="btn-png" data-dl-chart="econOver" title="Scarica infografica PNG">&#8595; PNG</button>
+            <button type="button" class="btn-add-rep" data-rep-chart="econOver" title="Aggiungi a un tuo Report">+ Report</button>
+          </div>
+        </div>
+        <div class="viz-canvas-wrap" style="height:265px;"><canvas id="econ-over-chart"></canvas></div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="econ-tbl-ctrl">
+          <button class="seg-btn ${tblKey === 'bunch' ? 'active' : ''}" data-et="bunch">Enti per Effetto Soglia (${bunchRows.length})</button>
+          <button class="seg-btn ${tblKey === 'over_ents' ? 'active' : ''}" data-et="over_ents">Enti per Ritardi &amp; Sforamenti (${overEntRows.length})</button>
+          <button class="seg-btn ${tblKey === 'over_cases' ? 'active' : ''}" data-et="over_cases">Singoli Contratti con Ritardo/Sforam. (${overCaseRows.length})</button>
+        </div>
+        <span class="card-sub">Mostrati i primi ${Math.min(60, tblKey === 'bunch' ? bunchRows.length : (tblKey === 'over_ents' ? overEntRows.length : overCaseRows.length))} record · Clicca un'intestazione per ordinare.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    // Bind controls
+    const rSel = document.getElementById('econ-bunch-regime');
+    if (rSel) rSel.onchange = () => { state.anacEconRegime = rSel.value; renderAppaltiTab(); };
+    const oSel = document.getElementById('econ-over-mode');
+    if (oSel) oSel.onchange = () => { state.anacEconOverMode = oSel.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#econ-tbl-ctrl .seg-btn').forEach(btn => {
+      btn.onclick = () => { state.anacEconTbl = btn.dataset.et; renderAppaltiTab(); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1: Bunching Histogram
+    const hSrc = regB ? regB[regime] : B.nat[regime];
+    const bCanvas = document.getElementById('econ-bunch-chart');
+    if (bCanvas && hSrc) {
+      if (econBunchChart) econBunchChart.destroy();
+      const labels = regMeta.bins.map(v => `€${v}k`);
+      econBunchChart = new Chart(bCanvas.getContext('2d'), {
+        type: 'bar',
+        plugins: [BUNCH_THR_PLUGIN],
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Affidamenti diretti (escl. AQ)',
+              data: hSrc.dir,
+              backgroundColor: hSrc.dir.map((_, i) => (i >= regMeta.thrIdx - 3 && i < regMeta.thrIdx) ? '#dc2626' : '#fb923c'),
+              borderRadius: 2
+            },
+            {
+              label: 'Gare competitive / altre',
+              data: hSrc.comp,
+              backgroundColor: '#1e3a8a',
+              borderRadius: 2
+            }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3,
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: {
+            bunchThresholdLine: { index: regMeta.thrIdx, label: regMeta.thrLbl },
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } },
+            tooltip: {
+              callbacks: {
+                title: items => {
+                  const i = items[0].dataIndex;
+                  const v = regMeta.bins[i];
+                  return `Fascia € ${v}k – € ${v + regMeta.step}k`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 45 } },
+            y: { stacked: true, beginAtZero: true, grace: '14%', grid: { color: '#f1f5f9' }, title: { display: true, text: 'N° contratti (CIG)', font: { size: 10, weight: '700' } }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // Chart 2: Bunching Index by Region
+    const brCanvas = document.getElementById('econ-bunch-reg-chart');
+    if (brCanvas && B.byReg) {
+      if (econBunchRegChart) econBunchRegChart.destroy();
+      const mKey = regime === 'lav150' ? 'm150' : 'm140';
+      const rItems = Object.entries(B.byReg)
+        .filter(([k]) => k !== 'NAZIONALE / CENTRALE')
+        .map(([k, v]) => ({ reg: k, ratio: v[mKey]?.ratioDir || 0, below: v[mKey]?.belowDir || 0, above: v[mKey]?.aboveAll || 0 }))
+        .sort((a, b) => b.ratio - a.ratio);
+      econBunchRegChart = new Chart(brCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: rItems.map(x => x.reg.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+          datasets: [{
+            label: 'Indice Bunching (×)',
+            data: rItems.map(x => x.ratio),
+            backgroundColor: rItems.map(x => (rg && x.reg === rg) ? '#0b1f3a' : (x.ratio >= 4 ? '#dc2626' : (x.ratio >= 2.5 ? '#ea580c' : '#0284c7'))),
+            borderRadius: 3
+          }]
+        },
+        options: {
+          devicePixelRatio: 3,
+          indexAxis: 'y',
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => { const it = rItems[c.dataIndex]; return `${it.ratio}× (${fmtInt(it.below)} diretti sotto vs ${fmtInt(it.above)} sopra)`; } } }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => v + '×' } },
+            y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } }
+          }
+        }
+      });
+    }
+
+    // Chart 3: Delays & Cost Overruns by Region or Year
+    const ovCanvas = document.getElementById('econ-over-chart');
+    if (ovCanvas) {
+      if (econOverChart) econOverChart.destroy();
+      if (overMode === 'yearly') {
+        const yrs = O.byYr || [];
+        econOverChart = new Chart(ovCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: yrs.map(x => x.k),
+            datasets: [
+              { label: 'Extracosto SAL (€ M)', data: yrs.map(x => +(x.extraEur / 1e6).toFixed(1)), backgroundColor: '#1e3a8a', borderRadius: 4, yAxisID: 'y' },
+              { type: 'line', label: 'Ritardo medio (giorni)', data: yrs.map(x => x.avgDel), borderColor: '#dc2626', backgroundColor: '#dc2626', borderWidth: 2.5, pointRadius: 4, tension: 0.25, yAxisID: 'y1' }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3,
+            animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } } },
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Extracosto (€ M)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Ritardo medio (gg)', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      } else {
+        const list = (O.byReg || []).filter(x => x.k !== 'NAZIONALE / CENTRALE').slice();
+        if (overMode === 'delay') list.sort((a, b) => b.avgDel - a.avgDel);
+        else list.sort((a, b) => b.extraEur - a.extraEur);
+        const top = list.slice(0, 15);
+        econOverChart = new Chart(ovCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: top.map(x => x.k.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [{
+              label: overMode === 'delay' ? 'Ritardo medio ultimazione (gg)' : 'Extracosto SAL (€ M)',
+              data: top.map(x => overMode === 'delay' ? x.avgDel : +(x.extraEur / 1e6).toFixed(1)),
+              backgroundColor: top.map(x => (rg && x.k === rg) ? '#0b1f3a' : (overMode === 'delay' ? '#ea580c' : '#be123c')),
+              borderRadius: 4
+            }]
+          },
+          options: {
+            devicePixelRatio: 3,
+            indexAxis: 'y',
+            animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: c => { const it = top[c.dataIndex]; return overMode === 'delay' ? `+${it.avgDel} gg medi (${it.latePct}% >30gg su ${fmtInt(it.nDel)} contratti)` : `€ ${(it.extraEur / 1e6).toFixed(1)} M (${it.over10Pct}% >+10% su ${fmtInt(it.nSal)} SAL)`; } } }
+            },
+            scales: {
+              x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => overMode === 'delay' ? `+${v} gg` : `€${v}M` } },
+              y: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' } } }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  // =========================================================================
+  // Relational Network Graph Engine (Enti Pubblici <-> Imprese P.IVA, GDPR-safe)
+  // =========================================================================
+  let _relGraphCache = null;
+  let netPlottedNodes = [];
+
+  function getRelGraph() {
+    if (_relGraphCache) return _relGraphCache;
+    const ents = new Map();
+    const sups = new Map();
+    const ensureEnt = (cf, n, t, r, eur = 0, cnt = 0, dPct = 0, top1Pct = 0) => {
+      if (!cf || cf.startsWith('*')) return null;
+      let e = ents.get(cf);
+      if (!e) {
+        e = { cf, n: n || cf, t: t || 'Ente Pubblico', r: r || 'NAZIONALE / CENTRALE', eur: eur || 0, cnt: cnt || 0, dPct: dPct || 0, top1Pct: top1Pct || 0, edges: new Map() };
+        ents.set(cf, e);
+      } else {
+        if (eur > e.eur) e.eur = eur;
+        if (cnt > e.cnt) e.cnt = cnt;
+        if (top1Pct > e.top1Pct) e.top1Pct = top1Pct;
+      }
+      return e;
+    };
+    const ensureSup = (cf, n, eur = 0, cnt = 0, entsCnt = 0, dPct = 0, sbC = 0) => {
+      if (!cf || cf.startsWith('*') || cf.length > 12) return null;
+      let s = sups.get(cf);
+      if (!s) {
+        s = { cf, n: n || cf, eur: eur || 0, cnt: cnt || 0, entsCnt: entsCnt || 0, dPct: dPct || 0, sbC: sbC || 0, edges: new Map() };
+        sups.set(cf, s);
+      } else {
+        if (eur > s.eur) s.eur = eur;
+        if (cnt > s.cnt) s.cnt = cnt;
+        if (entsCnt > s.entsCnt) s.entsCnt = entsCnt;
+        if (dPct > s.dPct) s.dPct = dPct;
+      }
+      return s;
+    };
+    const link = (e, s, eur, cnt, pct) => {
+      if (!e || !s) return;
+      const prevE = e.edges.get(s.cf);
+      if (!prevE || eur > prevE.eur) e.edges.set(s.cf, { cf: s.cf, n: s.n, eur: eur || 0, cnt: cnt || 1, pct: pct || 0 });
+      const prevS = s.edges.get(e.cf);
+      if (!prevS || eur > prevS.eur) s.edges.set(e.cf, { cf: e.cf, n: e.n, r: e.r, t: e.t, eur: eur || 0, cnt: cnt || 1 });
+    };
+
+    for (const e of (RADAR.entities || [])) {
+      const en = ensureEnt(e.cf, e.n, e.t, e.r, e.eur, e.cnt, e.dPct, e.t1P || 0);
+      for (const row of (e.top3 || [])) {
+        const [scf, sn, cnt, eur, pct] = row;
+        const snObj = ensureSup(scf, sn, eur, cnt, 1, 0, 0);
+        link(en, snObj, eur, cnt, pct);
+      }
+      for (const row of (e.spEx || [])) {
+        const [scf, sn, , , cnt, tot] = row;
+        const snObj = ensureSup(scf, sn, tot, cnt, 1, 100, 0);
+        link(en, snObj, tot, cnt, e.eur > 0 ? +(100 * tot / e.eur).toFixed(1) : 0);
+      }
+    }
+    for (const s of (RADAR.suppliers || [])) {
+      const snObj = ensureSup(s.cf, s.n, s.eur, s.cnt, s.ents, s.dPct, s.sbC);
+      for (const row of (s.topE || [])) {
+        const [ecf, enNm, et, er, cnt, eur] = row;
+        const enObj = ensureEnt(ecf, enNm, et, er, eur, cnt, 0, 0);
+        link(enObj, snObj, eur, cnt, 0);
+      }
+    }
+
+    // Compute relational summary metrics per node
+    const monoList = [];
+    const bridgeList = [];
+    let totalEdges = 0;
+    for (const s of sups.values()) {
+      const arr = [...s.edges.values()].sort((a, b) => b.eur - a.eur);
+      s.edgeArr = arr;
+      s.deg = arr.length;
+      const sumEdgeEur = arr.reduce((acc, x) => acc + x.eur, 0);
+      if (sumEdgeEur > s.eur) s.eur = sumEdgeEur;
+      const top1 = arr[0] || null;
+      s.top1Ent = top1 ? top1.n : '—';
+      s.top1Cf = top1 ? top1.cf : '';
+      s.top1Reg = top1 ? top1.r : 'NAZIONALE / CENTRALE';
+      s.top1Typ = top1 ? top1.t : '';
+      s.top1Eur = top1 ? top1.eur : 0;
+      s.top1Cnt = top1 ? top1.cnt : 0;
+      s.depPct = s.eur > 0 ? Math.min(100, +(100 * s.top1Eur / s.eur).toFixed(1)) : 0;
+      const avgC = s.top1Eur / Math.max(s.top1Cnt, 1);
+      s.isTypo = Boolean((avgC > 150e6 && ['Comune', 'Scuola / Istituto', 'Altro Ente Pubblico'].includes(s.top1Typ)) || (s.eur > 2e9 && (s.entsCnt || s.deg) <= 15));
+      if (s.depPct >= 75 && s.eur >= 250000 && top1) monoList.push(s);
+      if (s.deg >= 2) bridgeList.push(s);
+    }
+
+    const entList = [];
+    for (const e of ents.values()) {
+      const arr = [...e.edges.values()].sort((a, b) => b.eur - a.eur);
+      e.edgeArr = arr;
+      e.deg = arr.length;
+      totalEdges += arr.length;
+      e.sharedSups = arr.filter(x => (sups.get(x.cf)?.deg || 0) >= 2).length;
+      if (e.deg > 0) entList.push(e);
+    }
+    monoList.sort((a, b) => b.eur - a.eur);
+    bridgeList.sort((a, b) => b.deg - a.deg || b.eur - a.eur);
+    entList.sort((a, b) => b.sharedSups - a.sharedSups || b.deg - a.deg || b.eur - a.eur);
+
+    _relGraphCache = { ents, sups, monoList, bridgeList, entList, totalEdges };
+    return _relGraphCache;
+  }
+
+  function getFilteredNetRows(tblKey) {
+    const G = getRelGraph();
+    const rg = state.anacReg;
+    const q = normTxt(state.anacSearch.trim());
+    const matchQ = (p, s) => !q || textMatchRank(p, q, s) < 99;
+    if (tblKey === 'bridges') {
+      const base = G.bridgeList.filter(s => {
+        if (state.netExcludeTypos && s.isTypo) return false;
+        if (rg && !s.edgeArr.some(e => e.r === rg)) return false;
+        return matchQ(s.n, `${s.cf} ${s.top1Ent} ${s.top1Reg}`);
+      });
+      return applyAnacSort('net_bridges', base);
+    }
+    if (tblKey === 'ents') {
+      const base = G.entList.filter(e => {
+        if (rg && e.r !== rg) return false;
+        return matchQ(e.n, `${e.cf} ${e.t} ${e.r}`);
+      });
+      return applyAnacSort('net_ents', base);
+    }
+    const base = G.monoList.filter(s => {
+      if (state.netExcludeTypos && s.isTypo) return false;
+      if (rg && s.top1Reg !== rg) return false;
+      return matchQ(s.n, `${s.cf} ${s.top1Ent} ${s.top1Reg} ${s.top1Typ}`);
+    });
+    return applyAnacSort('net_mono', base);
+  }
+
+  function drawNetworkCanvas(canvas, focusType, focusCf) {
+    const G = getRelGraph();
+    const centerObj = focusType === 'sup' ? G.sups.get(focusCf) : G.ents.get(focusCf);
+    if (!canvas || !centerObj) return;
+    const rect = canvas.getBoundingClientRect();
+    const W = Math.max(520, Math.round(rect.width || 900));
+    const H = Math.max(340, Math.round(rect.height || 470));
+    const dpr = 3;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle radial background
+    const bg = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) * 0.65);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(1, '#f1f5f9');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W / 2;
+    const cy = H / 2;
+    const ring1 = (centerObj.edgeArr || []).slice(0, 10);
+    const n1 = Math.max(ring1.length, 1);
+    const rx1 = Math.min(W * 0.27, 250);
+    const ry1 = Math.min(H * 0.29, 140);
+    const rx2 = Math.min(W * 0.44, 420);
+    const ry2 = Math.min(H * 0.43, 205);
+
+    const nodes = [{ x: cx, y: cy, r: 26, type: focusType, cf: centerObj.cf, data: centerObj, ring: 0 }];
+    const edgesToDraw = [];
+    const seenRing2 = new Set([centerObj.cf]);
+
+    ring1.forEach((ed, idx) => {
+      const ang = -Math.PI / 2 + (2 * Math.PI * idx) / n1;
+      const x1 = cx + Math.cos(ang) * rx1;
+      const y1 = cy + Math.sin(ang) * ry1;
+      const n1Type = focusType === 'ent' ? 'sup' : 'ent';
+      const n1Data = n1Type === 'sup' ? G.sups.get(ed.cf) : G.ents.get(ed.cf);
+      const r1 = Math.max(13, Math.min(20, 11 + Math.log10(Math.max(ed.eur, 1e4) / 1e4) * 2.2));
+      nodes.push({ x: x1, y: y1, r: r1, type: n1Type, cf: ed.cf, data: n1Data || ed, ring: 1, edgeEur: ed.eur, edgeCnt: ed.cnt });
+      edgesToDraw.push({ x1: cx, y1: cy, x2: x1, y2: y1, eur: ed.eur, primary: true });
+
+      // Ring 2: up to 2 secondary connections per Ring-1 node (max 14 total)
+      if (n1Data && n1Data.edgeArr && nodes.length < 25) {
+        const secs = n1Data.edgeArr.filter(x => !seenRing2.has(x.cf)).slice(0, n1 <= 6 ? 2 : 1);
+        secs.forEach((sec, si) => {
+          seenRing2.add(sec.cf);
+          const spread = secs.length === 2 ? (si === 0 ? -0.17 : 0.17) : 0;
+          const a2 = ang + spread;
+          const x2 = cx + Math.cos(a2) * rx2;
+          const y2 = cy + Math.sin(a2) * ry2;
+          const n2Type = n1Type === 'sup' ? 'ent' : 'sup';
+          const n2Data = n2Type === 'sup' ? G.sups.get(sec.cf) : G.ents.get(sec.cf);
+          nodes.push({ x: x2, y: y2, r: 9.5, type: n2Type, cf: sec.cf, data: n2Data || sec, ring: 2, edgeEur: sec.eur, edgeCnt: sec.cnt });
+          edgesToDraw.push({ x1, y1, x2, y2, eur: sec.eur, primary: false });
+        });
+      }
+    });
+
+    // Draw edges
+    for (const e of edgesToDraw) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(e.x1, e.y1);
+      ctx.lineTo(e.x2, e.y2);
+      if (e.primary) {
+        ctx.strokeStyle = 'rgba(30, 58, 138, 0.36)';
+        ctx.lineWidth = Math.max(1.6, Math.min(5.5, 1.2 + Math.log10(Math.max(e.eur, 1e4) / 1e4) * 0.9));
+      } else {
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+        ctx.lineWidth = 1.2;
+      }
+      ctx.stroke();
+      // Edge EUR pill on primary links (positioned at 60% from center so it never touches center label)
+      if (e.primary && e.eur > 0) {
+        const mx = e.x1 + (e.x2 - e.x1) * 0.60;
+        const my = e.y1 + (e.y2 - e.y1) * 0.60;
+        const lbl = fmtEur(e.eur);
+        ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
+        const tw = ctx.measureText(lbl).width + 8;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        roundRectPath(ctx, mx - tw / 2, my - 8, tw, 15, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, mx, my);
+      }
+      ctx.restore();
+    }
+
+    // Draw nodes + crisp white-halo labels (draw Ring 2 -> Ring 1 -> Center last so center stays on top)
+    for (const n of nodes.slice().sort((a, b) => b.ring - a.ring)) {
+      let fill = '#1d4ed8';
+      if (n.ring === 0) fill = n.type === 'ent' ? '#0b1f3a' : '#0f766e';
+      else if (n.type === 'sup') {
+        const dep = n.data?.depPct || 0;
+        const deg = n.data?.deg || 0;
+        fill = dep >= 80 ? '#dc2626' : (deg >= 3 ? '#d97706' : '#0d9488');
+      } else {
+        fill = n.ring === 2 ? '#64748b' : '#1d4ed8';
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = n.ring === 0 ? 3.5 : 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Inner glyph (E = Ente, I = Impresa)
+      ctx.fillStyle = '#ffffff';
+      ctx.font = n.ring === 0 ? '800 12px system-ui, sans-serif' : (n.ring === 1 ? '800 9.5px system-ui, sans-serif' : '700 8px system-ui, sans-serif');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(n.type === 'ent' ? 'PA' : 'P.IVA', n.x, n.y);
+
+      // Node label with white halo
+      const rawNm = (n.data?.n || n.cf || '').trim();
+      const shortNm = rawNm.length > (n.ring === 0 ? 34 : 22) ? rawNm.slice(0, n.ring === 0 ? 33 : 21) + '…' : rawNm;
+      ctx.font = n.ring === 0 ? '800 11.5px system-ui, sans-serif' : (n.ring === 1 ? '700 10px system-ui, sans-serif' : '600 9px system-ui, sans-serif');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const ly = Math.min(H - 16, n.y + n.r + 4);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.strokeText(shortNm, n.x, ly);
+      ctx.fillStyle = n.ring === 0 ? '#0b1f3a' : (n.ring === 2 ? '#475569' : '#0f172a');
+      ctx.fillText(shortNm, n.x, ly);
+      ctx.restore();
+    }
+
+    netPlottedNodes = nodes;
+  }
+
+  function renderNetworkView(slot) {
+    const G = getRelGraph();
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+
+    // Pick a smart default focus node if unset or outside current region
+    let focusType = state.netFocusType || 'ent';
+    let focusCf = state.netFocusCf;
+    const curObj = focusType === 'sup' ? G.sups.get(focusCf) : G.ents.get(focusCf);
+    if (!curObj || (rg && focusType === 'ent' && curObj.r !== rg)) {
+      const cand = G.entList.find(e => (!rg || e.r === rg) && e.deg >= 2) || G.entList[0];
+      if (cand) {
+        state.netFocusType = 'ent';
+        state.netFocusCf = cand.cf;
+        focusType = 'ent';
+        focusCf = cand.cf;
+      }
+    }
+    const focusObj = focusType === 'sup' ? G.sups.get(focusCf) : G.ents.get(focusCf);
+
+    const monoRows = getFilteredNetRows('mono');
+    const bridgeRows = getFilteredNetRows('bridges');
+    const entRows = getFilteredNetRows('ents');
+    const tblKey = state.netTbl || 'mono';
+
+    const regEntCnt = rg ? G.entList.filter(e => e.r === rg).length : G.entList.length;
+    const regBridgeCnt = bridgeRows.length;
+    const regMonoCnt = monoRows.filter(s => s.depPct >= 80).length;
+
+    let tblHtml = '';
+    if (tblKey === 'mono') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('net_mono', 'n', 'Operatore Economico (P.IVA)')}${thS('net_mono', 'top1Ent', 'Principale Ente Committente')}${thS('net_mono', 'top1Reg', 'Regione')}
+          ${thS('net_mono', 'eur', 'Volume Totale', 'num')}${thS('net_mono', 'depPct', '% su 1° Ente', 'num')}${thS('net_mono', 'entsCnt', 'Enti serviti', 'num')}${thS('net_mono', 'dPct', '% Senza gara', 'num')}
+          <th>Grafo</th>
+        </tr></thead>
+        <tbody>${monoRows.slice(0, 60).map(s => `<tr>
+          <td><strong>${escHtml(s.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">P.IVA ${escHtml(s.cf)}</span></td>
+          <td><strong>${escHtml(s.top1Ent)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.top1Typ)} · ${fmtEur(s.top1Eur)} (${s.top1Cnt} CIG)</span></td>
+          <td>${escHtml(s.top1Reg)}</td>
+          <td class="num"><strong>${fmtEur(s.eur)}</strong></td>
+          <td class="num"><strong style="color:${s.depPct >= 90 ? 'var(--danger)' : 'var(--warn)'};">${s.depPct}%</strong></td>
+          <td class="num">${fmtInt(s.entsCnt || s.deg)}</td>
+          <td class="num">${s.dPct}%</td>
+          <td><button type="button" class="net-pivot-btn" data-pivot-type="sup" data-pivot-cf="${escHtml(s.cf)}">Apri Grafo &rarr;</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tblKey === 'bridges') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('net_bridges', 'n', 'Fornitore Ponte (P.IVA)')}${thS('net_bridges', 'deg', 'Enti collegati', 'num')}${thS('net_bridges', 'eur', 'Volume Totale', 'num')}
+          ${thS('net_bridges', 'top1Ent', '1° Ente Committente')}${thS('net_bridges', 'depPct', '% su 1° Ente', 'num')}${thS('net_bridges', 'dPct', '% Senza gara', 'num')}
+          <th>Grafo</th>
+        </tr></thead>
+        <tbody>${bridgeRows.slice(0, 60).map(s => `<tr>
+          <td><strong>${escHtml(s.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">P.IVA ${escHtml(s.cf)}</span></td>
+          <td class="num"><strong style="color:#0369a1;">${fmtInt(s.deg)}</strong> <span style="font-size:10.5px;color:var(--subtle);">(${fmtInt(s.entsCnt || s.deg)} tot.)</span></td>
+          <td class="num"><strong>${fmtEur(s.eur)}</strong></td>
+          <td>${escHtml(s.top1Ent)} <span style="font-size:10.5px;color:var(--subtle);">(${escHtml(s.top1Reg)})</span></td>
+          <td class="num">${s.depPct}%</td>
+          <td class="num">${s.dPct}%</td>
+          <td><button type="button" class="net-pivot-btn" data-pivot-type="sup" data-pivot-cf="${escHtml(s.cf)}">Apri Grafo &rarr;</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('net_ents', 'n', 'Ente Pubblico')}${thS('net_ents', 't', 'Tipologia')}${thS('net_ents', 'r', 'Regione')}
+          ${thS('net_ents', 'deg', 'Fornitori nel grafo', 'num')}${thS('net_ents', 'sharedSups', 'Fornitori ponte', 'num')}${thS('net_ents', 'top1Pct', 'Concentr. 1° forn.', 'num')}${thS('net_ents', 'eur', 'Volume Appalti', 'num')}
+          <th>Grafo</th>
+        </tr></thead>
+        <tbody>${entRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num"><strong>${fmtInt(e.deg)}</strong></td>
+          <td class="num"><strong style="color:#0369a1;">${fmtInt(e.sharedSups)}</strong></td>
+          <td class="num">${e.top1Pct ? `<strong style="color:${e.top1Pct >= 45 ? 'var(--danger)' : 'var(--navy-900)'};">${e.top1Pct}%</strong>` : '—'}</td>
+          <td class="num">${fmtEur(e.eur)}</td>
+          <td><button type="button" class="net-pivot-btn" data-pivot-type="ent" data-pivot-cf="${escHtml(e.cf)}">Apri Grafo &rarr;</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    const focusTitle = focusObj
+      ? `${focusType === 'ent' ? 'Ente Pubblico' : 'Operatore P.IVA'}: ${focusObj.n}`
+      : 'Grafo Relazionale Enti ↔ Imprese';
+    const focusSub = focusObj
+      ? (focusType === 'ent'
+          ? `${focusObj.t} · ${focusObj.r} · ${focusObj.deg} fornitori principali nel grafo · Clicca qualsiasi nodo per ruotare il grafo.`
+          : `P.IVA ${focusObj.cf} · ${fmtEur(focusObj.eur)} · Dipendenza 1° ente: ${focusObj.depPct}% · Clicca qualsiasi ente per esplorarne i fornitori.`)
+      : '';
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Enti Pubblici nel Grafo (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">${fmtInt(regEntCnt)}</div><div class="kpi-sub">Collegati a ${fmtInt(G.sups.size)} persone giuridiche (P.IVA)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Legami Ente &harr; Impresa</div><div class="kpi-val" style="color:#0284c7;">${fmtInt(G.totalEdges)}</div><div class="kpi-sub">Solo società / cooperative (0 CF persone fisiche)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Fornitori "Ponte" Multi-Ente</div><div class="kpi-val" style="color:#d97706;">${fmtInt(regBridgeCnt)}</div><div class="kpi-sub">Società che servono &ge; 2 amministrazioni nel grafo</div></div>
+        <div class="kpi-card"><div class="kpi-label">Operatori Mono-Ente (&ge; 80%)</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(regMonoCnt)}</div><div class="kpi-sub">Quota &ge; 80% del volume da un solo ente committente</div></div>
+      </div>
+
+      <div class="viz-card" style="margin-bottom:14px;">
+        <div class="viz-head">
+          <div>
+            <div class="viz-kicker">NETWORK ANALYSIS · GRAFO RELAZIONALE A 2 LIVELLI (CLICCABILE)</div>
+            <div class="viz-title" id="net-graph-title">${escHtml(focusTitle)}</div>
+            <div class="viz-sub" id="net-graph-sub">${escHtml(focusSub)}</div>
+          </div>
+          <div class="viz-actions">
+            ${state.netHistory.length ? `<button type="button" class="btn btn-outline btn-sm" id="btn-net-back">&larr; Indietro</button>` : ''}
+            <button type="button" class="btn-png" data-dl-chart="netGraph" title="Scarica infografica PNG del grafo">&#8595; PNG</button>
+            <button type="button" class="btn-add-rep" data-rep-chart="netGraph" title="Aggiungi questo grafo a un tuo Report">+ Report</button>
+          </div>
+        </div>
+
+        <div class="net-toolbar">
+          <div class="net-pick-wrap">
+            <input type="text" id="net-node-search" placeholder="Cerca e centra su qualsiasi Ente o Impresa (es. Marche, ASL Roma, ANAS, Enel)..." autocomplete="off" />
+            <div id="net-node-dropdown" class="search-dropdown"></div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase;">Hub rapidi:</span>
+            <button type="button" class="preset-chip" data-net-hub="MARCHE">Marche (Top hub)</button>
+            <button type="button" class="preset-chip" data-net-hub="LAZIO">Lazio / Sanità</button>
+            <button type="button" class="preset-chip" data-net-hub="SICILIA">Sicilia</button>
+            <button type="button" class="preset-chip" data-net-hub="LOMBARDIA">Lombardia</button>
+          </div>
+        </div>
+
+        <div class="net-stage" id="net-stage">
+          <canvas id="net-canvas"></canvas>
+          <div class="net-tooltip" id="net-tooltip"></div>
+        </div>
+
+        <div class="net-legend-row">
+          <span><span class="net-dot" style="background:#0b1f3a;"></span>Ente Pubblico (centro)</span>
+          <span><span class="net-dot" style="background:#1d4ed8;"></span>Ente Pubblico collegato</span>
+          <span><span class="net-dot" style="background:#0d9488;"></span>Impresa P.IVA</span>
+          <span><span class="net-dot" style="background:#d97706;"></span>Fornitore "Ponte" (&ge; 3 enti)</span>
+          <span><span class="net-dot" style="background:#dc2626;"></span>Operatore Mono-Ente (&ge; 80%)</span>
+          <span style="margin-left:auto; font-style:italic;">Clicca un nodo per ruotare il grafo su di esso</span>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="net-tbl-ctrl">
+          <button class="seg-btn ${tblKey === 'mono' ? 'active' : ''}" data-nt="mono">Operatori Mono-Ente (${monoRows.length})</button>
+          <button class="seg-btn ${tblKey === 'bridges' ? 'active' : ''}" data-nt="bridges">Fornitori Ponte Multi-Ente (${bridgeRows.length})</button>
+          <button class="seg-btn ${tblKey === 'ents' ? 'active' : ''}" data-nt="ents">Enti più Connessi (${entRows.length})</button>
+        </div>
+        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer;">
+          <input type="checkbox" id="chk-net-typos" ${state.netExcludeTypos ? 'checked' : ''} />
+          Escludi possibili errori di digitazione BDNCP (&gt; € 1 Mld su pochi enti)
+        </label>
+      </div>
+      ${tblHtml}
+    `;
+
+    // Render Canvas
+    const canvas = document.getElementById('net-canvas');
+    drawNetworkCanvas(canvas, focusType, focusCf);
+
+    // Canvas hover + click pivot
+    const tip = document.getElementById('net-tooltip');
+    const hitNode = (mx, my) => {
+      for (let i = netPlottedNodes.length - 1; i >= 0; i--) {
+        const n = netPlottedNodes[i];
+        if (Math.hypot(mx - n.x, my - n.y) <= n.r + 5) return n;
+      }
+      return null;
+    };
+    if (canvas) {
+      canvas.onmousemove = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const hit = hitNode(mx, my);
+        if (!hit) { tip.style.display = 'none'; canvas.style.cursor = 'default'; return; }
+        canvas.style.cursor = hit.ring === 0 ? 'default' : 'pointer';
+        const d = hit.data || {};
+        tip.innerHTML = hit.type === 'ent'
+          ? `<strong>${escHtml(d.n || hit.cf)}</strong><br/>${escHtml(d.t || 'Ente Pubblico')} · ${escHtml(d.r || '')}<br/>Appalti: ${fmtEur(d.eur || 0)} · ${d.deg || 0} fornitori nel grafo${hit.ring > 0 ? '<br/><em>Clicca per centrare il grafo qui</em>' : ''}`
+          : `<strong>${escHtml(d.n || hit.cf)}</strong><br/>P.IVA: ${escHtml(hit.cf)}<br/>Volume: ${fmtEur(d.eur || 0)} · Dipendenza 1° ente: <strong>${d.depPct || 0}%</strong><br/>Enti nel grafo: ${d.deg || 1}${hit.ring > 0 ? '<br/><em>Clicca per centrare il grafo qui</em>' : ''}`;
+        tip.style.display = 'block';
+        tip.style.left = Math.min(rect.width - 260, Math.max(8, mx + 14)) + 'px';
+        tip.style.top = Math.min(rect.height - 95, Math.max(8, my - 10)) + 'px';
+      };
+      canvas.onmouseleave = () => { tip.style.display = 'none'; };
+      canvas.onclick = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const hit = hitNode(ev.clientX - rect.left, ev.clientY - rect.top);
+        if (!hit || hit.ring === 0) return;
+        state.netHistory.push({ type: state.netFocusType, cf: state.netFocusCf });
+        if (state.netHistory.length > 20) state.netHistory.shift();
+        state.netFocusType = hit.type;
+        state.netFocusCf = hit.cf;
+        renderAppaltiTab();
+      };
+    }
+
+    // Back button
+    const bBack = document.getElementById('btn-net-back');
+    if (bBack) {
+      bBack.onclick = () => {
+        const prev = state.netHistory.pop();
+        if (prev) {
+          state.netFocusType = prev.type;
+          state.netFocusCf = prev.cf;
+          renderAppaltiTab();
+        }
+      };
+    }
+
+    // Quick search dropdown for pivoting to ANY entity or supplier
+    const nInp = document.getElementById('net-node-search');
+    const nDrop = document.getElementById('net-node-dropdown');
+    if (nInp && nDrop) {
+      nInp.oninput = () => {
+        const q = normTxt(nInp.value.trim());
+        if (q.length < 2) { nDrop.classList.remove('open'); return; }
+        const matches = [];
+        for (const e of G.entList) {
+          const r = textMatchRank(e.n, q, `${e.cf} ${e.r} ${e.t}`);
+          if (r < 99) matches.push({ r, type: 'ent', cf: e.cf, name: e.n, sub: `${e.t} · ${e.r} · ${e.deg} forn.` });
+        }
+        for (const s of G.sups.values()) {
+          const r = textMatchRank(s.n, q, `${s.cf} ${s.top1Ent}`);
+          if (r < 99) matches.push({ r, type: 'sup', cf: s.cf, name: s.n, sub: `P.IVA ${s.cf} · ${fmtEur(s.eur)} · ${s.deg} enti` });
+        }
+        matches.sort((a, b) => a.r - b.r);
+        const top = matches.slice(0, 10);
+        if (!top.length) { nDrop.classList.remove('open'); return; }
+        nDrop.innerHTML = top.map(x => `<div class="search-item" data-pt="${x.type}" data-pcf="${escHtml(x.cf)}"><strong>${escHtml(x.name)}</strong><div style="font-size:11px;color:var(--muted);">${x.type === 'ent' ? 'PA' : 'P.IVA'} · ${escHtml(x.sub)}</div></div>`).join('');
+        nDrop.classList.add('open');
+        nDrop.querySelectorAll('.search-item').forEach(el => {
+          el.onclick = () => {
+            state.netHistory.push({ type: state.netFocusType, cf: state.netFocusCf });
+            state.netFocusType = el.dataset.pt;
+            state.netFocusCf = el.dataset.pcf;
+            nDrop.classList.remove('open');
+            renderAppaltiTab();
+          };
+        });
+      };
+    }
+
+    // Quick Hub presets
+    slot.querySelectorAll('[data-net-hub]').forEach(btn => {
+      btn.onclick = () => {
+        const reg = btn.dataset.netHub;
+        const cand = G.entList.find(e => e.r === reg && e.deg >= 3) || G.entList.find(e => e.r === reg);
+        if (cand) {
+          state.netHistory.push({ type: state.netFocusType, cf: state.netFocusCf });
+          state.netFocusType = 'ent';
+          state.netFocusCf = cand.cf;
+          renderAppaltiTab();
+        }
+      };
+    });
+
+    // Table switcher, typo toggle, pivot buttons, sort headers
+    slot.querySelectorAll('#net-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.netTbl = b.dataset.nt; renderAppaltiTab(); };
+    });
+    const chkT = document.getElementById('chk-net-typos');
+    if (chkT) chkT.onchange = () => { state.netExcludeTypos = chkT.checked; renderAppaltiTab(); };
+    slot.querySelectorAll('[data-pivot-cf]').forEach(b => {
+      b.onclick = () => {
+        state.netHistory.push({ type: state.netFocusType, cf: state.netFocusCf });
+        state.netFocusType = b.dataset.pivotType;
+        state.netFocusCf = b.dataset.pivotCf;
+        renderAppaltiTab();
+        document.getElementById('net-stage')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+    });
+    bindAnacSortHeaders(slot);
+  }
+
+  // =========================================================================
+  // PNRR/PNC Execution Tracker & ANAC Subappalti Engine (GDPR-safe)
+  // =========================================================================
+  function getFilteredPnrrRows(tk) {
+    const P = PNRR_SUB.pnrr || {};
+    const S = PNRR_SUB.subappalti || {};
+    const rg = state.anacReg;
+    const q = normTxt(state.anacSearch.trim());
+    const filt = (arr, getP, getS, getReg) => {
+      const rOk = rg ? (arr || []).filter(x => getReg(x) === rg) : (arr || []);
+      if (!q) return rOk;
+      return rOk.map((item, idx) => ({ item, idx, r: textMatchRank(getP(item), q, getS(item)) }))
+        .filter(x => x.r < 99).sort((a, b) => a.r - b.r || a.idx - b.idx).map(x => x.item);
+    };
+    if (tk === 'pnrr_cases') return applyAnacSort('pnrr_cases', filt(P.topCases || [], c => `${c.sa} ${c.ogg}`, c => `${c.cig} ${c.r} ${c.stato} ${c.og}`, c => c.r));
+    if (tk === 'sub_ents') return applyAnacSort('sub_ents', filt(S.topEnts || [], e => e.n, e => `${e.cf} ${e.t} ${e.r}`, e => e.r));
+    if (tk === 'sub_cases') return applyAnacSort('sub_cases', filt(S.topCases || [], c => `${c.sa} ${c.ogg}`, c => `${c.cig} ${c.r} ${c.cat} ${c.og}`, c => c.r));
+    return applyAnacSort('pnrr_ents', filt(P.topEnts || [], e => e.n, e => `${e.cf} ${e.t} ${e.r}`, e => e.r));
+  }
+
+  function renderPnrrSubView(slot) {
+    const P = PNRR_SUB.pnrr || {};
+    const S = PNRR_SUB.subappalti || {};
+    if (!P.nat || !S.nat) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati Subappalti &amp; PNRR non ancora caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const pSum = (rg && P.byReg ? P.byReg.find(x => x.k === rg) : null) || P.nat;
+    const sSum = (rg && S.byReg ? S.byReg.find(x => x.r === rg) : null) || S.nat;
+    const tk = state.anacPnrrTbl || 'pnrr_ents';
+    const pMode = state.anacPnrrMode || 'reg';
+    const sMode = state.anacSubMode || 'reg';
+
+    const pEntRows = getFilteredPnrrRows('pnrr_ents');
+    const pCaseRows = getFilteredPnrrRows('pnrr_cases');
+    const sEntRows = getFilteredPnrrRows('sub_ents');
+    const sCaseRows = getFilteredPnrrRows('sub_cases');
+
+    let tblHtml = '';
+    if (tk === 'pnrr_ents') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('pnrr_ents', 'n', 'Ente Attuatore PNRR')}${thS('pnrr_ents', 't', 'Tipologia')}${thS('pnrr_ents', 'r', 'Regione')}
+          ${thS('pnrr_ents', 'eur', 'Appalti PNRR', 'num')}${thS('pnrr_ents', 'cigs', 'CIG', 'num')}${thS('pnrr_ents', 'execPct', '% Avviati/SAL', 'num')}
+          ${thS('pnrr_ents', 'finePct', '% Conclusi', 'num')}${thS('pnrr_ents', 'latePct', '% Rit. >30gg', 'num')}${thS('pnrr_ents', 'susp', 'Sosp.', 'num')}${thS('pnrr_ents', 'subs', 'CIG Subapp.', 'num')}
+        </tr></thead>
+        <tbody>${pEntRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}${e.bdapOpen ? ` · BDAP: ${fmtInt(e.bdapOpen)} opere aperte` : ''}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num"><strong>${fmtEur(e.eur)}</strong></td>
+          <td class="num">${fmtInt(e.cigs)}</td>
+          <td class="num">${e.execPct}%</td>
+          <td class="num"><strong style="color:${e.finePct < 20 ? 'var(--warn)' : 'var(--ok)'};">${e.finePct}%</strong></td>
+          <td class="num">${e.latePct > 0 ? `<strong style="color:${e.latePct >= 35 ? 'var(--danger)' : 'var(--navy-900)'};">${e.latePct}%</strong>` : '—'}</td>
+          <td class="num">${fmtInt(e.susp)}</td>
+          <td class="num">${fmtInt(e.subs)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'pnrr_cases') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('pnrr_cases', 'yr', 'Anno')}${thS('pnrr_cases', 'sa', 'Ente Attuatore')}${thS('pnrr_cases', 'r', 'Regione')}${thS('pnrr_cases', 'imp', 'Importo', 'num')}
+          ${thS('pnrr_cases', 'stato', 'Stato BDNCP')}${thS('pnrr_cases', 'delay', 'Ritardo', 'num')}${thS('pnrr_cases', 'subs', 'Subapp.', 'num')}
+          <th>Oggetto &amp; CIG ANAC</th>
+        </tr></thead>
+        <tbody>${pCaseRows.slice(0, 60).map(c => `<tr>
+          <td><strong>${c.yr}</strong></td>
+          <td><strong>${escHtml(c.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(c.t)} · ${escHtml(c.og)}</span></td>
+          <td>${escHtml(c.r)}</td>
+          <td class="num"><strong>${fmtEur(c.imp)}</strong></td>
+          <td><span class="badge ${c.stato.includes('ritardo') || c.stato.includes('Sospeso') ? 'b-red' : (c.stato.includes('Senza') ? 'b-amber' : 'b-slate')}">${escHtml(c.stato)}</span></td>
+          <td class="num">${c.delay > 0 ? `<strong style="color:var(--danger);">+${fmtInt(c.delay)} gg</strong>` : '—'}</td>
+          <td class="num">${c.subs > 0 ? `<strong>${c.subs}</strong>` : '—'}</td>
+          <td style="max-width:260px;font-size:11.5px;">${escHtml(c.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" style="font-weight:700;">CIG ${escHtml(c.cig)} &nearr;</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'sub_ents') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sub_ents', 'n', 'Ente Appaltante')}${thS('sub_ents', 't', 'Tipologia')}${thS('sub_ents', 'r', 'Regione')}
+          ${thS('sub_ents', 'subs', 'Tot. Subappalti', 'num')}${thS('sub_ents', 'cigs', 'Contratti subapp.', 'num')}${thS('sub_ents', 'avg', 'Media / CIG', 'num')}
+          ${thS('sub_ents', 'maxOne', 'Max su 1 CIG', 'num')}${thS('sub_ents', 'casc5', 'CIG ≥5 sub.', 'num')}${thS('sub_ents', 'eur', 'Valore CIG', 'num')}
+        </tr></thead>
+        <tbody>${sEntRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num"><strong style="color:#0369a1;">${fmtInt(e.subs)}</strong></td>
+          <td class="num">${fmtInt(e.cigs)}</td>
+          <td class="num">${e.avg.toFixed(1)}</td>
+          <td class="num"><strong style="color:${e.maxOne >= 15 ? 'var(--danger)' : 'var(--navy-900)'};">${fmtInt(e.maxOne)}</strong></td>
+          <td class="num">${fmtInt(e.casc5)}</td>
+          <td class="num">${fmtEur(e.eur)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sub_cases', 'yr', 'Anno')}${thS('sub_cases', 'sa', 'Ente Appaltante')}${thS('sub_cases', 'r', 'Regione')}
+          ${thS('sub_cases', 'imp', 'Importo CIG', 'num')}${thS('sub_cases', 'subs', 'N° Subappalti', 'num')}
+          <th>Categoria prevalente</th><th>Oggetto &amp; CIG ANAC</th>
+        </tr></thead>
+        <tbody>${sCaseRows.slice(0, 60).map(c => `<tr>
+          <td><strong>${c.yr}</strong>${c.pnrr ? ' <span class="badge b-teal">PNRR</span>' : ''}</td>
+          <td><strong>${escHtml(c.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(c.t)} · ${escHtml(c.og)}</span></td>
+          <td>${escHtml(c.r)}</td>
+          <td class="num"><strong>${fmtEur(c.imp)}</strong></td>
+          <td class="num"><strong style="color:${c.subs >= 15 ? 'var(--danger)' : 'var(--warn)'};">${fmtInt(c.subs)}</strong></td>
+          <td style="font-size:11.5px; color:var(--muted);">${escHtml(c.cat)}</td>
+          <td style="max-width:250px;font-size:11.5px;">${escHtml(c.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" style="font-weight:700;">CIG ${escHtml(c.cig)} &nearr;</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Appalti PNRR / PNC (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">${fmtEur(pSum.eur)}</div><div class="kpi-sub">${fmtInt(pSum.cigs)} CIG (2021–2026) · BDAP: ${fmtInt(PNRR_SUB.meta?.bdapOpen || 0)} opere aperte</div></div>
+        <div class="kpi-card"><div class="kpi-label">Avanzamento PNRR registrato</div><div class="kpi-val" style="color:#0284c7;">${pSum.execPct}%</div><div class="kpi-sub">Conclusi (fine-contratto): <strong>${pSum.finePct}%</strong> (${fmtInt(pSum.fine)} CIG)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Ritardi &amp; Sospensioni PNRR</div><div class="kpi-val" style="color:var(--danger);">${pSum.latePct}%</div><div class="kpi-sub">Conclusi &gt;30 gg ritardo (+${pSum.avgDel} gg medi) · ${fmtInt(pSum.susp)} sospesi</div></div>
+        <div class="kpi-card"><div class="kpi-label">Subappalti Autorizzati (${escHtml(scope)})</div><div class="kpi-val" style="color:#0f766e;">${fmtInt(sSum.subs)}</div><div class="kpi-sub">Su ${fmtInt(sSum.cigs)} contratti (media ${sSum.avg} subappalti/CIG)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Contratti con &ge; 5 Subappalti</div><div class="kpi-val" style="color:var(--warn);">${fmtInt(sSum.casc5)}</div><div class="kpi-sub">Cantieri ad alta frammentazione esecutiva</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">MONITORAGGIO PNRR / PNC · ANAC BDNCP 2021–2026</div>
+              <div class="viz-title" id="pnrr-chart-title">${pMode === 'yr' ? 'Andamento annuo appalti PNRR/PNC (2021–2026)' : 'Volume appalti PNRR/PNC & % conclusi per Regione'}</div>
+              <div class="viz-sub" id="pnrr-chart-sub">Barre = valore aggiudicato (€ Mld), linea = quota contratti conclusi (fine-contratto).</div>
+            </div>
+            <div class="viz-actions">
+              <select id="pnrr-chart-mode" class="viz-mini-sel">
+                <option value="reg" ${pMode === 'reg' ? 'selected' : ''}>Per Regione</option>
+                <option value="yr" ${pMode === 'yr' ? 'selected' : ''}>Per Anno (2021–26)</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="pnrrChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="pnrrChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="pnrr-main-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">ARCHIVIO SUBAPPALTI ANAC · ${fmtInt(PNRR_SUB.meta?.subAuthTotal || 0)} AUTORIZZAZIONI</div>
+              <div class="viz-title" id="sub-chart-title">${sMode === 'cats' ? 'Top 12 Categorie SOA / Lavori più subappaltate' : (sMode === 'yr' ? 'Andamento annuo subappalti autorizzati (2019–2026)' : 'Subappalti autorizzati per Regione (Top 15)')}</div>
+              <div class="viz-sub" id="sub-chart-sub">Elaborazione ufficiale su tutti i subappalti registrati in ANAC BDNCP (CC BY 4.0).</div>
+            </div>
+            <div class="viz-actions">
+              <select id="sub-chart-mode" class="viz-mini-sel">
+                <option value="reg" ${sMode === 'reg' ? 'selected' : ''}>Per Regione</option>
+                <option value="cats" ${sMode === 'cats' ? 'selected' : ''}>Top 12 Categorie</option>
+                <option value="yr" ${sMode === 'yr' ? 'selected' : ''}>Per Anno (2019–26)</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="subChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="subChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="sub-main-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="pnrr-tbl-ctrl">
+          <button class="seg-btn ${tk === 'pnrr_ents' ? 'active' : ''}" data-pt="pnrr_ents">Enti Attuatori PNRR (${pEntRows.length})</button>
+          <button class="seg-btn ${tk === 'pnrr_cases' ? 'active' : ''}" data-pt="pnrr_cases">Bandi PNRR Critici / Ritardo (${pCaseRows.length})</button>
+          <button class="seg-btn ${tk === 'sub_ents' ? 'active' : ''}" data-pt="sub_ents">Enti per Subappalti (${sEntRows.length})</button>
+          <button class="seg-btn ${tk === 'sub_cases' ? 'active' : ''}" data-pt="sub_cases">Cantieri &ge; 5 Subappalti (${sCaseRows.length})</button>
+        </div>
+        <span class="card-sub">Mostrati i primi 60 record · Clicca le intestazioni per ordinare · Clicca CIG &nearr; per l'atto ANAC.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    // Bind controls
+    const pmSel = document.getElementById('pnrr-chart-mode');
+    if (pmSel) pmSel.onchange = () => { state.anacPnrrMode = pmSel.value; renderAppaltiTab(); };
+    const smSel = document.getElementById('sub-chart-mode');
+    if (smSel) smSel.onchange = () => { state.anacSubMode = smSel.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#pnrr-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacPnrrTbl = b.dataset.pt; renderAppaltiTab(); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1: PNRR
+    const pc = document.getElementById('pnrr-main-chart');
+    if (pc) {
+      if (pnrrMainChart) pnrrMainChart.destroy();
+      const src = pMode === 'yr' ? (P.byYr || []) : (P.byReg || []).filter(x => x.k !== 'NAZIONALE / CENTRALE').slice(0, 14);
+      pnrrMainChart = new Chart(pc.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: src.map(x => x.k.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+          datasets: [
+            { label: 'Appalti PNRR (€ Mld)', data: src.map(x => +(x.eur / 1e9).toFixed(2)), backgroundColor: src.map(x => (rg && x.k === rg) ? '#0b1f3a' : '#0284c7'), borderRadius: 4, order: 2, yAxisID: 'y' },
+            { type: 'line', label: '% Conclusi (fine-contratto)', data: src.map(x => x.finePct), borderColor: '#059669', backgroundColor: '#ffffff', borderWidth: 2.6, pointRadius: 4, tension: 0.25, order: 1, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } },
+            y: { beginAtZero: true, position: 'left', title: { display: true, text: '€ Miliardi', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+            y1: { beginAtZero: true, max: 100, position: 'right', title: { display: true, text: '% Conclusi', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false }, ticks: { callback: v => v + '%' } }
+          }
+        }
+      });
+    }
+
+    // Chart 2: Subappalti
+    const sc = document.getElementById('sub-main-chart');
+    if (sc) {
+      if (subMainChart) subMainChart.destroy();
+      if (sMode === 'cats') {
+        const cats = S.topCats || [];
+        subMainChart = new Chart(sc.getContext('2d'), {
+          type: 'bar',
+          data: { labels: cats.map(x => x.cat.slice(0, 28)), datasets: [{ label: 'Autorizzazioni subappalto', data: cats.map(x => x.cnt), backgroundColor: '#0f766e', borderRadius: 4 }] },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, grid: { color: '#f1f5f9' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      } else if (sMode === 'yr') {
+        const yrs = S.byYr || [];
+        subMainChart = new Chart(sc.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: yrs.map(x => x.yr),
+            datasets: [
+              { label: 'Autorizzazioni subappalto', data: yrs.map(x => x.subs), backgroundColor: '#0f766e', borderRadius: 4, order: 2, yAxisID: 'y' },
+              { type: 'line', label: 'Cantieri ≥ 5 subappalti', data: yrs.map(x => x.casc5), borderColor: '#dc2626', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 4, tension: 0.25, order: 1, yAxisID: 'y1' }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } } },
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, position: 'left', grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      } else {
+        const regs = (S.byReg || []).filter(x => x.r !== 'NAZIONALE / CENTRALE').slice(0, 15);
+        subMainChart = new Chart(sc.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [{ label: 'Subappalti autorizzati', data: regs.map(x => x.subs), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#0b1f3a' : '#0f766e'), borderRadius: 4 }]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${fmtInt(regs[c.dataIndex].subs)} subappalti su ${fmtInt(regs[c.dataIndex].cigs)} CIG (media ${regs[c.dataIndex].avg})` } } },
+            scales: { x: { beginAtZero: true, grid: { color: '#f1f5f9' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      }
+    }
+  }
+
   function renderAppaltiTab() {
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors') ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr') ? 'none' : '';
     document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
     if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
     const chipsEl = document.getElementById('anac-active-chips');
-    if (sv === 'sectors') {
+    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr') {
       if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
     } else {
       renderAnacTaxonomyUI();
@@ -4210,7 +5772,10 @@
       splits: `<strong>Vista Affidamenti Diretti Ripetuti (RF1 — filtrati):</strong> esclude automaticamente <strong>${fmtInt((RADAR.meta || {}).aqExcludedCigs || 0)}</strong> ordini discendenti da Accordi Quadro/Convenzioni ANAC, corregge <strong>${fmtInt((RADAR.meta || {}).multilotFixedCigs || 0)}</strong> duplicazioni multi-lotto BDNCP e richiede <strong>&ge; 3 procedure distinte</strong> nello stesso anno allo stesso fornitore. <strong>Alta priorità</strong> = affidamenti schiacciati a ridosso soglia (&ge; 80% di € 140k/150k) o raffiche ravvicinate, esclusi farmaci/carburanti/utenze. Usa i menu sopra per filtrare solo <strong>Comuni</strong>, solo <strong>Lavori</strong> o <strong>Alta priorità</strong>.`,
       sectors: `<strong>Vista Settori &amp; Materie (12 ambiti civici su ${fmtInt((SECTORS_DATA.meta || {}).classifiedCigs || 0)} appalti ANAC):</strong> clicca un settore qui sotto (es. <em>Psicologia &amp; Salute Mentale</em>, <em>Sanità</em>, <em>Sociale</em>, <em>Edilizia</em>, <em>Rifiuti</em>, <em>Informatica</em>) per vedere spesa totale, quota senza gara, gare a 1 offerente, affidamenti diretti ripetuti RF1, principali enti/cooperative e singoli CIG verificabili. Puoi filtrare anche per <strong>Regione</strong> o <strong>parola chiave</strong>.`,
       suppliers: '<strong>Vista Imprese / P.IVA (solo persone giuridiche):</strong> riepilogo statistico dei contratti pubblici aggiudicati in tutta Italia da società e cooperative (fonti ANAC BDNCP CC BY 4.0; ditte individuali e persone fisiche escluse per tutela GDPR). <strong>Clicca una riga</strong> per i principali enti committenti.',
-      cases: `<strong>Vista Singoli Bandi con Indicatori Atipici (${fmtInt((RADAR.cases || []).length)} CIG · ${anacRangeLabel()}):</strong> raccoglie i singoli appalti più macroscopici (1-offerente con ribasso &le; 1%, somma urgenza o bandi lampo &le; 10 gg) con copertura bilanciata su tutte le Regioni e sulla Sanità/ASL. <strong>Clicca CIG ↗</strong> per verificare l'atto su ANAC.`
+      cases: `<strong>Vista Singoli Bandi con Indicatori Atipici (${fmtInt((RADAR.cases || []).length)} CIG · ${anacRangeLabel()}):</strong> raccoglie i singoli appalti più macroscopici (1-offerente con ribasso &le; 1%, somma urgenza o bandi lampo &le; 10 gg) con copertura bilanciata su tutte le Regioni e sulla Sanità/ASL. <strong>Clicca CIG ↗</strong> per verificare l'atto su ANAC.`,
+      econ: `<strong>Analisi Econometrica — Effetto Soglia (Bunching) &amp; Sforamenti Esecuzione (ANAC BDNCP 2019–2026):</strong> misura l'addensamento statistico dei contratti subito sotto le soglie di affidamento diretto (€ 140k servizi, € 150k lavori, confronto storico € 40k del 2019) e incrocia gli archivi ufficiali <em>avvio-contratto</em>, <em>fine-contratto</em>, <em>SAL</em>, <em>collaudo</em> e <em>sospensioni</em> per quantificare ritardi effettivi ed extracosti. Filtra per <strong>Regione</strong> o <strong>cerca un ente</strong> qui sopra.`,
+      network: `<strong>Grafo Relazionale Enti Pubblici &harr; Imprese (Network Analysis · solo persone giuridiche P.IVA):</strong> visualizza le relazioni a 2 livelli tra stazioni appaltanti e operatori economici (<em>Ente &harr; Fornitori principali &harr; Altri enti pubblici serviti dagli stessi fornitori</em>) e classifica gli <strong>Operatori Mono-Ente (&ge; 75% del volume su 1 solo ente)</strong> e i <strong>Fornitori Ponte Multi-Ente</strong>. <strong>Clicca qualsiasi nodo sul grafo</strong> per esplorarne la rete.`,
+      pnrr: `<strong>Monitoraggio Subappalti &amp; Avanzamento PNRR/PNC (ANAC BDNCP + BDAP-MOP):</strong> incrocia gli appalti <strong>PNRR/PNC 2021–2026</strong> con gli archivi di esecuzione (<em>avvio</em>, <em>SAL</em>, <em>fine-contratto</em>, <em>sospensioni</em>) e tutte le <strong>334.301 autorizzazioni di subappalto</strong> per individuare cantieri in ritardo, senza avanzamento registrato o con subappalti multipli (&ge; 5). Filtra per <strong>Regione</strong> o <strong>cerca</strong> qui sopra.`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -4218,6 +5783,21 @@
     const slot = document.getElementById('anac-table-slot');
     if (sv === 'sectors') {
       renderSectorsView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'econ') {
+      renderEconometricsView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'network') {
+      renderNetworkView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'pnrr') {
+      renderPnrrSubView(slot);
       renderAnacVisuals([]);
       return;
     }
@@ -4237,7 +5817,7 @@
         <thead><tr>
           ${thS('entities', 'n', 'Ente Pubblico')}${thS('entities', 't', 'Tipologia')}${thS('entities', 'r', 'Regione')}
           ${thS('entities', 'sc', 'Score', 'num')}${thS('entities', 'eur', 'Tot. Appalti', 'num')}${thS('entities', 'dPct', 'Senza gara', 'num')}
-          ${thS('entities', 'sbC', '1-Offerente', 'num')}${thS('entities', 'spE', 'Frazionam.', 'num')}${thS('entities', 'uE', 'Somma Urg.', 'num')}${thS('entities', 'mask', 'Red Flag attivi')}
+          ${thS('entities', 'sbC', '1-Offerente', 'num')}${thS('entities', 'spE', 'Diretti rip.', 'num')}${thS('entities', 'uE', 'Somma Urg.', 'num')}${thS('entities', 'mask', 'Indicatori attivi')}
         </tr></thead>
         <tbody>${slice.map((e, i) => `<tr data-aidx="${start + i}">
           <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}${e.p ? ' · ' + escHtml(e.p) : ''}</span></td>
@@ -4465,6 +6045,105 @@
           x.l1 > 0 ? fmtEur(x.l1) : (x.nacPct > 0 ? x.nacPct.toFixed(1) + '%' : '—'),
           x.anacMask ? rfLabelsText(x.anacMask) : '—'
         ])
+      };
+    }
+    if (sv === 'pnrr') {
+      const tk = state.anacPnrrTbl || 'pnrr_ents';
+      const prows = getFilteredPnrrRows(tk);
+      const fd = `Sezione: Subappalti & PNRR (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'pnrr_cases') {
+        return {
+          title: 'Monitoraggio PNRR/PNC — Singoli Bandi Critici o in Ritardo (ANAC BDNCP)',
+          filtersDesc: fd, filename: 'PNRR_Bandi_Critici',
+          headers: ['Anno', 'Ente Attuatore', 'Regione', 'Importo', 'Stato BDNCP', 'Ritardo', 'Subapp.', 'CIG / Oggetto'],
+          widths: [700, 2600, 1200, 1500, 1800, 1000, 900, 4100],
+          rows: prows.map(c => [String(c.yr), c.sa, c.r, fmtEur(c.imp), c.stato, c.delay > 0 ? `+${c.delay} gg` : '—', String(c.subs || 0), `${c.ogg} [${c.cig}]`])
+        };
+      }
+      if (tk === 'sub_ents') {
+        return {
+          title: 'Archivio Subappalti ANAC — Enti per Intensità di Subappalto',
+          filtersDesc: fd, filename: 'Subappalti_Enti',
+          headers: ['Ente Appaltante', 'Tipologia', 'Regione', 'Tot. Subappalti', 'CIG subapp.', 'Media/CIG', 'Max 1 CIG', 'Valore CIG'],
+          widths: [3200, 1600, 1300, 1200, 1100, 1000, 1000, 1800],
+          rows: prows.map(e => [e.n, e.t, e.r, fmtInt(e.subs), fmtInt(e.cigs), e.avg.toFixed(1), fmtInt(e.maxOne), fmtEur(e.eur)])
+        };
+      }
+      if (tk === 'sub_cases') {
+        return {
+          title: 'Archivio Subappalti ANAC — Cantieri con ≥ 5 Subappalti Autorizzati',
+          filtersDesc: fd, filename: 'Subappalti_Cascata_CIG',
+          headers: ['Anno', 'Ente Appaltante', 'Regione', 'Importo', 'N° Subappalti', 'Categoria', 'CIG / Oggetto'],
+          widths: [700, 2600, 1200, 1500, 1100, 2200, 3900],
+          rows: prows.map(c => [String(c.yr), c.sa, c.r, fmtEur(c.imp), fmtInt(c.subs), c.cat, `${c.ogg} [${c.cig}]`])
+        };
+      }
+      return {
+        title: 'Monitoraggio PNRR/PNC — Principali Enti Attuatori (2021–2026)',
+        filtersDesc: fd, filename: 'PNRR_Enti_Attuatori',
+        headers: ['Ente Attuatore', 'Tipologia', 'Regione', 'Appalti PNRR', 'CIG', '% Avviati', '% Conclusi', '% Rit. >30gg', 'Subapp.'],
+        widths: [3000, 1500, 1200, 1700, 800, 1000, 1000, 1100, 900],
+        rows: prows.map(e => [e.n, e.t, e.r, fmtEur(e.eur), fmtInt(e.cigs), e.execPct + '%', e.finePct + '%', e.latePct + '%', fmtInt(e.subs)])
+      };
+    }
+    if (sv === 'network') {
+      const tk = state.netTbl || 'mono';
+      const nrows = getFilteredNetRows(tk);
+      const fd = `Sezione: Grafo Relazioni (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'bridges') {
+        return {
+          title: 'Network Analysis ANAC — Fornitori Ponte Multi-Ente (solo P.IVA)',
+          filtersDesc: fd, filename: 'Network_Fornitori_Ponte',
+          headers: ['Fornitore Ponte (P.IVA)', 'Enti collegati', 'Volume Totale', '1° Ente Committente', '% su 1° Ente', '% Senza gara'],
+          widths: [3600, 1400, 1900, 3400, 1300, 1300],
+          rows: nrows.map(s => [`${s.n} (${s.cf})`, fmtInt(s.deg), fmtEur(s.eur), `${s.top1Ent} (${s.top1Reg})`, s.depPct + '%', s.dPct + '%'])
+        };
+      }
+      if (tk === 'ents') {
+        return {
+          title: 'Network Analysis ANAC — Enti Pubblici più Connessi / Concentrati',
+          filtersDesc: fd, filename: 'Network_Enti_Connessi',
+          headers: ['Ente Pubblico', 'Tipologia', 'Regione', 'Fornitori grafo', 'Fornitori ponte', 'Concentr. 1° forn.', 'Volume'],
+          widths: [3400, 1600, 1300, 1200, 1200, 1400, 1900],
+          rows: nrows.map(e => [e.n, e.t, e.r, fmtInt(e.deg), fmtInt(e.sharedSups), e.top1Pct ? e.top1Pct + '%' : '—', fmtEur(e.eur)])
+        };
+      }
+      return {
+        title: 'Network Analysis ANAC — Operatori Mono-Ente (dipendenza ≥ 75%, solo P.IVA)',
+        filtersDesc: fd, filename: 'Network_Operatori_Mono_Ente',
+        headers: ['Operatore Economico (P.IVA)', 'Principale Ente Committente', 'Regione', 'Volume Totale', '% su 1° Ente', 'Enti serviti', '% Senza gara'],
+        widths: [3200, 3200, 1300, 1700, 1200, 1000, 1200],
+        rows: nrows.map(s => [`${s.n} (${s.cf})`, s.top1Ent, s.top1Reg, fmtEur(s.eur), s.depPct + '%', fmtInt(s.entsCnt || s.deg), s.dPct + '%'])
+      };
+    }
+    if (sv === 'econ') {
+      const tk = state.anacEconTbl || 'bunch';
+      const erows = getFilteredEconRows(tk);
+      const fd = `Sezione: Econometria (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'over_ents') {
+        return {
+          title: 'Econometria ANAC — Enti per Ritardi Effettivi & Sforamenti Costi SAL',
+          filtersDesc: fd, filename: 'Econometria_Enti_Ritardi_Sforamenti',
+          headers: ['Ente Pubblico', 'Tipologia', 'Regione', 'Chiusi', '% Rit.>30gg', 'Ritardo medio', 'SAL', 'Sforam. medio', 'Extracosto SAL'],
+          widths: [3100, 1500, 1300, 800, 1100, 1200, 800, 1200, 1800],
+          rows: erows.map(e => [e.n, e.t, e.r, fmtInt(e.nDel), e.latePct + '%', e.avgDel > 0 ? `+${e.avgDel} gg` : '—', fmtInt(e.nSal), e.avgOver > 0 ? `+${e.avgOver}%` : '—', e.extraEur > 0 ? fmtEur(e.extraEur) : '—'])
+        };
+      }
+      if (tk === 'over_cases') {
+        return {
+          title: 'Econometria ANAC — Singoli Contratti con Ritardi o Sforamenti SAL',
+          filtersDesc: fd, filename: 'Econometria_Contratti_Ritardi_Sforamenti',
+          headers: ['Anno', 'Ente Appaltante', 'Regione', 'Tipo', 'Aggiudicaz.', 'Liquidato SAL', 'Sforam.', 'Ritardo', 'CIG / Oggetto'],
+          widths: [700, 2600, 1200, 1100, 1400, 1400, 900, 1000, 3900],
+          rows: erows.map(c => [String(c.yr), c.sa, c.r, c.og, fmtEur(c.base), c.sal > 0 ? fmtEur(c.sal) : '—', c.overPct != null && c.overPct > 0 ? `+${c.overPct}%` : '—', c.delay != null && c.delay > 0 ? `+${c.delay} gg` : '—', `${c.ogg} [${c.cig}]`])
+        };
+      }
+      return {
+        title: 'Econometria ANAC — Classifica Enti per Effetto Soglia (Bunching)',
+        filtersDesc: fd, filename: 'Econometria_Enti_Effetto_Soglia',
+        headers: ['Ente Pubblico', 'Tipologia', 'Regione', 'Diretti sotto', 'Appena sopra', 'Indice (×)', '% sotto', 'Valore sotto soglia'],
+        widths: [3300, 1600, 1300, 1200, 1200, 1100, 1000, 1800],
+        rows: erows.map(e => [e.n, e.t, e.r, fmtInt(e.below), fmtInt(e.above), `${e.ratio.toFixed(2)}×`, e.share + '%', fmtEur(e.eur)])
       };
     }
     if (sv === 'sectors') {
@@ -4969,6 +6648,13 @@
     };
     window.addEventListener('resize', () => { if (state.activeTab === 'overview') renderMap(); });
 
+    document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => {
+        state.expSubView = b.dataset.esv;
+        document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderExplorerTable();
+      };
+    });
     document.getElementById('exp-search').oninput = (e) => { state.expSearch = e.target.value; state.expManualSort = false; state.expPage = 1; renderExplorerTable(); };
     document.getElementById('exp-reg').onchange = (e) => { state.geoRegion = e.target.value; state.geoProvince = ''; state.expPage = 1; updateProvDropdown(); refreshAll(); };
     document.getElementById('exp-prov').onchange = (e) => { state.geoProvince = e.target.value; state.expPage = 1; refreshAll(); };
@@ -5379,6 +7065,70 @@
           source: 'Fonte: ANAC BDNCP Open Data · MEF-RGS PCC · Banca d\'Italia SIOPE',
           filename: `Osservatorio_Top10_${state.anacSubView}_${rng}`
         });
+      } else if (key === 'econBunch') {
+        downloadEditorialPng(document.getElementById('econ-bunch-chart'), {
+          kicker: 'ANALISI ECONOMETRICA · EFFETTO SOGLIA (BUNCHING)',
+          title: document.getElementById('econ-bunch-title')?.textContent || 'Effetto Soglia (Bunching)',
+          subtitle: document.getElementById('econ-bunch-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (2019–2026, CC BY 4.0 · esclusi Accordi Quadro)',
+          filename: `Osservatorio_Bunching_${state.anacEconRegime}_${(state.anacReg || 'Italia').replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'econBunchReg') {
+        downloadEditorialPng(document.getElementById('econ-bunch-reg-chart'), {
+          kicker: 'ANALISI ECONOMETRICA · CONFRONTO REGIONALE BUNCHING',
+          title: document.getElementById('econ-bunch-reg-title')?.textContent || 'Indice di Bunching per Regione',
+          subtitle: document.getElementById('econ-bunch-reg-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (2019–2026, CC BY 4.0)',
+          filename: `Osservatorio_Bunching_Regioni_${state.anacEconRegime}`
+        });
+      } else if (key === 'econOver') {
+        downloadEditorialPng(document.getElementById('econ-over-chart'), {
+          kicker: 'ESECUZIONE CONTRATTI ANAC · RITARDI & SFORAMENTI SAL',
+          title: document.getElementById('econ-over-title')?.textContent || 'Ritardi e sforamenti costi',
+          subtitle: document.getElementById('econ-over-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP (Avvio/Fine Contratto, SAL, Collaudo, Sospensioni — CC BY 4.0)',
+          filename: `Osservatorio_Ritardi_Sforamenti_${state.anacEconOverMode}`
+        });
+      } else if (key === 'netGraph') {
+        downloadEditorialPng(document.getElementById('net-canvas'), {
+          kicker: 'NETWORK ANALYSIS · GRAFO RELAZIONALE ENTI ↔ IMPRESE (P.IVA)',
+          title: document.getElementById('net-graph-title')?.textContent || 'Grafo Relazionale Enti ↔ Imprese',
+          subtitle: document.getElementById('net-graph-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (2019–2026, CC BY 4.0 · solo persone giuridiche P.IVA)',
+          filename: `Osservatorio_Grafo_Relazioni_${(state.netFocusCf || 'Italia').replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'peerDist') {
+        downloadEditorialPng(document.getElementById('peer-dist-chart'), {
+          kicker: 'MOTORE "GEMELLI STATISTICI" · Z-SCORE ROBUSTO (MAD)',
+          title: document.getElementById('peer-dist-title')?.textContent || 'Comuni outlier rispetto ai Gemelli Statistici',
+          subtitle: document.getElementById('peer-dist-sub')?.textContent || '',
+          source: 'Fonte: Banca d\'Italia SIOPE · MEF-RGS PCC (15 cluster omogenei Macro-Area × Popolazione)',
+          filename: `Osservatorio_Gemelli_Statistici_${scope.replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'elecCycle') {
+        downloadEditorialPng(document.getElementById('elec-cycle-chart'), {
+          kicker: 'ECONOMETRIA POLITICA · VIMINALE DAIT + SIOPE 2017–2025',
+          title: document.getElementById('elec-cycle-title')?.textContent || 'Ciclo elettorale della spesa comunale',
+          subtitle: document.getElementById('elec-cycle-sub')?.textContent || '',
+          source: 'Fonte: Ministero dell\'Interno DAIT (7.770 comuni) · Banca d\'Italia SIOPE 2017–2025',
+          filename: 'Osservatorio_Ciclo_Elettorale_Spesa'
+        });
+      } else if (key === 'pnrrChart') {
+        downloadEditorialPng(document.getElementById('pnrr-main-chart'), {
+          kicker: 'MONITORAGGIO PNRR / PNC · ANAC BDNCP 2021–2026',
+          title: document.getElementById('pnrr-chart-title')?.textContent || 'Avanzamento Appalti PNRR/PNC',
+          subtitle: document.getElementById('pnrr-chart-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (CIG PNRR/PNC, Avvio/Fine/SAL — CC BY 4.0)',
+          filename: `Osservatorio_PNRR_${state.anacPnrrMode}`
+        });
+      } else if (key === 'subChart') {
+        downloadEditorialPng(document.getElementById('sub-main-chart'), {
+          kicker: 'ARCHIVIO SUBAPPALTI ANAC BDNCP · 2019–2026',
+          title: document.getElementById('sub-chart-title')?.textContent || 'Subappalti autorizzati ANAC',
+          subtitle: document.getElementById('sub-chart-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (Archivio Subappalti — CC BY 4.0)',
+          filename: `Osservatorio_Subappalti_${state.anacSubMode}`
+        });
       } else if (key === 'expDist') {
         downloadEditorialPng(document.getElementById('exp-dist-chart'), {
           kicker: `ESPLORATORE COMUNI · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
@@ -5601,6 +7351,86 @@
         source: 'ANAC BDNCP Open Data · MEF-RGS PCC · SIOPE'
       };
     }
+    if (key === 'econBunch') {
+      return {
+        canvas: document.getElementById('econ-bunch-chart'),
+        badge: 'Econometria · Effetto Soglia',
+        kicker: 'ANALISI ECONOMETRICA · EFFETTO SOGLIA (BUNCHING)',
+        title: document.getElementById('econ-bunch-title')?.textContent || 'Effetto Soglia (Bunching)',
+        subtitle: document.getElementById('econ-bunch-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (2019–2026, CC BY 4.0)'
+      };
+    }
+    if (key === 'econBunchReg') {
+      return {
+        canvas: document.getElementById('econ-bunch-reg-chart'),
+        badge: 'Econometria · Regioni',
+        kicker: 'ANALISI ECONOMETRICA · CONFRONTO REGIONALE',
+        title: document.getElementById('econ-bunch-reg-title')?.textContent || 'Indice di Bunching per Regione',
+        subtitle: document.getElementById('econ-bunch-reg-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (2019–2026, CC BY 4.0)'
+      };
+    }
+    if (key === 'econOver') {
+      return {
+        canvas: document.getElementById('econ-over-chart'),
+        badge: 'Econometria · Ritardi & Costi',
+        kicker: 'ESECUZIONE CONTRATTI ANAC · RITARDI & SFORAMENTI SAL',
+        title: document.getElementById('econ-over-title')?.textContent || 'Ritardi e sforamenti costi SAL',
+        subtitle: document.getElementById('econ-over-sub')?.textContent || '',
+        source: 'ANAC BDNCP (Avvio/Fine Contratto, SAL, Collaudo, Sospensioni — CC BY 4.0)'
+      };
+    }
+    if (key === 'netGraph') {
+      return {
+        canvas: document.getElementById('net-canvas'),
+        badge: 'Network · Grafo Relazionale',
+        kicker: 'NETWORK ANALYSIS · GRAFO RELAZIONALE ENTI ↔ IMPRESE',
+        title: document.getElementById('net-graph-title')?.textContent || 'Grafo Relazionale Enti ↔ Imprese',
+        subtitle: document.getElementById('net-graph-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (2019–2026, CC BY 4.0 · solo persone giuridiche P.IVA)'
+      };
+    }
+    if (key === 'peerDist') {
+      return {
+        canvas: document.getElementById('peer-dist-chart'),
+        badge: 'Gemelli Statistici · Z-score',
+        kicker: 'MOTORE "GEMELLI STATISTICI" · Z-SCORE ROBUSTO (MAD)',
+        title: document.getElementById('peer-dist-title')?.textContent || 'Comuni outlier rispetto ai Gemelli Statistici',
+        subtitle: document.getElementById('peer-dist-sub')?.textContent || '',
+        source: 'Banca d\'Italia SIOPE · MEF-RGS PCC'
+      };
+    }
+    if (key === 'elecCycle') {
+      return {
+        canvas: document.getElementById('elec-cycle-chart'),
+        badge: 'Econometria · Ciclo Elettorale',
+        kicker: 'ECONOMETRIA POLITICA · VIMINALE DAIT + SIOPE 2017–2025',
+        title: document.getElementById('elec-cycle-title')?.textContent || 'Ciclo elettorale della spesa comunale',
+        subtitle: document.getElementById('elec-cycle-sub')?.textContent || '',
+        source: 'Ministero dell\'Interno DAIT · Banca d\'Italia SIOPE 2017–2025'
+      };
+    }
+    if (key === 'pnrrChart') {
+      return {
+        canvas: document.getElementById('pnrr-main-chart'),
+        badge: 'PNRR / PNC · Avanzamento',
+        kicker: 'MONITORAGGIO PNRR / PNC · ANAC BDNCP 2021–2026',
+        title: document.getElementById('pnrr-chart-title')?.textContent || 'Avanzamento Appalti PNRR/PNC',
+        subtitle: document.getElementById('pnrr-chart-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (CIG PNRR/PNC — CC BY 4.0)'
+      };
+    }
+    if (key === 'subChart') {
+      return {
+        canvas: document.getElementById('sub-main-chart'),
+        badge: 'Subappalti · ANAC BDNCP',
+        kicker: 'ARCHIVIO SUBAPPALTI ANAC BDNCP · 2019–2026',
+        title: document.getElementById('sub-chart-title')?.textContent || 'Subappalti autorizzati ANAC',
+        subtitle: document.getElementById('sub-chart-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (Subappalti — CC BY 4.0)'
+      };
+    }
     if (key === 'drHist') {
       const m = state.currentDrawerMuni;
       return {
@@ -5705,8 +7535,42 @@
   }
 
   function captureExplorerPackage() {
-    const rows = getSortedExplorerRows();
     const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    if (state.expSubView === 'peers') {
+      const prows = getFilteredPeerRows();
+      const mm = PEERS_EL.meta?.metrics || [];
+      return {
+        kind: 'table',
+        badge: 'Gemelli Statistici · Z-score MAD',
+        title: `Comuni Outlier rispetto ai Gemelli Statistici — ${scope}`,
+        filtersDesc: `${scope} · ${fmtInt(prows.length)} comuni con scostamento Z ≥ +3,0 rispetto alla mediana dei pari (Macro-Area × Popolazione)`,
+        source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · Ministero dell\'Interno DAIT',
+        note: '', imageDataUrl: null, imgAspect: null,
+        kpis: [{ label: 'Comuni outlier filtrati', value: fmtInt(prows.length) }],
+        headers: ['Comune', 'Regione', 'Abitanti', 'Cluster Gemelli', 'Voce anomala', 'Valore', 'Mediana', 'Z-score', 'Outlier /7'],
+        rows: prows.slice(0, 60).map(o => {
+          const m = mm[o.topIdx] || { lbl: 'Spesa', unit: '' };
+          return [`${o.ente} (${o.sigla})`, o.reg, fmtInt(o.pop), o.ck.replace('|', ' · '), m.lbl, m.unit === '%' ? o.val.toFixed(1) + '%' : '€ ' + fmtInt(Math.round(o.val)), m.unit === '%' ? o.med.toFixed(1) + '%' : '€ ' + fmtInt(Math.round(o.med)), `+${o.maxZ.toFixed(1)}σ`, `${o.anomCnt}/7`];
+        }),
+        maxRows: 25
+      };
+    }
+    if (state.expSubView === 'elections') {
+      const crows = getFilteredCommRows();
+      return {
+        kind: 'table',
+        badge: 'Viminale DAIT · Commissariati',
+        title: `Comuni Commissariati (Organi Straordinari Viminale) — ${scope}`,
+        filtersDesc: `${scope} · ${fmtInt(crows.length)} comuni commissariati (aggiornati al ${PEERS_EL.meta?.viminaleDate || '2026'})`,
+        source: 'Ministero dell\'Interno DAIT · Banca d\'Italia SIOPE',
+        note: '', imageDataUrl: null, imgAspect: null,
+        kpis: [{ label: 'Comuni commissariati', value: fmtInt(crows.length) }],
+        headers: ['Comune', 'Regione', 'Abitanti', 'Organo Straordinario', 'Dal', 'Fido L1', 'Opacità', 'Max Z'],
+        rows: crows.slice(0, 60).map(c => [`${c.ente} (${c.sigla})`, c.reg, fmtInt(c.pop), c.car, c.dt || '—', c.l1 > 0 ? fmtEur(c.l1) : '—', c.nacPct.toFixed(1) + '%', `+${c.maxZ.toFixed(1)}σ`]),
+        maxRows: 30
+      };
+    }
+    const rows = getSortedExplorerRows();
     const yr = state.year === 2026 ? '2026*' : String(state.year);
     const parts = [
       `Ambito: ${scope}`,
@@ -5760,7 +7624,10 @@
       splits: 'Radar Appalti · Diretti Ripetuti RF1',
       sectors: 'Settori & Materie · ANAC',
       suppliers: 'Radar Appalti · Imprese / P.IVA',
-      cases: 'Radar Appalti · Singoli Bandi CIG'
+      cases: 'Radar Appalti · Singoli Bandi CIG',
+      econ: 'Econometria · Effetto Soglia & Ritardi',
+      network: 'Network Analysis · Grafo Relazioni',
+      pnrr: 'Subappalti & Avanzamento PNRR'
     };
     const kpis = [];
     if (state.anacSubView === 'sectors') {
@@ -6533,6 +8400,12 @@
     if (bLegalOpen && lbd) bLegalOpen.onclick = () => { lbd.style.display = 'flex'; };
     if (bLegalClose && lbd) bLegalClose.onclick = () => { lbd.style.display = 'none'; };
     if (lbd) lbd.onclick = (e) => { if (e.target === lbd) lbd.style.display = 'none'; };
+
+    const bm = window.BUILD_META;
+    const stampEl = document.getElementById('legal-build-stamp');
+    if (bm && stampEl) {
+      stampEl.textContent = `Verifica GDPR (0 CF personali) & aggiornamento automatico: ${bm.updatedAtIt}${bm.viminaleDate ? ` · Viminale DAIT ${bm.viminaleDate}` : ''}.`;
+    }
     const bCreate = document.getElementById('btn-rep-modal-create');
     if (bCreate) {
       bCreate.onclick = () => {

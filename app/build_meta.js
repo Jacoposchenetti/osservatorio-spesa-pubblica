@@ -1,0 +1,1 @@
+window.BUILD_META = {"updatedAtIso": "2026-12-20T19:24:46Z", "updatedAtIt": "20/12/2026", "viminaleDate": "24/08/2026", "viminaleRefreshed": true, "openBdapOnline": false, "gdprZeroPersonalCf": true, "pipeline": "Local Verified Build"};
