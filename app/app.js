@@ -17,6 +17,7 @@
   const IPA_PEC = window.IPA_PEC || { meta: {}, byCf: {}, byIpa: {} };
   const EU_COH = window.EU_COHESION || { meta: {}, regions: [], themes: [], attuatori: [], stalled: [], doubleFlow: [] };
   const FISCAL_BENCH = window.FISCAL_BENCH || { meta: {}, regions: [], topQuad: [], scatter: [], byId: {} };
+  const SRV_OUT = window.SERVICES_OUTCOME || { meta: {}, regions: [], topIneff: [], byId: {} };
   let currentFoiaCtx = null;
   const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
   const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
@@ -387,7 +388,10 @@
     expSortDir: 'desc',
     expPage: 1,
     expPageSize: 50,
-    expSubView: 'table', // 'table' | 'peers' | 'elections'
+    expSubView: 'table', // 'table' | 'peers' | 'elections' | 'fiscal'
+    expFiscalTbl: 'tax', // 'tax' | 'srv'
+    expFiscalC2Mode: 'tax', // 'tax' | 'srv'
+    anacMacroGrp: 'core', // 'core' | 'forensic' | 'eu' | 'pa' | 'all'
     dossierCat: 'all',
     currentDrawerMuni: null,
     drawerHistMetric: 'l1',
@@ -2419,14 +2423,21 @@
 
     if (esv === 'fiscal') {
       const FM = FISCAL_BENCH.meta || {};
-      const q = (state.search || '').trim().toLowerCase();
+      const SM = SRV_OUT.meta || {};
+      const q = (state.expSearch || '').trim().toLowerCase();
       const rg = state.geoRegion;
       const regRow = rg ? (FISCAL_BENCH.regions || []).find(x => x.r === rg) : null;
+      const srvRegRow = rg ? (SRV_OUT.regions || []).find(x => x.r === rg) : null;
       const kInc = regRow ? regRow.incMed : FM.natIncMed;
       const kAdd = regRow ? regRow.addAvg : FM.natAddAvg;
-      const kTrib = regRow ? regRow.tribMed : FM.natTribMed;
       const kEff = regRow ? regRow.effMed : FM.natEffMed;
       const kQuad = regRow ? regRow.nQuad : FM.totQuadHighTaxCrit;
+      const kRd = srvRegRow ? srvRegRow.rdMed : SM.natRdMed;
+      const kSose = srvRegRow ? srvRegRow.soseOut : SM.natSoseOut;
+      const kBad2 = srvRegRow ? srvRegRow.nBad2 : SM.totSoseBad2;
+
+      const fTbl = state.expFiscalTbl || 'tax';
+      const c2Mode = state.expFiscalC2Mode || 'tax';
 
       const fRows = applyAnacSort('exp_fiscal', (FISCAL_BENCH.topQuad || []).filter(x => {
         if (rg && x.r !== rg) return false;
@@ -2435,13 +2446,62 @@
         return true;
       }));
 
+      const sRows = applyAnacSort('exp_srv', (SRV_OUT.topIneff || []).filter(x => {
+        if (rg && x.r !== rg) return false;
+        if (state.geoProvince && x.pr !== state.geoProvince) return false;
+        if (q && !(`${x.e} ${x.pr} ${x.r}`).toLowerCase().includes(q)) return false;
+        return true;
+      }));
+
+      const tblHtml = fTbl === 'srv'
+        ? `<div class="table-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('exp_srv', 'e', 'Comune (Servizi Bassi vs Spesa · SOSE/ISPRA)')}${thS('exp_srv', 'r', 'Regione')}${thS('exp_srv', 'pop', 'Abitanti', 'num')}
+            ${thS('exp_srv', 'rd', 'Diff. ISPRA 2025', 'num')}${thS('exp_srv', 'rif', 'Spesa Rifiuti €/ab.', 'num')}
+            ${thS('exp_srv', 'sOut', 'Voto SOSE /10', 'num')}${thS('exp_srv', 'badQ', 'Spende+/Serv−', 'num')}
+            ${thS('exp_srv', 'eff', 'Sforzo Fisc. %', 'num')}${thS('exp_srv', 'sc', 'Score Outcome', 'num')}
+          </tr></thead>
+          <tbody>${sRows.slice(0, 80).map(x => `<tr data-id="${escHtml(x.id)}" style="cursor:pointer;">
+            <td><strong>${escHtml(x.e)}</strong> <span style="color:var(--subtle);">(${escHtml(x.pr)})</span></td>
+            <td>${escHtml(x.r)}</td>
+            <td class="num">${fmtInt(x.pop)}</td>
+            <td class="num" style="color:${x.rd != null && x.rd < 50 ? 'var(--danger)' : (x.rd != null && x.rd >= 65 ? '#059669' : 'var(--warn)')};font-weight:700;">${x.rd != null ? x.rd.toFixed(1) + '%' : '—'}</td>
+            <td class="num">${x.rif != null ? '€ ' + fmtInt(x.rif) : '—'}</td>
+            <td class="num" style="color:${x.sOut != null && x.sOut < 5 ? 'var(--danger)' : 'inherit'};font-weight:${x.sOut != null && x.sOut < 5 ? '700' : '400'};">${x.sOut != null ? x.sOut.toFixed(2) + '/10' : '—'}</td>
+            <td class="num">${x.badQ ? `<span class="badge ${x.badQ >= 2 ? 'b-red' : 'b-amber'}">${x.badQ}/${x.nF} funz.</span>` : '—'}</td>
+            <td class="num">${x.eff != null ? x.eff.toFixed(2) + '%' : '—'}</td>
+            <td class="num"><span class="badge ${x.sc >= 6 ? 'b-red' : 'b-amber'}">${x.sc.toFixed(1)}</span></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`
+        : `<div class="table-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('exp_fiscal', 'e', 'Comune (Quadrante Alte Tasse & Criticità)')}${thS('exp_fiscal', 'r', 'Regione')}${thS('exp_fiscal', 'pop', 'Abitanti', 'num')}
+            ${thS('exp_fiscal', 'inc', 'Reddito IRPEF', 'num')}${thS('exp_fiscal', 'add', 'Add. IRPEF', 'num')}
+            ${thS('exp_fiscal', 'trib', 'Tributi €/ab.', 'num')}${thS('exp_fiscal', 'eff', 'Sforzo %', 'num')}
+            ${thS('exp_fiscal', 'tmr', 'Ritardo PCC', 'num')}${thS('exp_fiscal', 'nac', 'Opacità %', 'num')}
+            ${thS('exp_fiscal', 'crit', 'Indice Crit.', 'num')}
+          </tr></thead>
+          <tbody>${fRows.slice(0, 80).map(x => `<tr data-id="${escHtml(x.id)}" style="cursor:pointer;">
+            <td><strong>${escHtml(x.e)}</strong> <span style="color:var(--subtle);">(${escHtml(x.pr)})</span></td>
+            <td>${escHtml(x.r)}</td>
+            <td class="num">${fmtInt(x.pop)}</td>
+            <td class="num">€ ${fmtInt(x.inc)}</td>
+            <td class="num" style="color:${x.add >= 0.75 ? 'var(--danger)' : 'inherit'};font-weight:${x.add >= 0.75 ? '700' : '400'};">${x.add.toFixed(2)}%</td>
+            <td class="num">€ ${fmtInt(x.trib)}</td>
+            <td class="num" style="color:var(--warn);font-weight:700;">${x.eff.toFixed(2)}%</td>
+            <td class="num" style="color:${x.tmr >= 15 ? 'var(--danger)' : 'inherit'};">${x.tmr >= 0 ? '+' : ''}${x.tmr} gg</td>
+            <td class="num">${x.nac}%</td>
+            <td class="num"><span class="badge ${x.crit >= 60 ? 'b-red' : 'b-amber'}">${x.crit}/100</span></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+
       slot.innerHTML = `
         <div class="kpi-grid" style="margin-bottom:14px;">
-          <div class="kpi-card"><div class="kpi-label">Reddito IRPEF Mediano (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">€ ${fmtInt(kInc || 0)}</div><div class="kpi-sub">MEF Finanze (Anno d'imposta 2024 · ${fmtInt(FM.matchedComuni || 0)} comuni)</div></div>
-          <div class="kpi-card"><div class="kpi-label">Addizionale Comunale IRPEF</div><div class="kpi-val" style="color:#0284c7;">${(kAdd || 0).toFixed(2)}%</div><div class="kpi-sub">Aliquota effettiva media (tetto ordinario 0,80%)</div></div>
-          <div class="kpi-card"><div class="kpi-label">Tributi Propri Locali (Mediana)</div><div class="kpi-val" style="color:#0f766e;">€ ${fmtInt(kTrib || 0)}/ab.</div><div class="kpi-sub">IMU + TARI + Addizionale IRPEF (SIOPE 2025)</div></div>
-          <div class="kpi-card"><div class="kpi-label">Sforzo Fiscale Locale / Reddito</div><div class="kpi-val" style="color:var(--warn);">${(kEff || 0).toFixed(2)}%</div><div class="kpi-sub">Rapporto Tributi propri comunali / Reddito IRPEF dichiarato</div></div>
-          <div class="kpi-card"><div class="kpi-label">Quadrante "Alte Tasse &amp; Criticità"</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kQuad || 0)}</div><div class="kpi-sub">Comuni &ge; 2k ab. con tasse elevate e alta criticità spesa/PCC</div></div>
+          <div class="kpi-card"><div class="kpi-label">Reddito IRPEF Mediano (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">€ ${fmtInt(kInc || 0)}</div><div class="kpi-sub">MEF Finanze 2024 · Addiz. media ${(kAdd || 0).toFixed(2)}%</div></div>
+          <div class="kpi-card"><div class="kpi-label">Sforzo Fiscale Locale / Reddito</div><div class="kpi-val" style="color:var(--warn);">${(kEff || 0).toFixed(2)}%</div><div class="kpi-sub">Tributi propri (IMU+TARI+IRPEF) / Reddito IRPEF</div></div>
+          <div class="kpi-card"><div class="kpi-label">Raccolta Differenziata ISPRA 2025</div><div class="kpi-val" style="color:${(kRd || 0) >= 65 ? '#059669' : 'var(--danger)'};">${kRd != null ? kRd.toFixed(1) + '%' : '—'}</div><div class="kpi-sub">Mediana ISPRA (${fmtInt(SM.ispraMatched || 0)} comuni · ${fmtInt(SM.totLowRd50 || 0)} sotto 50%)</div></div>
+          <div class="kpi-card"><div class="kpi-label">Qualità Servizi SOSE 2023</div><div class="kpi-val" style="color:#0284c7;">${kSose != null ? kSose.toFixed(2) + '/10' : '—'}</div><div class="kpi-sub">OpenCivitas (${fmtInt(SM.soseMatched || 0)} RSO · ${fmtInt(kBad2 || 0)} in "Spende+/Serv−")</div></div>
+          <div class="kpi-card"><div class="kpi-label">Alte Tasse &amp; Criticità / Basso Outcome</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kQuad || 0)} / ${fmtInt(SM.totIneffFlagged || 0)}</div><div class="kpi-sub">Comuni nel quadrante critico fiscale / outcome servizi</div></div>
         </div>
 
         <div class="viz-grid-2" style="margin-bottom:14px;">
@@ -2463,11 +2523,15 @@
           <div class="viz-card">
             <div class="viz-head">
               <div>
-                <div class="viz-kicker">CONFRONTO TERRITORIALE · 20 REGIONI</div>
-                <div class="viz-title" id="fisc-reg-title">Sforzo Fiscale Locale (% reddito) vs Criticità Media per Regione</div>
-                <div class="viz-sub" id="fisc-reg-sub">Barre = Sforzo Fiscale mediano (%), Linea = Indice medio criticità bilancio/PCC (0–100).</div>
+                <div class="viz-kicker">${c2Mode === 'srv' ? 'ISPRA CATASTO RIFIUTI 2025 + MEF/SOSE OPENCIVITAS 2023 · 20 REGIONI' : 'CONFRONTO TERRITORIALE · 20 REGIONI'}</div>
+                <div class="viz-title" id="fisc-reg-title">${c2Mode === 'srv' ? 'Raccolta Differenziata ISPRA 2025 (%) &amp; Voto Servizi SOSE per Regione' : 'Sforzo Fiscale Locale (% reddito) vs Criticità Media per Regione'}</div>
+                <div class="viz-sub" id="fisc-reg-sub">${c2Mode === 'srv' ? 'Barre = Raccolta Differenziata mediana (%), Linea = Voto Servizi SOSE OpenCivitas 2023 (1–10).' : 'Barre = Sforzo Fiscale mediano (%), Linea = Indice medio criticità bilancio/PCC (0–100).'}</div>
               </div>
               <div class="viz-actions">
+                <select id="fiscal-c2-mode" class="viz-select" aria-label="Metrica grafico regionale">
+                  <option value="tax" ${c2Mode === 'tax' ? 'selected' : ''}>Tasse vs Criticità</option>
+                  <option value="srv" ${c2Mode === 'srv' ? 'selected' : ''}>Servizi ISPRA / SOSE</option>
+                </select>
                 <button type="button" class="btn-png" data-dl-chart="fiscalReg" title="Scarica infografica PNG">&#8595; PNG</button>
                 <button type="button" class="btn-add-rep" data-rep-chart="fiscalReg" title="Aggiungi a un tuo Report">+ Report</button>
               </div>
@@ -2476,27 +2540,29 @@
           </div>
         </div>
 
-        <div class="table-wrap"><table class="data-tbl">
-          <thead><tr>
-            ${thS('exp_fiscal', 'e', 'Comune (Quadrante Alte Tasse & Criticità)')}${thS('exp_fiscal', 'r', 'Regione')}${thS('exp_fiscal', 'pop', 'Abitanti', 'num')}
-            ${thS('exp_fiscal', 'inc', 'Reddito IRPEF', 'num')}${thS('exp_fiscal', 'add', 'Add. IRPEF', 'num')}
-            ${thS('exp_fiscal', 'trib', 'Tributi €/ab.', 'num')}${thS('exp_fiscal', 'eff', 'Sforzo %', 'num')}
-            ${thS('exp_fiscal', 'tmr', 'Ritardo PCC', 'num')}${thS('exp_fiscal', 'nac', 'Opacità %', 'num')}
-            ${thS('exp_fiscal', 'crit', 'Indice Crit.', 'num')}
-          </tr></thead>
-          <tbody>${fRows.slice(0, 80).map(x => `<tr data-id="${escHtml(x.id)}" style="cursor:pointer;">
-            <td><strong>${escHtml(x.e)}</strong> <span style="color:var(--subtle);">(${escHtml(x.pr)})</span></td>
-            <td>${escHtml(x.r)}</td>
-            <td class="num">${fmtInt(x.pop)}</td>
-            <td class="num">€ ${fmtInt(x.inc)}</td>
-            <td class="num" style="color:${x.add >= 0.75 ? 'var(--danger)' : 'inherit'};font-weight:${x.add >= 0.75 ? '700' : '400'};">${x.add.toFixed(2)}%</td>
-            <td class="num">€ ${fmtInt(x.trib)}</td>
-            <td class="num" style="color:var(--warn);font-weight:700;">${x.eff.toFixed(2)}%</td>
-            <td class="num" style="color:${x.tmr >= 15 ? 'var(--danger)' : 'inherit'};">${x.tmr >= 0 ? '+' : ''}${x.tmr} gg</td>
-            <td class="num">${x.nac}%</td>
-            <td class="num"><span class="badge ${x.crit >= 60 ? 'b-red' : 'b-amber'}">${x.crit}/100</span></td>
-          </tr>`).join('')}</tbody>
-        </table></div>`;
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div class="seg-control" id="fiscal-tbl-ctrl">
+            <button type="button" class="seg-btn ${fTbl === 'tax' ? 'active' : ''}" data-ftbl="tax">Alte Tasse &amp; Criticità (${fmtInt(fRows.length)})</button>
+            <button type="button" class="seg-btn ${fTbl === 'srv' ? 'active' : ''}" data-ftbl="srv">Qualità Servizi Bassa vs Spesa — SOSE/ISPRA (${fmtInt(sRows.length)})</button>
+          </div>
+          <span style="font-size:11.5px; color:var(--muted);">Fonti ufficiali: MEF Finanze (IRPEF 2024), ISPRA Catasto Rifiuti 2025, MEF/SOSE OpenCivitas 2023 · Clicca un comune per la scheda</span>
+        </div>
+
+        ${tblHtml}`;
+
+      slot.querySelectorAll('#fiscal-tbl-ctrl .seg-btn').forEach(b => {
+        b.onclick = () => {
+          state.expFiscalTbl = b.dataset.ftbl;
+          renderExplorerSpecialView(slot);
+        };
+      });
+      const c2Sel = document.getElementById('fiscal-c2-mode');
+      if (c2Sel) {
+        c2Sel.onchange = (e) => {
+          state.expFiscalC2Mode = e.target.value;
+          renderExplorerSpecialView(slot);
+        };
+      }
 
       slot.querySelectorAll('tbody tr[data-id]').forEach(tr => {
         tr.onclick = () => openDrawerById(tr.dataset.id);
@@ -2542,30 +2608,53 @@
         });
       }
 
-      // Chart 2: Regional Fiscal Effort vs Quality Stress
+      // Chart 2: Regional Fiscal Effort vs Quality Stress OR ISPRA RD + SOSE Output
       const rgEl = document.getElementById('fiscal-reg-chart');
       if (rgEl) {
         if (fiscalRegChart) fiscalRegChart.destroy();
-        const regs = (FISCAL_BENCH.regions || []).slice(0, 20);
-        fiscalRegChart = new Chart(rgEl.getContext('2d'), {
-          type: 'bar',
-          data: {
-            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
-            datasets: [
-              { label: 'Sforzo Fiscale mediano (%)', data: regs.map(x => x.effMed), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#0b1f3a' : '#0f766e'), borderRadius: 4, yAxisID: 'y', order: 2 },
-              { type: 'line', label: 'Indice Criticità medio (0–100)', data: regs.map(x => x.critAvg), borderColor: '#dc2626', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 3.5, tension: 0.25, yAxisID: 'y1', order: 1 }
-            ]
-          },
-          options: {
-            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
-            scales: {
-              x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
-              y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Sforzo %', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
-              y1: { beginAtZero: true, max: 60, position: 'right', title: { display: true, text: 'Criticità /100', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+        if (c2Mode === 'srv') {
+          const sRegs = (SRV_OUT.regions || []).slice(0, 20);
+          fiscalRegChart = new Chart(rgEl.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: sRegs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+              datasets: [
+                { label: 'Raccolta Diff. ISPRA 2025 (%)', data: sRegs.map(x => x.rdMed), backgroundColor: sRegs.map(x => (rg && x.r === rg) ? '#0b1f3a' : (x.rdMed >= 65 ? '#059669' : '#d97706')), borderRadius: 4, yAxisID: 'y', order: 2 },
+                { type: 'line', label: 'Voto Servizi SOSE 2023 (1–10)', data: sRegs.map(x => x.soseOut), borderColor: '#0284c7', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 3.5, tension: 0.25, spanGaps: true, yAxisID: 'y1', order: 1 }
+              ]
+            },
+            options: {
+              devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+              scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+                y: { beginAtZero: true, max: 100, position: 'left', title: { display: true, text: 'Differenziata %', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+                y1: { beginAtZero: true, max: 10, position: 'right', title: { display: true, text: 'SOSE /10', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+              }
             }
-          }
-        });
+          });
+        } else {
+          const regs = (FISCAL_BENCH.regions || []).slice(0, 20);
+          fiscalRegChart = new Chart(rgEl.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+              datasets: [
+                { label: 'Sforzo Fiscale mediano (%)', data: regs.map(x => x.effMed), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#0b1f3a' : '#0f766e'), borderRadius: 4, yAxisID: 'y', order: 2 },
+                { type: 'line', label: 'Indice Criticità medio (0–100)', data: regs.map(x => x.critAvg), borderColor: '#dc2626', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 3.5, tension: 0.25, yAxisID: 'y1', order: 1 }
+              ]
+            },
+            options: {
+              devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+              scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+                y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Sforzo %', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+                y1: { beginAtZero: true, max: 60, position: 'right', title: { display: true, text: 'Criticità /100', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+              }
+            }
+          });
+        }
       }
       return;
     }
@@ -3436,6 +3525,41 @@
           <thead><tr><th>Società Partecipata</th><th class="num">Quota</th><th class="num">Add. / Amm.</th><th class="num">Ris. 2023</th><th>Segnali TUSP / ANAC</th></tr></thead>
           <tbody>${childRows}</tbody>
         </table></div>
+      </div>`);
+    }
+
+    // Qualità Servizi vs Spesa (ISPRA Catasto Rifiuti 2025 + MEF/SOSE OpenCivitas 2023)
+    const sv = SRV_OUT.byId ? SRV_OUT.byId[m.id] : null;
+    if (sv) {
+      const [rdPct, kgAb, sOut, sSpe, badQ, nF] = sv;
+      const rifPc = m.spend ? Math.round(m.spend[1] / Math.max(m.pop, 1)) : null;
+      const svBadges = [];
+      if (rdPct != null) {
+        svBadges.push(`<span class="badge ${rdPct >= 65 ? 'b-green' : (rdPct >= 50 ? 'b-amber' : 'b-red')}">Diff. ISPRA: ${rdPct.toFixed(1)}%</span>`);
+      }
+      if (sOut != null) {
+        svBadges.push(`<span class="badge ${sOut >= 6 ? 'b-teal' : (sOut >= 4.5 ? 'b-amber' : 'b-red')}">Voto SOSE: ${sOut.toFixed(1)}/10</span>`);
+      }
+      if (badQ >= 1) {
+        svBadges.push(`<span class="badge ${badQ >= 2 ? 'b-red' : 'b-amber'}">${badQ}/${nF} funzioni Spende+ / Servizi&minus;</span>`);
+      }
+      parts.push(`<div style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:9px; padding:11px 13px;">
+        <div class="card-title" style="margin-bottom:6px; font-size:13px; flex-wrap:wrap; gap:6px;">
+          <span>Qualità Servizi vs Spesa (ISPRA 2025 + SOSE OpenCivitas 2023)</span>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">${svBadges.join(' ')}</div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px; font-size:12px;">
+          <div style="background:#fff; border:1px solid var(--border); border-radius:7px; padding:8px 10px;">
+            <div style="font-size:10.5px; color:var(--subtle); text-transform:uppercase; font-weight:700;">Rifiuti ISPRA 2025</div>
+            <div style="font-weight:800; color:${rdPct != null && rdPct < 50 ? 'var(--danger)' : 'var(--navy-900)'}; margin-top:2px;">${rdPct != null ? rdPct.toFixed(1) + '% diff.' : 'n/d'} ${kgAb != null ? `<span style="font-weight:500;color:var(--muted);">(${fmtInt(Math.round(kgAb))} kg/ab.)</span>` : ''}</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">Target di legge: 65% · Spesa SIOPE: <strong>${rifPc != null ? '€ ' + fmtInt(rifPc) + '/ab.' : 'n/d'}</strong></div>
+          </div>
+          <div style="background:#fff; border:1px solid var(--border); border-radius:7px; padding:8px 10px;">
+            <div style="font-size:10.5px; color:var(--subtle); text-transform:uppercase; font-weight:700;">Valutazione SOSE OpenCivitas 2023</div>
+            <div style="font-weight:800; color:${sOut != null && sOut < 5 ? 'var(--danger)' : '#0284c7'}; margin-top:2px;">${sOut != null ? `Servizi ${sOut.toFixed(2)}/10 · Spesa ${sSpe != null ? sSpe.toFixed(2) + '/10' : 'n/d'}` : 'Non censito RSO (Regione Statuto Speciale)'}</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">${sOut != null ? `Media su ${nF} funzioni base (Amm., Polizia, Rifiuti, Viabilità)${badQ ? ` · ${badQ} in quadrante critico` : ''}` : 'OpenCivitas copre i comuni delle Regioni a Statuto Ordinario'}</div>
+          </div>
+        </div>
       </div>`);
     }
 
@@ -4687,7 +4811,7 @@
         state.anacSubView = 'network';
         state.netFocusType = 'sup';
         state.netFocusCf = piva;
-        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.sv === 'network'));
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('forensic');
         renderAppaltiTab();
       };
     }
@@ -8196,39 +8320,147 @@
 
     const gSearch = document.getElementById('global-search');
     const gDrop = document.getElementById('global-dropdown');
-    let lastSearchHits = [];
+    let lastUniversalHits = [];
+
+    function activateUniversalHit(hit) {
+      if (!hit) return;
+      gDrop.classList.remove('open');
+      gSearch.value = '';
+      if (hit.kind === 'comune') {
+        openDrawerById(hit.id);
+      } else if (hit.kind === 'entity') {
+        openAnacEntityDrawer(hit.obj);
+      } else if (hit.kind === 'supplier') {
+        openUnifiedSupplierDossier(hit.piva, hit.name);
+      } else if (hit.kind === 'cup') {
+        state.anacSubView = 'forensics';
+        state.anacForTbl = 'for_cup';
+        state.anacSearch = hit.code;
+        const asEl = document.getElementById('anac-search');
+        if (asEl) asEl.value = hit.code;
+        window.syncAnacMacroGroup('forensic');
+        switchTab('appalti');
+      } else if (hit.kind === 'cig') {
+        state.anacSubView = 'cases';
+        state.anacSearch = hit.code;
+        const asEl = document.getElementById('anac-search');
+        if (asEl) asEl.value = hit.code;
+        window.syncAnacMacroGroup('core');
+        switchTab('appalti');
+      }
+    }
+
     gSearch.addEventListener('input', () => {
-      const q = normTxt(gSearch.value.trim());
-      if (q.length < 2) { lastSearchHits = []; gDrop.classList.remove('open'); return; }
-      const scored = [];
+      const raw = gSearch.value.trim();
+      const q = normTxt(raw);
+      const qLow = raw.toLowerCase();
+      if (q.length < 2) { lastUniversalHits = []; gDrop.classList.remove('open'); return; }
+
+      const hits = [];
+
+      // 1. Comuni (7.896)
+      const scoredCom = [];
       for (const m of COMUNI) {
         const rank = comuneMatchRank(m, q);
-        if (rank < 99) scored.push({ m, rank });
+        if (rank < 99) scoredCom.push({ m, rank });
       }
-      scored.sort((a, b) => a.rank - b.rank || (a.rank <= 3 ? b.m.pop - a.m.pop : 0));
-      const hits = scored.slice(0, 20).map(x => x.m);
-      lastSearchHits = hits;
+      scoredCom.sort((a, b) => a.rank - b.rank || (a.rank <= 3 ? b.m.pop - a.m.pop : 0));
+      for (const { m } of scoredCom.slice(0, 7)) {
+        const s = computeSev(m);
+        hits.push({
+          kind: 'comune', id: m.id,
+          title: `${m.ente} (${m.sigla || m.prov})`,
+          sub: `${m.reg} · ${fmtInt(m.pop)} ab. · Recid. ${m.recAny}/9a`,
+          badgeCls: s.score > 0 ? 'b-red' : 'b-green',
+          badgeTxt: s.score > 0 ? `COMUNE · Grav. ${s.score}` : 'COMUNE · OK'
+        });
+      }
+
+      // 2. Enti PA ANAC non comunali (ASL, Regioni, Ministeri, Università, Partecipate SA)
+      const entHits = [];
+      for (const e of (RADAR.entities || [])) {
+        if (e.cid) continue; // già tra i comuni
+        if (`${e.n} ${e.cf || ''} ${e.t || ''} ${e.r || ''}`.toLowerCase().includes(qLow)) {
+          entHits.push(e);
+          if (entHits.length >= 5) break;
+        }
+      }
+      for (const e of entHits) {
+        hits.push({
+          kind: 'entity', obj: e,
+          title: e.n,
+          sub: `${e.t} · ${e.r} · ${fmtEur(e.eur)} (${fmtInt(e.cnt)} CIG)`,
+          badgeCls: 'b-navy',
+          badgeTxt: 'ENTE PA'
+        });
+      }
+
+      // 3. Imprese / P.IVA (ANAC Suppliers + Double-Flow UE)
+      const seenSup = new Set();
+      const supHits = [];
+      for (const s of (RADAR.suppliers || [])) {
+        if (`${s.n} ${s.cf || ''}`.toLowerCase().includes(qLow)) {
+          seenSup.add(s.cf);
+          supHits.push({ piva: s.cf, name: s.n, sub: `P.IVA ${s.cf} · ${fmtEur(s.eur)} (${fmtInt(s.cnt)} appalti · ${s.dPct}% dir.)` });
+          if (supHits.length >= 5) break;
+        }
+      }
+      if (supHits.length < 5) {
+        for (const d of (EU_COH.doubleFlow || [])) {
+          if (seenSup.has(d.p)) continue;
+          if (`${d.n} ${d.p}`.toLowerCase().includes(qLow)) {
+            seenSup.add(d.p);
+            supHits.push({ piva: d.p, name: d.n, sub: `P.IVA ${d.p} · UE ${fmtEur(d.euEur)} + ANAC ${fmtEur(d.anacEur)}` });
+            if (supHits.length >= 5) break;
+          }
+        }
+      }
+      for (const s of supHits) {
+        hits.push({
+          kind: 'supplier', piva: s.piva, name: s.name,
+          title: s.name,
+          sub: s.sub,
+          badgeCls: 'b-teal',
+          badgeTxt: 'IMPRESA P.IVA'
+        });
+      }
+
+      // 4. Codici CUP / CIG
+      const codeHits = [];
+      for (const c of (FOR_CUP.fragCups || [])) {
+        if (c.cup.toLowerCase().includes(qLow) || (c.sa || '').toLowerCase().includes(qLow)) {
+          if (raw.length >= 5 || c.cup.toLowerCase().startsWith(qLow)) {
+            codeHits.push({ kind: 'cup', code: c.cup, title: `CUP ${c.cup}`, sub: `${c.sa} (${c.r}) · ${c.nC} CIG · ${fmtEur(c.totE)}`, badgeCls: 'b-purple', badgeTxt: 'CUP' });
+            if (codeHits.length >= 3) break;
+          }
+        }
+      }
+      for (const c of (RADAR.cases || [])) {
+        if (c.cig && c.cig.toLowerCase().includes(qLow)) {
+          codeHits.push({ kind: 'cig', code: c.cig, title: `CIG ${c.cig}`, sub: `${c.sa} · ${fmtEur(c.imp)} · ${c.w}`, badgeCls: 'b-amber', badgeTxt: 'CIG' });
+          if (codeHits.length >= 4) break;
+        }
+      }
+      hits.push(...codeHits.slice(0, 3));
+
+      lastUniversalHits = hits;
       if (!hits.length) {
-        gDrop.innerHTML = '<div class="search-item"><span>Nessun comune trovato</span></div>';
+        gDrop.innerHTML = '<div class="search-item"><span>Nessun Comune, Ente PA, Impresa, CUP o CIG trovato</span></div>';
       } else {
-        gDrop.innerHTML = hits.map(m => {
-          const s = computeSev(m);
-          return `<div class="search-item" data-id="${m.id}">
-            <div><strong>${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</strong><br/><span>${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recid. ${m.recAny}/9a</span></div>
-            <span class="badge ${s.score > 0 ? 'b-red' : 'b-green'}">${s.score > 0 ? 'Grav. ' + s.score : 'Regolare'}</span>
-          </div>`;
-        }).join('');
-        gDrop.querySelectorAll('.search-item[data-id]').forEach(el => {
-          el.onclick = () => { openDrawerById(el.dataset.id); gDrop.classList.remove('open'); gSearch.value = ''; };
+        gDrop.innerHTML = hits.map((h, i) => `
+          <div class="search-item" data-uhit="${i}">
+            <div><strong>${escHtml(h.title)}</strong><br/><span>${escHtml(h.sub)}</span></div>
+            <span class="badge ${h.badgeCls}">${escHtml(h.badgeTxt)}</span>
+          </div>`).join('');
+        gDrop.querySelectorAll('.search-item[data-uhit]').forEach(el => {
+          el.onclick = () => activateUniversalHit(lastUniversalHits[Number(el.dataset.uhit)]);
         });
       }
       gDrop.classList.add('open');
     });
     gSearch.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && lastSearchHits.length) {
-        openDrawerById(lastSearchHits[0].id);
-        gDrop.classList.remove('open');
-        gSearch.value = '';
+      if (e.key === 'Enter' && lastUniversalHits.length) {
+        activateUniversalHit(lastUniversalHits[0]);
       }
     });
     document.addEventListener('click', (e) => { if (!e.target.closest('.global-search-wrap')) gDrop.classList.remove('open'); });
@@ -8518,9 +8750,55 @@
     const btnCQs = document.getElementById('btn-close-qs');
     if (btnTQs) btnTQs.onclick = () => toggleQs();
     if (btnCQs) btnCQs.onclick = () => toggleQs(false);
+
+    // ANAC Radar 4-macro-group visibility helper
+    const ANAC_SV_TO_MGRP = {
+      entities: 'core', splits: 'core', sectors: 'core', suppliers: 'core', cases: 'core',
+      econ: 'forensic', network: 'forensic', rigging: 'forensic', forensics: 'forensic',
+      pnrr: 'eu', eurna: 'eu',
+      partecipate: 'pa', macro: 'pa'
+    };
+    window.syncAnacMacroGroup = function syncAnacMacroGroup(forcedGrp) {
+      const grp = forcedGrp || ANAC_SV_TO_MGRP[state.anacSubView] || 'core';
+      state.anacMacroGrp = grp;
+      document.querySelectorAll('#anac-macro-bar .preset-chip').forEach(b => {
+        b.classList.toggle('active', b.dataset.amgrp === grp);
+      });
+      document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(btn => {
+        const show = (grp === 'all') || (btn.dataset.mgrp === grp);
+        btn.style.display = show ? '' : 'none';
+        btn.classList.toggle('active', btn.dataset.sv === state.anacSubView);
+      });
+    };
+    document.querySelectorAll('#anac-macro-bar .preset-chip').forEach(chip => {
+      chip.onclick = () => {
+        const grp = chip.dataset.amgrp;
+        if (grp !== 'all' && ANAC_SV_TO_MGRP[state.anacSubView] !== grp) {
+          const firstBtn = document.querySelector(`#anac-subview-ctrl .seg-btn[data-mgrp="${grp}"]`);
+          if (firstBtn) {
+            state.anacSubView = firstBtn.dataset.sv;
+            state.anacPage = 1;
+          }
+        }
+        window.syncAnacMacroGroup(grp);
+        renderAppaltiTab();
+      };
+    });
+    window.syncAnacMacroGroup('core');
+
     document.querySelectorAll('.qs-step[data-jump]').forEach(el => {
       el.onclick = () => {
-        switchTab(el.dataset.jump);
+        const targetTab = el.dataset.jump;
+        if (el.dataset.jumpEsv) {
+          state.expSubView = el.dataset.jumpEsv;
+          document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.esv === state.expSubView));
+        }
+        if (el.dataset.jumpSv) {
+          state.anacSubView = el.dataset.jumpSv;
+          state.anacPage = 1;
+          window.syncAnacMacroGroup();
+        }
+        switchTab(targetTab);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
     });
@@ -8533,7 +8811,7 @@
         state.anacRfFilter = (state.anacRfFilter === pick) ? '' : pick;
         state.anacPage = 1;
         document.getElementById('anac-rf').value = state.anacRfFilter;
-        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.sv === 'entities'));
+        window.syncAnacMacroGroup('core');
         renderAppaltiTab();
       };
     });
@@ -8541,7 +8819,8 @@
       b.onclick = () => {
         state.anacSubView = b.dataset.sv;
         state.anacPage = 1;
-        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        if (state.anacMacroGrp !== 'all') window.syncAnacMacroGroup();
+        else document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x === b));
         renderAppaltiTab();
       };
     });
@@ -9358,6 +9637,25 @@
     }
     if (state.expSubView === 'fiscal') {
       const rg = state.geoRegion;
+      if (state.expFiscalTbl === 'srv') {
+        const sRows = (SRV_OUT.topIneff || []).filter(x => (!rg || x.r === rg) && (!state.geoProvince || x.pr === state.geoProvince));
+        return {
+          kind: 'table',
+          badge: 'ISPRA 2025 + SOSE OpenCivitas · Servizi vs Spesa',
+          title: `Comuni con Bassa Qualità Servizi rispetto alla Spesa (ISPRA + SOSE) — ${scope}`,
+          filtersDesc: `${scope} · ${fmtInt(sRows.length)} comuni ≥ 3.000 ab. con bassa raccolta differenziata / voto SOSE o quadrante Spende+/Servizi−`,
+          source: 'ISPRA Catasto Rifiuti 2025 · MEF/SOSE OpenCivitas 2023 · Banca d\'Italia SIOPE 2025',
+          note: '', imageDataUrl: null, imgAspect: null,
+          kpis: [
+            { label: 'Diff. ISPRA med. Italia', value: (SRV_OUT.meta?.natRdMed || 0).toFixed(1) + '%' },
+            { label: 'Voto SOSE medio Italia', value: (SRV_OUT.meta?.natSoseOut || 0).toFixed(2) + '/10' },
+            { label: 'Comuni segnalati', value: fmtInt(sRows.length) }
+          ],
+          headers: ['Comune', 'Regione', 'Abitanti', 'Diff. ISPRA 2025', 'Spesa Rifiuti €/ab.', 'Voto SOSE /10', 'Spende+/Serv−', 'Score'],
+          rows: sRows.slice(0, 60).map(x => [`${x.e} (${x.pr})`, x.r, fmtInt(x.pop), x.rd != null ? x.rd.toFixed(1) + '%' : '—', x.rif != null ? '€ ' + fmtInt(x.rif) : '—', x.sOut != null ? x.sOut.toFixed(2) + '/10' : '—', x.badQ ? `${x.badQ}/${x.nF}` : '—', x.sc.toFixed(1)]),
+          maxRows: 30
+        };
+      }
       const fRows = (FISCAL_BENCH.topQuad || []).filter(x => (!rg || x.r === rg) && (!state.geoProvince || x.pr === state.geoProvince));
       return {
         kind: 'table',
