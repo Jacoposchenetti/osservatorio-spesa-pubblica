@@ -229,10 +229,15 @@
     <!-- ==================== TAB 2: ESPLORATORE COMPLETO ==================== -->
     <section id="tab-explorer" class="view-section">
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-title">
-          <span>Esploratore libero (tutti i 7.896 comuni italiani)</span>
+        <div class="card-title" style="flex-wrap:wrap; gap:10px;">
+          <span>Esploratore Comuni, Gemelli Statistici &amp; Ciclo Elettorale (7.896 comuni)</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi la tabella dei comuni filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
+            <div class="seg-control" id="exp-subview-ctrl">
+              <button class="seg-btn active" data-esv="table">Tabella Comuni (7.896)</button>
+              <button class="seg-btn" data-esv="peers">Gemelli Statistici (Z-score)</button>
+              <button class="seg-btn" data-esv="elections">Ciclo Elettorale &amp; Commissariati</button>
+            </div>
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi i dati filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
             <button class="btn btn-outline btn-sm" id="btn-exp-csv">Esporta .CSV</button>
           </div>
         </div>
@@ -301,7 +306,11 @@
           <button class="preset-chip" data-preset="confermati">Confermati Corte dei Conti</button>
         </div>
 
+        <!-- Vista speciale: Gemelli Statistici / Ciclo Elettorale & Commissariati -->
+        <div id="exp-special-slot" style="display:none; margin-top:6px;"></div>
+
         <!-- Visual Editoriali Live — Esploratore Comuni -->
+        <div id="exp-std-wrap">
         <div class="viz-grid-2" id="exp-viz-grid" style="margin-top:4px; margin-bottom:14px;">
           <div class="viz-card">
             <div class="viz-head">
@@ -367,6 +376,7 @@
           </table>
         </div>
         <div class="pager" id="exp-pager"></div>
+        </div>
       </div>
     </section>
 
@@ -441,6 +451,9 @@
               <button class="seg-btn" data-sv="sectors">Settori &amp; Materie (12)</button>
               <button class="seg-btn" data-sv="suppliers">Imprese / P.IVA (800)</button>
               <button class="seg-btn" data-sv="cases">Singoli Bandi (600 CIG)</button>
+              <button class="seg-btn" data-sv="econ">Effetto Soglia &amp; Ritardi</button>
+              <button class="seg-btn" data-sv="network">Grafo Relazioni</button>
+              <button class="seg-btn" data-sv="pnrr">Subappalti &amp; PNRR</button>
             </div>
             <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
           </div>
@@ -660,7 +673,7 @@
       <div class="legal-footer-copy">
         <strong>Osservatorio Spesa Pubblica Italia</strong> — Progetto indipendente di ricerca e trasparenza civica basato esclusivamente su Open Data pubblici ufficiali.
         <span>Gli indicatori elaborati (bilanci SIOPE, tempi/debiti PCC, statistiche gare ANAC) sono segnali statistici descrittivi e <strong>non costituiscono accertamento di illeciti né giudizi di responsabilità</strong>: ogni dato va sempre riscontrato sugli atti originali dell'ente.</span>
-        <span class="legal-sources">Fonti &amp; Licenze: Banca d'Italia SIOPE (2017–2026*) · MEF-RGS PCC &amp; BDAP-MOP · ANAC BDNCP Open Data 2019–2026 (licenza <strong>CC BY 4.0</strong>) · ISTAT (CC BY 4.0) · Corte dei Conti. Nessun dato di persone fisiche pubblicato (GDPR).</span>
+        <span class="legal-sources">Fonti &amp; Licenze: Banca d'Italia SIOPE (2017–2026*) · MEF-RGS PCC &amp; BDAP-MOP · ANAC BDNCP Open Data 2019–2026 (licenza <strong>CC BY 4.0</strong>) · Ministero dell'Interno DAIT · ISTAT (CC BY 4.0) · Corte dei Conti. <span id="legal-build-stamp">Nessun dato di persone fisiche pubblicato (GDPR).</span></span>
       </div>
       <div class="legal-footer-actions">
         <button type="button" class="btn btn-outline btn-sm" id="btn-open-legal">Note Legali, Privacy &amp; Licenze</button>
@@ -778,6 +791,10 @@
   <script src="anac_radar.js"></script>
   <script src="public_finance.js"></script>
   <script src="sectors.js"></script>
+  <script src="econometrics.js"></script>
+  <script src="peers_elections.js"></script>
+  <script src="pnrr_subappalti.js"></script>
+  <script src="build_meta.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
