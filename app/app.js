@@ -1,0 +1,6595 @@
+(function () {
+  'use strict';
+
+  const DATA = window.APP_DATA;
+  const GEO = window.ITALY_GEO;
+  const HIST = window.ITALY_HISTORY || { years: [2025], natYearly: [], byId: {}, rec: {} };
+  const EXTRAS = window.ITALY_EXTRAS || { meta: { spendLabels: [], revLabels: [] }, pcc: {}, spend: {}, rev: {}, monthly: {}, dec: {}, peerNat: {}, peerReg: {}, shocks: {}, ipa: {} };
+  const RADAR = window.ANAC_RADAR || { meta: {}, byComune: {}, entities: [], splits: [], suppliers: [], cases: [] };
+  const PUBFIN = window.PUBLIC_FINANCE || { meta: {}, oslByComune: {}, pccByCf: {}, macro: [] };
+  const SECTORS_DATA = window.ANAC_SECTORS || { meta: {}, sectors: [] };
+  const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
+  const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
+  const REV_LABELS = EXTRAS.meta.revLabels || [];
+  const REV_KEYS = ['tribPc', 'pereqPc', 'tariffePc', 'multePc', 'capTrasfPc', 'capAltroPc', 'mutuiPc'];
+  const YEARS = HIST.years;
+  const COMUNI = DATA.comuni;
+  const PEER_MEDIANS = DATA.meta.peer_medians;
+
+  // Attach 2017-2025 history, recidivism, MEF-RGS PCC, spend, revenues, monthly curve & shocks
+  for (const m of COMUNI) {
+    m.h = HIST.byId[m.id] || null;
+    const rc = HIST.rec[m.id] || [0, 0, 0, 0, 0, 0];
+    m.recAny = rc[0];
+    m.recL1 = rc[1];
+    m.recOp = rc[2];
+    m.recCont = rc[3];
+    m.recL3 = rc[4];
+    m.recL4 = rc[5];
+
+    const pcc = EXTRAS.pcc[m.id] || null;
+    m.pcc = pcc;
+    m.tmp25 = pcc ? pcc[0] : null;
+    m.tmr25 = pcc ? pcc[1] : null;
+    m.pagPct25 = pcc ? pcc[2] : null;
+    m.deb25 = pcc ? pcc[3] : null;
+    m.tmp24 = pcc ? pcc[4] : null;
+    m.tmr24 = pcc ? pcc[5] : null;
+    m.deb24 = pcc ? pcc[6] : null;
+    m.debNote = pcc ? pcc[7] : 0;
+    m.pccF = pcc ? pcc[8] : 0;
+    m.dov25 = pcc ? pcc[9] : 0;
+    m.tmp26 = (pcc && pcc.length > 10) ? pcc[10] : null;
+    m.tmr26 = (pcc && pcc.length > 11) ? pcc[11] : null;
+    m.deb26 = (pcc && pcc.length > 12) ? pcc[12] : null;
+
+    const pop = Math.max(m.pop, 1);
+    m.spend = EXTRAS.spend[m.id] || null;
+    m.rev = EXTRAS.rev[m.id] || null;
+    m.monthly = EXTRAS.monthly[m.id] || null;
+    const dc = EXTRAS.dec[m.id] || [0, 0, 0, 0];
+    m.decPct = dc[0];
+    m.negCnt = dc[1];
+    m.negAmt = dc[2];
+    m.decF = dc[3];
+
+    m.u1Pc = +(m.u1 / pop).toFixed(1);
+    m.persPc = m.spend ? +(m.spend[0] / pop).toFixed(1) : 0;
+    m.invPc = m.spend ? +(m.spend[8] / pop).toFixed(1) : 0;
+    m.contLegPc = m.spend ? +(m.spend[3] / pop).toFixed(1) : 0;
+    m.pccDebPc = m.deb25 != null ? +(m.deb25 / pop).toFixed(1) : 0;
+    m.tribPc = m.rev ? +(m.rev[0] / pop).toFixed(1) : 0;
+    m.pereqPc = m.rev ? +(m.rev[1] / pop).toFixed(1) : 0;
+    m.multePc = m.rev ? +(m.rev[3] / pop).toFixed(1) : 0;
+    const currRev = m.rev ? (m.rev[0] + m.rev[1] + m.rev[2] + m.rev[3]) : 0;
+    m.autonPct = currRev > 0 ? +(100 * (m.rev[0] + m.rev[2] + m.rev[3]) / currRev).toFixed(1) : 0;
+
+    const sh = EXTRAS.shocks[m.id] || null;
+    m.shockScore = sh ? sh[0] : 0;
+    m.shockTags = sh ? sh[1] : 0;
+    m.shockText = sh ? sh[2] : '';
+    m.ipa = EXTRAS.ipa[m.id] || '';
+    const arf = RADAR.byComune[m.id] || null;
+    // [cnt, eur, dirPct, sbCnt, sbPct, spCnt, spEur, urgEur, varCnt, topSupName, topSupPct, mask, score]
+    m.anacRf = arf;
+    m.anacRfMask = arf ? arf[11] : 0;
+    m.anacRfScore = arf ? arf[12] : 0;
+    m.osl = PUBFIN.oslByComune[m.id] || null; // [oslName, oslTotE25, oslTotU25]
+  }
+
+  const MAP_METRICS = {
+    u1Pc: { label: 'Spesa corrente U1 (€/ab.)', short: 'Spesa U1 €/ab.', cap: 1800, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.u1Pc },
+    persPc: { label: 'Spesa Personale (€/ab.)', short: 'Personale €/ab.', cap: 550, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.persPc },
+    rifPc: { label: 'Rifiuti & smaltimento (€/ab.)', short: 'Rifiuti €/ab.', cap: 400, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.rifPc },
+    invPc: { label: 'Investimenti e opere (€/ab.)', short: 'Opere €/ab.', cap: 1200, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.invPc },
+    contLegPc: { label: 'Contenziosi & legali (€/ab.)', short: 'Contenz./Leg. €/ab.', cap: 80, unit: '€', fmt: v => `€ ${v.toFixed(1)}/ab.`, get: m => m.contLegPc },
+    pccDebPc: { label: 'Debito fornitori PCC (€/ab.)', short: 'Debito PCC €/ab.', cap: 400, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.pccDebPc },
+    tribPc: { label: 'Tributi propri IMU/TARI (€/ab.)', short: 'Tributi €/ab.', cap: 900, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.tribPc },
+    pereqPc: { label: 'Trasferimenti correnti (€/ab.)', short: 'Trasferimenti €/ab.', cap: 600, unit: '€', fmt: v => `€ ${Math.round(v).toLocaleString('it-IT')}/ab.`, get: m => m.pereqPc },
+    multePc: { label: 'Multe & sanzioni (€/ab.)', short: 'Multe €/ab.', cap: 100, unit: '€', fmt: v => `€ ${v.toFixed(1)}/ab.`, get: m => m.multePc },
+    autonPct: { label: 'Autonomia finanziaria (%)', short: 'Autonomia fin. %', cap: 100, unit: '%', fmt: v => `${v.toFixed(1)}%`, get: m => m.autonPct },
+    decPct: { label: 'Spesa concentrata a dicembre (%)', short: 'Spesa Dicembre %', cap: 35, unit: '%', fmt: v => `${v.toFixed(1)}%`, get: m => m.decPct }
+  };
+
+  // Extract year-specific view of a municipality (compact array format from history.js):
+  // [totE, totU, eCorr, u1, u4, l1, intPct, pgPct, pgDiff, nacPct, cont, pat, mask, missCnt]
+  function getYrView(m, year) {
+    if (year === 2025 || !m.h) {
+      return {
+        year: 2025, hasData: true,
+        totE: m.totE, totU: m.totU, saldo: m.saldo,
+        eCorr: m.eCorr, u1: m.u1, u4: m.u4,
+        l1: m.l1, intPct: m.intPct, l4: m.l4,
+        pgPct: m.pgPct, pgDiff: m.pgDiff, l2: m.l2,
+        l3Def: m.l3Def, l3: m.l3,
+        nacPct: m.nacPct, op: m.op, missCnt: m.miss.length,
+        cont: m.cont25, contPc: m.contPc, contF: m.contF,
+        pat: m.pat25, patPc: m.patPc, patF: m.patF,
+        anacF: m.anacF, anacAnomImp: m.anacAnomImp
+      };
+    }
+    const yi = YEARS.indexOf(year);
+    const row = (yi >= 0 && m.h) ? m.h[yi] : null;
+    if (!row) {
+      return {
+        year, hasData: false,
+        totE: 0, totU: 0, saldo: 0, eCorr: 0, u1: 0, u4: 0,
+        l1: 0, intPct: 0, l4: 0, pgPct: 0, pgDiff: 0, l2: 0,
+        l3Def: 0, l3: 0, nacPct: 0, op: 0, missCnt: 0,
+        cont: 0, contPc: 0, contF: 0, pat: 0, patPc: 0, patF: 0,
+        anacF: 0, anacAnomImp: 0
+      };
+    }
+    const [totE, totU, eCorr, u1, u4, l1, intPct, pgPct, pgDiff, nacPct, cont, pat, mask, missCnt] = row;
+    const pop = Math.max(m.pop, 1);
+    const l3Def = Math.max(0, (u1 + u4) - eCorr);
+    return {
+      year, hasData: true,
+      totE, totU, saldo: totE - totU, eCorr, u1, u4,
+      l1, intPct, l4: (mask & 2) ? 1 : 0,
+      pgPct, pgDiff, l2: (mask & 16) ? 1 : 0,
+      l3Def, l3: (mask & 32) ? 1 : 0,
+      nacPct, op: (mask & 4) ? 1 : 0, missCnt,
+      cont, contPc: +(cont / pop).toFixed(2), contF: (mask & 8) ? 1 : 0,
+      pat, patPc: +(pat / pop).toFixed(2), patF: (mask & 64) ? 1 : 0,
+      anacF: 0, anacAnomImp: 0
+    };
+  }
+
+  // =========================================================================
+  // 1. Proxy Definitions (9 selectable proxies, including Multi-Year Recidiva)
+  // =========================================================================
+  const PROXIES = [
+    {
+      id: 'l1',
+      label: 'Anticipazioni non restituite (art. 222)',
+      short: 'Anticipazioni art. 222',
+      color: '#dc2626',
+      weight: 3,
+      help: 'Il Comune ha chiuso l\'anno senza restituire tutto lo scoperto di conto corrente ("fido" di tesoreria) alla banca. È uno degli 8 indicatori ufficiali di deficitarietà strutturale.',
+      isFlagged: (m, yv) => yv.l1 > 0,
+      intensity: (m, yv) => yv.l1 <= 0 ? 0 : Math.min(1, 0.25 + 0.75 * (Math.log10(Math.max(yv.l1, 1000) / 1000) / 4)),
+      metricText: (m, yv) => yv.l1 > 0 ? fmtEur(yv.l1) : 'Regolare',
+      legendLabels: ['€ 0', '€ 200k', '€ 3M+']
+    },
+    {
+      id: 'rec',
+      label: 'Recidiva pluriennale (≥ 4/9 anni)',
+      short: 'Recidiva 2017–25',
+      color: '#9333ea',
+      weight: 3,
+      help: 'Comuni che tra il 2017 e il 2025 hanno registrato anomalie gravi (art. 222, art. 204, opacità o contenziosi) in almeno 4 anni su 9. Separa subito i problemi strutturali dai casi isolati.',
+      isFlagged: (m) => m.recAny >= 4,
+      intensity: (m) => m.recAny < 4 ? 0 : Math.min(1, 0.35 + 0.65 * ((m.recAny - 4) / 5)),
+      metricText: (m) => `${m.recAny}/9 anni (L1:${m.recL1}, Op:${m.recOp})`,
+      legendLabels: ['< 4 anni', '6/9 anni', '9/9 anni']
+    },
+    {
+      id: 'l4',
+      label: 'Interessi > 10% entrate (art. 204)',
+      short: 'Interessi >10% art. 204',
+      color: '#b91c1c',
+      weight: 3,
+      help: 'Proxy di cassa dell\'art. 204 TUEL: gli interessi pagati sui mutui superano il 10% delle entrate correnti (tasse + trasferimenti + tariffe). Segnale di sovraindebitamento.',
+      isFlagged: (m, yv) => yv.l4 === 1,
+      intensity: (m, yv) => !yv.l4 ? 0 : Math.min(1, 0.45 + 0.55 * ((yv.intPct - 10) / 6)),
+      metricText: (m, yv) => yv.intPct.toFixed(2) + '%',
+      legendLabels: ['< 10%', '12%', '16%+']
+    },
+    {
+      id: 'op',
+      label: 'Opacità contabile (n.a.c. / buchi €0)',
+      short: 'Opacità SIOPE',
+      color: '#7c3aed',
+      weight: 2,
+      help: 'Oltre il 20% della spesa corrente finisce nei codici generici "n.a.c." (non altrimenti classificabili) oppure mancano voci essenziali come Rifiuti, Utenze o Manutenzioni (a € 0).',
+      isFlagged: (m, yv) => yv.op === 1,
+      intensity: (m, yv) => {
+        if (!yv.op) return 0;
+        const base = Math.min(0.85, 0.25 + 0.6 * ((yv.nacPct - 15) / 40));
+        return yv.missCnt === 3 ? 1.0 : Math.min(1, base + 0.08 * yv.missCnt);
+      },
+      metricText: (m, yv) => `${yv.nacPct.toFixed(1)}%` + (yv.missCnt ? ` (${yv.missCnt} core €0)` : ''),
+      legendLabels: ['< 20%', '35%', '50%+ / 3×€0']
+    },
+    {
+      id: 'cont',
+      label: 'Contenziosi & risarcimenti alti',
+      short: 'Contenziosi alti',
+      color: '#ea580c',
+      weight: 2,
+      help: 'Spese per cause perse, liti e risarcimenti danni ≥ 3% della spesa corrente (nel 2025 ulteriormente filtrate per cronicità 2026 ≥ € 50k).',
+      isFlagged: (m, yv) => yv.contF === 1,
+      intensity: (m, yv) => !yv.contF ? 0 : Math.min(1, 0.3 + 0.7 * Math.min(1, yv.contPc / 200)),
+      metricText: (m, yv) => `${fmtEur(yv.cont)} (€ ${yv.contPc.toFixed(0)}/ab.)`,
+      legendLabels: ['Regolare', '€ 80/ab.', '€ 200+/ab.']
+    },
+    {
+      id: 'l2',
+      label: 'Partite di giro squilibrate',
+      short: 'Partite di giro E9/U7',
+      color: '#d97706',
+      weight: 1,
+      help: 'Soldi "di passaggio" (ritenute, IVA split payment, cauzioni) che per legge dovrebbero pareggiare: scarto superiore sia a € 50.000 sia al 5%.',
+      isFlagged: (m, yv) => yv.l2 === 1,
+      intensity: (m, yv) => !yv.l2 ? 0 : Math.min(1, 0.25 + 0.75 * Math.min(1, (yv.pgPct - 5) / 45)),
+      metricText: (m, yv) => `${yv.pgPct.toFixed(1)}% (${fmtEur(Math.abs(yv.pgDiff))})`,
+      legendLabels: ['≤ 5%', '20%', '50%+']
+    },
+    {
+      id: 'l3',
+      label: 'Squilibrio cassa corrente',
+      short: 'Deficit cassa corr.',
+      color: '#f59e0b',
+      weight: 1,
+      help: 'Le entrate correnti incassate nell\'anno (tasse, trasferimenti, tariffe) non hanno coperto le spese correnti + rimborso prestiti.',
+      isFlagged: (m, yv) => yv.l3 === 1,
+      intensity: (m, yv) => !yv.l3 ? 0 : Math.min(1, 0.2 + 0.8 * Math.min(1, (yv.l3Def / Math.max(yv.u1, 1)) / 0.25)),
+      metricText: (m, yv) => yv.l3Def > 0 ? '-' + fmtEur(yv.l3Def) : 'In equilibrio',
+      legendLabels: ['Attivo', '-10% U1', '-25%+ U1']
+    },
+    {
+      id: 'pat',
+      label: 'Avvocati esterni elevati',
+      short: 'Patrocinio legale',
+      color: '#be185d',
+      weight: 1,
+      help: 'Spesa per patrocinio legale esterno ≥ € 10/abitante e ≥ € 50.000 nell\'anno selezionato.',
+      isFlagged: (m, yv) => yv.patF === 1,
+      intensity: (m, yv) => !yv.patF ? 0 : Math.min(1, 0.35 + 0.65 * Math.min(1, (yv.patPc - 10) / 25)),
+      metricText: (m, yv) => `${fmtEur(yv.pat)} (€ ${yv.patPc.toFixed(1)}/ab.)`,
+      legendLabels: ['< €10/ab.', '€ 20/ab.', '€ 35+/ab.']
+    },
+    {
+      id: 'pcc',
+      label: 'Ritardi & debiti fornitori (PCC)',
+      short: 'Debiti PCC MEF',
+      color: '#e11d48',
+      weight: 2,
+      help: 'Dati ufficiali MEF-RGS Piattaforma Crediti Commerciali (2026 S1, 2025 e 2024): Tempo Medio di Ritardo ≥ +15 gg oltre la scadenza di legge, oppure debito commerciale scaduto ≥ € 100k e ≥ 10% U1 (o ≥ € 50/ab.).',
+      isFlagged: (m, yv) => {
+        if (yv.year === 2026) return (m.tmr26 != null && m.tmr26 >= 15) || (m.deb26 != null && m.deb26 >= 100000 && m.deb26 / Math.max(m.pop, 1) >= 50);
+        if (yv.year === 2025) return m.pccF === 1;
+        if (yv.year === 2024) return (m.tmr24 != null && m.tmr24 >= 15) || (m.deb24 != null && m.deb24 >= 100000 && m.deb24 / Math.max(m.pop, 1) >= 50);
+        return false;
+      },
+      intensity: (m, yv) => {
+        const tmr = yv.year === 2026 ? m.tmr26 : (yv.year === 2024 ? m.tmr24 : m.tmr25);
+        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : m.deb25);
+        if (yv.year !== 2026 && yv.year !== 2025 && yv.year !== 2024) return 0;
+        const tScore = tmr != null && tmr > 0 ? Math.min(1, tmr / 75) : 0;
+        const dScore = deb != null && deb > 0 ? Math.min(1, (deb / Math.max(m.pop, 1)) / 300) : 0;
+        return Math.max(0.3, Math.max(tScore, dScore));
+      },
+      metricText: (m, yv) => {
+        if (yv.year !== 2026 && yv.year !== 2025 && yv.year !== 2024) return 'Solo 2024–2026';
+        const tmr = yv.year === 2026 ? m.tmr26 : (yv.year === 2024 ? m.tmr24 : m.tmr25);
+        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : m.deb25);
+        const t = tmr != null ? `TMR ${tmr >= 0 ? '+' : ''}${tmr.toFixed(0)}gg` : 'TMR n/d';
+        return `${t} · Deb. ${deb != null ? fmtEur(deb) : 'n/d'}`;
+      },
+      legendLabels: ['In tempo', '+25 gg', '+75 gg / Deb. alto']
+    },
+    {
+      id: 'shock',
+      label: 'Salti improvvisi (2024–25)',
+      short: 'Shock 2024–25',
+      color: '#0284c7',
+      weight: 2,
+      help: 'Rilevatore automatico di peggioramenti bruschi nel 2024–2025 rispetto alla baseline 2017–2023: nuova anticipazione art. 222 dopo 7 anni puliti, contenziosi ×4, opacità +15 pp, avvocati ×3,5 o peggioramento brusco PCC.',
+      isFlagged: (m) => m.shockScore > 0,
+      intensity: (m) => m.shockScore <= 0 ? 0 : Math.min(1, 0.35 + 0.65 * (m.shockScore / 6)),
+      metricText: (m) => m.shockScore > 0 ? m.shockText.split(' · ')[0] : 'Stabile',
+      legendLabels: ['Stabile', '1 shock', 'Multi-shock']
+    },
+    {
+      id: 'dec',
+      label: 'Picco dicembre & storni (2025)',
+      short: 'Effetto Dicembre',
+      color: '#f97316',
+      weight: 1,
+      help: 'Segnala i comuni che nel 2025 hanno concentrato ≥ 28% della spesa reale annua nel solo mese di dicembre (con spesa ≥ € 200k), oppure hanno registrato almeno 3 storni contabili negativi rilevanti (≥ € 100k totali).',
+      isFlagged: (m, yv) => yv.year === 2025 && m.decF === 1,
+      intensity: (m, yv) => (yv.year !== 2025 || !m.decF) ? 0 : Math.min(1, 0.35 + 0.65 * Math.min(1, Math.max((m.decPct - 20) / 30, m.negCnt / 8))),
+      metricText: (m, yv) => yv.year === 2025 ? `Dic: ${m.decPct.toFixed(1)}%${m.negCnt ? ` · ${m.negCnt} storni` : ''}` : 'Solo 2025',
+      legendLabels: ['Normale', '28% Dic.', '45%+ / storni']
+    },
+    {
+      id: 'anac_rf',
+      label: 'Red flag Appalti ANAC (RF1–RF6)',
+      short: 'Appalti RF1–RF6',
+      color: '#0d9488',
+      weight: 3,
+      help: 'Livello 3 (ANAC BDNCP 2025–2026, CIG per CIG): affidamenti diretti ripetuti allo stesso fornitore (RF1), gare a offerente unico (RF2), concentrazione 1° fornitore ≥45% (RF3), somma urgenza (RF4), varianti ripetute (RF5) o bandi lampo/senza gara cronico (RF6).',
+      isFlagged: (m, yv) => yv.year === 2025 && m.anacRfScore > 0,
+      intensity: (m, yv) => (yv.year !== 2025 || m.anacRfScore <= 0) ? 0 : Math.min(1, 0.35 + 0.65 * (m.anacRfScore / 8)),
+      metricText: (m, yv) => {
+        if (yv.year !== 2025 || !m.anacRf) return 'Solo 2025–26';
+        const r = m.anacRf;
+        const tags = [];
+        if (r[11] & 1) tags.push(`Fraz:${r[5]}`);
+        if (r[11] & 2) tags.push(`1-Off:${r[3]}`);
+        if (r[11] & 4) tags.push(`Top1:${r[10]}%`);
+        if (r[11] & 8) tags.push(`Urg:${fmtEur(r[7])}`);
+        if (r[11] & 16) tags.push(`Var:${r[8]}`);
+        if (r[11] & 32) tags.push(`Dir:${r[2]}%`);
+        return tags.join(' · ') || 'Regolare';
+      },
+      legendLabels: ['Regolare', '1–2 RF', 'Multi-RF']
+    },
+    {
+      id: 'osl',
+      label: 'Gestione Commissariale / OSL',
+      short: 'OSL / Dissesto',
+      color: '#991b1b',
+      weight: 2,
+      help: 'Comuni che nell\'anagrafica ufficiale SIOPE (Banca d\'Italia) risultano affiancati da una Gestione Commissariale / Organo Straordinario di Liquidazione (OSL) attiva per gestire debiti pregressi da dissesto finanziario.',
+      isFlagged: (m) => m.osl != null,
+      intensity: (m) => !m.osl ? 0 : Math.min(1, 0.55 + 0.45 * Math.min(1, Math.log10(Math.max(m.osl[2], 10000) / 10000) / 3)),
+      metricText: (m) => m.osl ? `OSL attiva (pag. ${fmtEur(m.osl[2])})` : 'Nessuna OSL',
+      legendLabels: ['No OSL', 'OSL attiva', 'OSL >€ 5M']
+    },
+    {
+      id: 'anac',
+      label: 'Anomalie ANAC (contratto > bilancio)',
+      short: 'Errori ANAC BDNCP',
+      color: '#0f766e',
+      weight: 2,
+      help: 'Incrocio Livello 2A (finestra 2025–2026) con ANAC BDNCP: almeno un contratto pubblico registrato con importo superiore all\'intera spesa annua SIOPE del Comune.',
+      isFlagged: (m, yv) => yv.anacF === 1,
+      intensity: (m, yv) => !yv.anacF ? 0 : Math.min(1, 0.45 + 0.55 * Math.min(1, Math.log10(Math.max(yv.anacAnomImp / Math.max(yv.totU, 1), 1)) / 2)),
+      metricText: (m, yv) => yv.anacF ? `${fmtEur(yv.anacAnomImp)} (${(yv.anacAnomImp / Math.max(yv.totU, 1)).toFixed(1)}×)` : 'Solo finestra 2025',
+      legendLabels: ['Coerente', '5× SIOPE', '50×+ SIOPE']
+    }
+  ];
+
+  const PROXY_MAP = Object.fromEntries(PROXIES.map(p => [p.id, p]));
+
+  // =========================================================================
+  // 2. App State + Persistent Watchlist / Comparison (localStorage)
+  // =========================================================================
+  function loadLocalJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function saveLocalJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+
+  const state = {
+    year: 2025,
+    timelapseTimer: null,
+    activeTab: 'overview',
+    selectedProxies: new Set(['l1', 'l4', 'op', 'cont', 'anac']),
+    mapMode: 'comuni',
+    mapMetric: 'proxy', // 'proxy' or key of MAP_METRICS
+    onlyFlaggedHighlight: true,
+    geoRegion: '',
+    geoProvince: '',
+    expSearch: '',
+    expManualSort: false,
+    expFascia: '',
+    expVerdict: '',
+    expMinPop: 0,
+    expSortCol: 'sev',
+    expSortDir: 'desc',
+    expPage: 1,
+    expPageSize: 50,
+    dossierCat: 'all',
+    currentDrawerMuni: null,
+    drawerHistMetric: 'l1',
+    drawerFinTab: 'spend', // 'spend' | 'rev' | 'monthly'
+    drawerSpendMode: 'pc', // 'pc' (€/ab vs peers) or 'eur' (totale €)
+    cmpHistMetric: 'l1',
+    anacSubView: 'entities', // 'entities' | 'splits' | 'suppliers' | 'cases'
+    anacSearch: '',
+    anacSubtypes: new Set(),
+    anacSelectedCfs: new Set(),
+    anacTaxExpanded: new Set(['LOCALI', 'SANITA']),
+    anacTaxEntSearch: '',
+    anacReg: '',
+    anacRfFilter: '',
+    anacSplitTier: 'clean',
+    anacYrFrom: 2019,
+    anacYrTo: 2026,
+    anacSort: {}, // viewKey -> { col, dir: 'asc'|'desc' }
+    anacSectorId: 'PSICOLOGIA',
+    anacSectorSub: 'cigs',
+    anacPage: 1,
+    compareIds: loadLocalJson('obc_compare_v1', []),
+    watchlist: loadLocalJson('obc_watchlist_v1', {}), // { id: { note: '', addedAt: ts } }
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+  };
+
+  function isStarred(id) { return Boolean(state.watchlist[id]); }
+  function isCompared(id) { return state.compareIds.includes(id); }
+  function updateWorkspaceBadge() {
+    const el = document.getElementById('ws-tab-badge');
+    if (!el) return;
+    const w = Object.keys(state.watchlist).length;
+    const c = state.compareIds.length;
+    el.textContent = (w + c) > 0 ? `★${w} · ⇄${c}` : '0';
+  }
+  function toggleWatchlist(id, silent = false) {
+    const m = COMUNI.find(x => x.id === id);
+    if (!m) return;
+    if (state.watchlist[id]) {
+      delete state.watchlist[id];
+      if (!silent) showToast(`${m.ente} rimosso dalla Watchlist`);
+    } else {
+      state.watchlist[id] = { note: '', addedAt: Date.now() };
+      if (!silent) showToast(`★ ${m.ente} salvato nella Watchlist`);
+    }
+    saveLocalJson('obc_watchlist_v1', state.watchlist);
+    updateWorkspaceBadge();
+    syncDrawerButtons();
+    if (state.activeTab === 'explorer') renderExplorerTable();
+    if (state.activeTab === 'workspace') renderWorkspace();
+  }
+  function setWatchlistNote(id, note) {
+    if (!state.watchlist[id]) {
+      state.watchlist[id] = { note: note || '', addedAt: Date.now() };
+    } else {
+      state.watchlist[id].note = note || '';
+    }
+    saveLocalJson('obc_watchlist_v1', state.watchlist);
+    updateWorkspaceBadge();
+    syncDrawerButtons();
+  }
+  function toggleCompare(id) {
+    const m = COMUNI.find(x => x.id === id);
+    if (!m) return;
+    const idx = state.compareIds.indexOf(id);
+    if (idx >= 0) {
+      state.compareIds.splice(idx, 1);
+      showToast(`${m.ente} rimosso dal confronto`);
+    } else {
+      if (state.compareIds.length >= 4) {
+        showToast('Massimo 4 comuni nel confronto: rimuovine uno prima.');
+        return;
+      }
+      state.compareIds.push(id);
+      showToast(`⇄ ${m.ente} aggiunto al confronto (${state.compareIds.length}/4)`);
+    }
+    saveLocalJson('obc_compare_v1', state.compareIds);
+    updateWorkspaceBadge();
+    syncDrawerButtons();
+    if (state.activeTab === 'explorer') renderExplorerTable();
+    if (state.activeTab === 'workspace') renderWorkspace();
+  }
+  function syncDrawerButtons() {
+    const m = state.currentDrawerMuni;
+    if (!m) return;
+    const bs = document.getElementById('dr-btn-star');
+    const bc = document.getElementById('dr-btn-cmp');
+    if (bs) {
+      const on = isStarred(m.id);
+      bs.classList.toggle('active', on);
+      bs.innerHTML = on ? '&#9733; In Watchlist' : '&#9734; Watchlist';
+    }
+    if (bc) {
+      const on = isCompared(m.id);
+      bc.classList.toggle('active', on);
+      bc.innerHTML = on ? '&#8644; Nel Confronto' : '&#8644; Confronta';
+    }
+  }
+
+  // =========================================================================
+  // 3. Formatting & Color Helpers
+  // =========================================================================
+  function fmtEur(n) {
+    if (n == null || isNaN(n)) return '—';
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+    if (abs >= 1e9) return sign + '€ ' + (abs / 1e9).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mld';
+    if (abs >= 1e6) return sign + '€ ' + (abs / 1e6).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' M';
+    return sign + '€ ' + Math.round(abs).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  function fmtEurExact(n) {
+    if (n == null || isNaN(n)) return '—';
+    const sign = n < 0 ? '-' : '';
+    const [ip, dp] = Math.abs(Number(n)).toFixed(2).split('.');
+    return sign + '€ ' + ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + dp;
+  }
+  function fmtInt(n) {
+    if (n == null || isNaN(n)) return '—';
+    return Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function severityColor(t) {
+    if (t <= 0) return '#e2e8f0';
+    const stops = [
+      [0.01, [254, 240, 138]],
+      [0.30, [251, 191, 36]],
+      [0.58, [249, 115, 22]],
+      [0.82, [220, 38, 38]],
+      [1.00, [126, 34, 206]],
+    ];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [t0, c0] = stops[i];
+      const [t1, c1] = stops[i + 1];
+      if (t <= t1) {
+        const f = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+        const r = Math.round(c0[0] + (c1[0] - c0[0]) * f);
+        const g = Math.round(c0[1] + (c1[1] - c0[1]) * f);
+        const b = Math.round(c0[2] + (c1[2] - c0[2]) * f);
+        return `rgb(${r},${g},${b})`;
+      }
+    }
+    return 'rgb(126,34,206)';
+  }
+
+  function computeSev(m, year = state.year) {
+    const yv = getYrView(m, year);
+    const active = [...state.selectedProxies].map(id => PROXY_MAP[id]).filter(Boolean);
+    if (!active.length || !yv.hasData) return { score: 0, norm: 0, matched: [], yv };
+    if (active.length === 1) {
+      const p = active[0];
+      const flagged = p.isFlagged(m, yv);
+      return {
+        score: flagged ? Math.max(1, Math.round(p.intensity(m, yv) * 10)) : 0,
+        norm: flagged ? p.intensity(m, yv) : 0,
+        matched: flagged ? [p] : [],
+        yv
+      };
+    }
+    let score = 0;
+    let maxPossible = 0;
+    const matched = [];
+    for (const p of active) {
+      maxPossible += p.weight;
+      if (p.isFlagged(m, yv)) {
+        score += p.weight;
+        matched.push(p);
+      }
+    }
+    const cap = Math.min(maxPossible, 9);
+    const norm = score === 0 ? 0 : Math.min(1, 0.15 + 0.85 * (score / Math.max(cap, 1)));
+    return { score, norm, matched, yv };
+  }
+
+  function getGeoFilteredComuni() {
+    return COMUNI.filter(m => {
+      if (state.geoRegion && m.reg !== state.geoRegion) return false;
+      if (state.geoProvince && m.prov !== state.geoProvince) return false;
+      return true;
+    });
+  }
+
+  function normTxt(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'`]/g, "'");
+  }
+
+  function comuneMatchRank(m, q) {
+    if (!q) return 0;
+    const ente = normTxt(m.ente);
+    const prov = normTxt(m.prov);
+    const sigla = normTxt(m.sigla);
+    const reg = normTxt(m.reg);
+    if (ente === q || ente.startsWith(q + ' ') || ente.startsWith(q + "'")) return 0;
+    if (ente.startsWith(q)) return 1;
+    if (ente.includes(' ' + q) || ente.includes('-' + q) || ente.includes("'" + q)) return 2;
+    if (ente.includes(q)) return 3;
+    if ((m.cf && normTxt(m.cf).includes(q)) || (m.ist && normTxt(m.ist).includes(q))) return 3;
+    if (prov === q || sigla === q) return 4;
+    if (prov.includes(q) || reg.includes(q)) return 5;
+    return 99;
+  }
+
+  function textMatchRank(primary, q, secondary) {
+    if (!q) return 0;
+    const p = normTxt(primary);
+    if (p === q || p.startsWith(q + ' ') || p.startsWith('comune di ' + q)) return 0;
+    if (p.startsWith(q)) return 1;
+    if (p.includes(' ' + q) || p.includes('-' + q) || p.includes("'" + q)) return 2;
+    if (p.includes(q)) return 3;
+    if (secondary && normTxt(secondary).includes(q)) return 4;
+    return 99;
+  }
+
+  function getExplorerFilteredComuni() {
+    const q = normTxt(state.expSearch.trim());
+    return COMUNI.filter(m => {
+      if (state.geoRegion && m.reg !== state.geoRegion) return false;
+      if (state.geoProvince && m.prov !== state.geoProvince) return false;
+      if (state.expFascia && m.fa !== state.expFascia) return false;
+      if (state.expMinPop > 0 && m.pop < state.expMinPop) return false;
+      if (q && comuneMatchRank(m, q) >= 99) return false;
+      if (state.expVerdict) {
+        const s = computeSev(m);
+        if (state.expVerdict === 'flagged' && s.score === 0) return false;
+        if (state.expVerdict === 'lean' && (!m.lean || !m.lean.length)) return false;
+        if (state.expVerdict === 'confermato' && (!m.l2b || m.l2b.cat !== 'confermato')) return false;
+        if (state.expVerdict === 'sommerso' && (!m.l2b || m.l2b.cat !== 'sommerso')) return false;
+        if (state.expVerdict === 'spiegato' && (!m.l2b || m.l2b.cat !== 'spiegato')) return false;
+        if (state.expVerdict === 'all3zero' && !(s.yv.missCnt === 3 && s.yv.op === 1)) return false;
+      }
+      return true;
+    });
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // =========================================================================
+  // 4. Year Selector Bar & Proxy Selector Rendering
+  // =========================================================================
+  function renderYearPills() {
+    const wrap = document.getElementById('year-pills');
+    wrap.innerHTML = YEARS.map(y =>
+      `<button class="year-pill ${y === state.year ? 'active' : ''}" data-year="${y}" title="${y === 2026 ? 'Esercizio 2026 in corso (parziale non chiuso al 31/12)' : 'Esercizio chiuso ' + y}">${y === 2026 ? '2026*' : y}</button>`
+    ).join('');
+    wrap.querySelectorAll('.year-pill').forEach(btn => {
+      btn.onclick = () => {
+        stopTimelapse();
+        state.year = Number(btn.dataset.year);
+        refreshAll();
+      };
+    });
+    const note = document.getElementById('year-context-note');
+    note.innerHTML = state.year === 2026
+      ? `Anno selezionato: <strong style="color:var(--warn);">2026* (in corso, non ancora chiuso al 31/12)</strong> — SIOPE parziale + PCC MEF 1° sem. 2026 (al 30/06) + Appalti ANAC 2025–2026`
+      : (state.year === 2025
+        ? `Anno selezionato: <strong>2025</strong> (ultimo esercizio chiuso + cronicità 2026, ANAC BDNCP &amp; Lean 4)`
+        : `Anno storico: <strong>${state.year}</strong> (SIOPE armonizzato D.Lgs. 118/2011 · ANAC &amp; Lean 4 si riferiscono al 2025)`);
+  }
+
+  function stopTimelapse() {
+    if (state.timelapseTimer) {
+      clearInterval(state.timelapseTimer);
+      state.timelapseTimer = null;
+      const btn = document.getElementById('btn-timelapse');
+      btn.classList.remove('playing');
+      btn.innerHTML = '&#9654; Play 2017&rarr;2025';
+    }
+  }
+
+  function toggleTimelapse() {
+    if (state.timelapseTimer) {
+      stopTimelapse();
+      return;
+    }
+    const btn = document.getElementById('btn-timelapse');
+    btn.classList.add('playing');
+    btn.innerHTML = '&#10074;&#10074; Pausa';
+    if (state.year === YEARS[YEARS.length - 1]) state.year = YEARS[0];
+    refreshAll();
+    state.timelapseTimer = setInterval(() => {
+      const idx = YEARS.indexOf(state.year);
+      if (idx >= YEARS.length - 1) {
+        stopTimelapse();
+        return;
+      }
+      state.year = YEARS[idx + 1];
+      refreshAll();
+    }, 1150);
+  }
+
+  // Extra structured plain-Italian explanations (why it matters + false-positive caution) for every proxy
+  const PROXY_DETAILS = {
+    l1: {
+      why: 'Un Comune in salute chiude l\'anno in positivo o a zero con la banca tesoriera. Restare "in rosso" sul fido al 31 dicembre è uno degli 8 parametri ufficiali di deficitarietà strutturale del Ministero dell\'Interno.',
+      caution: 'Verificare se il Comune è già in piano di riequilibrio/dissesto o se ha incassato trasferimenti statali nei primi giorni di gennaio. La recidiva su più anni (es. 5–8 anni su 9) esclude quasi sempre un caso isolato.'
+    },
+    rec: {
+      why: 'Un singolo anno storto può capitare (una causa eccezionale, un rimborso tardivo). Avere violazioni gravi in almeno 4 anni su 9 (2017–2025) separa i problemi cronici dagli incidenti isolati.',
+      caution: 'Controllare nella striscia 2017–2025 della Scheda Comune se il trend sta migliorando (es. anomalie solo nel 2017–2020) o peggiorando negli ultimi anni.'
+    },
+    l4: {
+      why: 'Se più di 1 euro su 10 delle entrate correnti se ne va solo per pagare interessi sui mutui, il Comune ha pochissimo margine per i servizi ai cittadini (art. 204 TUEL).',
+      caution: 'È una proxy di cassa SIOPE: un pagamento cumulativo o un\'estinzione anticipata di un mutuo può far salire il rapporto in un singolo anno. Controllare la recidiva pluriennale.'
+    },
+    op: {
+      why: 'I codici "n.a.c." ("non altrimenti classificabili") sono un calderone generico: se ci finisce oltre il 20% della spesa corrente, o se voci obbligatorie come Rifiuti/Utenze risultano a € 0, diventa impossibile per cittadini e revisori capire dove vanno i soldi.',
+      caution: 'A volte deriva da software contabili vecchi o errori di codifica del tesoriere, ma resta una grave carenza di trasparenza contabile da segnalare e verificare sui mandati.'
+    },
+    cont: {
+      why: 'Cause perse, transazioni e risarcimenti danni alti e ripetuti sono spesso il segnale a valle di gare gestite male, espropri irregolari, debiti fuori bilancio o negligenze amministrative.',
+      caution: 'Un singolo grande esproprio storico o una sentenza decennale può creare un picco una tantum: verificare la cronicità 2026 e il grafico 2017–2025 nella Scheda Comune.'
+    },
+    l2: {
+      why: 'Le partite di giro sono soldi "di passaggio" per conto di terzi (IVA split payment, ritenute IRPEF/INPS, cauzioni). Scarti enormi (20–50%+) indicano ritardi nei versamenti allo Stato o uso improprio come "parcheggio" fuori bilancio.',
+      caution: 'Scarti lievi (5–10%) in un solo anno sono spesso innocui: l\'IVA e le ritenute trattenute a dicembre si versano allo Stato entro il 16 gennaio dell\'anno successivo.'
+    },
+    l3: {
+      why: 'Indica che nell\'anno il Comune ha pagato più spese ordinarie + rimborso prestiti di quante entrate correnti (tasse, trasferimenti, tariffe) abbia effettivamente incassato.',
+      caution: 'Un Comune con un buon fondo cassa accumulato negli anni precedenti può avere un deficit di cassa corrente temporaneo senza essere in crisi. Incrociarlo con fido scoperto (L1) e debiti fornitori (PCC).'
+    },
+    pat: {
+      why: 'Una spesa pro-capite alta per avvocati esterni (≥ € 10/ab. e ≥ € 50k) può segnalare contenzioso cronico, assenza di avvocatura interna o affidamenti legali concentrati sempre sugli stessi studi.',
+      caution: 'Comuni molto piccoli o turistici possono superare € 10/ab. con poche cause urbanistiche complesse. Controllare anche la sezione Radar Appalti (ANAC) per vedere a chi vanno gli incarichi.'
+    },
+    pcc: {
+      why: 'I dati ufficiali MEF-RGS (Piattaforma Crediti Commerciali) mostrano ciò che la sola cassa nasconde: i debiti verso imprese e fornitori lasciati non pagati e i giorni di ritardo oltre la scadenza di legge (30 gg).',
+      caution: 'La nota "calcolato PCC" (invece di "comunicato ente") indica che il Comune non ha trasmesso la comunicazione annuale dello stock debito: il dato può includere vecchie fatture pre-2019 non chiuse in piattaforma.'
+    },
+    shock: {
+      why: 'Confronta il 2024–2025 con i 7 anni precedenti (2017–2023) per intercettare subito i comuni "sani" che sono peggiorati di colpo (es. nuovo fido scoperto, contenziosi ×4, opacità +15 pp o ritardi fornitori esplosi).',
+      caution: 'Un salto improvviso è un campanello da investigare subito sulle delibere dell\'ultimo anno (cambio giunta, sentenza improvvisa, crisi di una municipalizzata).'
+    },
+    dec: {
+      why: 'Concentrare oltre il 28% della spesa annua nel solo mese di dicembre (o avere molti storni negativi) è un classico segnale di corsa ai pagamenti di fine anno o aggiustamenti contabili frettolosi.',
+      caution: 'Nei comuni piccoli un singolo stato avanzamento lavori (SAL) di un\'opera PNRR pagato a dicembre può spiegare il picco. Verificare la curva mensile nella Scheda Comune.'
+    },
+    anac_rf: {
+      why: 'Incrocia 3 milioni di singoli appalti ANAC (2025–2026) per calcolare 6 indicatori statistici europei di concorrenza e concentrazione (Opentender): affidamenti diretti ripetuti sotto soglia, offerente unico, concentrazione 1° fornitore, somma urgenza, varianti ripetute e bandi lampo.',
+      caution: 'I red flag sono indicatori statistici di rischio, mai prove automatiche di reato. Apri il tab "Radar Appalti" e i link diretti ai CIG ANAC per controllare le determine ufficiali.'
+    },
+    osl: {
+      why: 'Un Organo Straordinario di Liquidazione (OSL) o Gestione Commissariale esiste nei comuni che hanno dichiarato dissesto finanziario (art. 244 TUEL) o hanno una gestione separata del debito storico (es. Roma). Incrociarlo con i nostri proxy mostra subito chi è già commissariato e chi invece è un "caso sommerso".',
+      caution: 'L\'OSL può restare aperta per molti anni anche dopo che il Comune ordinario ha riequilibrato i conti correnti, finché non chiude tutti i vecchi crediti/debiti della massa passiva.'
+    },
+    anac: {
+      why: 'Segnala i 77 comuni dove in ANAC BDNCP risulta registrato un singolo contratto di importo superiore all\'intera spesa annua del Comune: spesso sono errori di digitazione con zeri in più, ma talvolta concessioni pluriennali opache.',
+      caution: 'Verificare sempre se si tratta di una concessione pluriennale (es. 15–30 anni di servizi) o di un errore di inserimento del RUP sulla piattaforma ANAC.'
+    }
+  };
+
+  function showProxyExplainer(pid) {
+    const box = document.getElementById('proxy-explainer');
+    const p = PROXY_MAP[pid];
+    const det = PROXY_DETAILS[pid];
+    if (!box || !p) return;
+    if (box.dataset.openPid === pid && box.classList.contains('open')) {
+      box.classList.remove('open');
+      box.dataset.openPid = '';
+      return;
+    }
+    box.dataset.openPid = pid;
+    box.style.borderLeftColor = p.color;
+    box.innerHTML = `
+      <div class="proxy-explainer-head">
+        <div>
+          <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${p.color}; margin-right:6px;"></span>
+          <strong style="font-size:13.5px; color:var(--navy-900);">${escHtml(p.label)}</strong>
+        </div>
+        <button class="btn btn-outline btn-sm" id="btn-close-pexp" style="padding:2px 8px;">Chiudi &times;</button>
+      </div>
+      <div class="proxy-explainer-cols">
+        <div><strong>Cos'è (in parole semplici)</strong>${escHtml(p.help)}</div>
+        <div><strong>Perché è un campanello d'allarme</strong>${escHtml(det ? det.why : '')}</div>
+        <div><strong>Come verificarlo (evitare falsi positivi)</strong>${escHtml(det ? det.caution : '')}</div>
+      </div>
+    `;
+    box.classList.add('open');
+    document.getElementById('btn-close-pexp').onclick = () => {
+      box.classList.remove('open');
+      box.dataset.openPid = '';
+    };
+  }
+
+  function renderProxyPills() {
+    const wrap = document.getElementById('proxy-pills');
+    const pool = getGeoFilteredComuni();
+    wrap.innerHTML = PROXIES.map(p => {
+      const active = state.selectedProxies.has(p.id);
+      let cnt = 0;
+      for (const m of pool) {
+        const yv = getYrView(m, state.year);
+        if (yv.hasData && p.isFlagged(m, yv)) cnt++;
+      }
+      return `<button class="proxy-pill ${active ? 'active' : ''}" data-pid="${p.id}" title="Clicca per attivare/disattivare · Clicca ? per spiegazione completa">
+        <span class="dot" style="background:${p.color};"></span>
+        <span>${escHtml(p.label)}</span>
+        <span class="cnt">${fmtInt(cnt)}</span>
+        <span class="proxy-help" data-help="${p.id}" title="Clicca per leggere la spiegazione semplice di questo indicatore">?</span>
+      </button>`;
+    }).join('');
+
+    wrap.querySelectorAll('.proxy-help[data-help]').forEach(h => {
+      h.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showProxyExplainer(h.dataset.help);
+      });
+    });
+
+    wrap.querySelectorAll('.proxy-pill').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        if (e.target.closest('.proxy-help')) return;
+        const pid = btn.dataset.pid;
+        if (e.shiftKey || e.altKey) {
+          state.selectedProxies = new Set([pid]);
+        } else {
+          if (state.selectedProxies.has(pid)) {
+            if (state.selectedProxies.size > 1) state.selectedProxies.delete(pid);
+            else showToast('Mantieni almeno un campanello d\'allarme attivo.');
+          } else {
+            state.selectedProxies.add(pid);
+          }
+        }
+        refreshAll();
+      });
+    });
+
+    const slot = document.getElementById('geo-filter-slot');
+    if (state.geoProvince) {
+      slot.innerHTML = `<span class="active-geo-chip">Provincia: ${escHtml(state.geoProvince)} <button id="clear-geo" title="Torna a Tutta Italia">&times;</button></span>`;
+    } else if (state.geoRegion) {
+      slot.innerHTML = `<span class="active-geo-chip">Regione: ${escHtml(state.geoRegion)} <button id="clear-geo" title="Torna a Tutta Italia">&times;</button></span>`;
+    } else {
+      slot.innerHTML = '';
+    }
+    const clr = document.getElementById('clear-geo');
+    if (clr) clr.onclick = clearGeoFilter;
+
+    // Floating banner directly inside the map so it's always visible even when scrolled down
+    const mapBanner = document.getElementById('map-geo-banner');
+    if (mapBanner) {
+      if (state.geoProvince) {
+        mapBanner.style.display = 'inline-flex';
+        mapBanner.innerHTML =
+          `<span>Prov. ${escHtml(state.geoProvince)}</span>` +
+          (state.geoRegion ? `<button type="button" class="mgb-step" id="mgb-to-reg" title="Allarga a tutta la regione ${escHtml(state.geoRegion)}">&larr; ${escHtml(state.geoRegion)}</button>` : '') +
+          `<button type="button" class="mgb-back" id="mgb-to-italy" title="Torna alla visualizzazione su Tutta Italia">&larr; Tutta Italia &times;</button>`;
+        const toReg = document.getElementById('mgb-to-reg');
+        if (toReg) toReg.onclick = () => {
+          state.geoProvince = '';
+          syncGeoDropdowns();
+          zoomToGeoFeature('region', state.geoRegion);
+          refreshAll();
+        };
+        document.getElementById('mgb-to-italy').onclick = clearGeoFilter;
+      } else if (state.geoRegion) {
+        mapBanner.style.display = 'inline-flex';
+        mapBanner.innerHTML =
+          `<span>Filtro: ${escHtml(state.geoRegion)}</span>` +
+          `<button type="button" class="mgb-back" id="mgb-to-italy" title="Torna alla visualizzazione su Tutta Italia">&larr; Tutta Italia &times;</button>`;
+        document.getElementById('mgb-to-italy').onclick = clearGeoFilter;
+      } else {
+        mapBanner.style.display = 'none';
+        mapBanner.innerHTML = '';
+      }
+    }
+
+    // Inline reset chip in Regional Incidence chart header
+    const regSlot = document.getElementById('reg-chart-reset-slot');
+    const regHint = document.getElementById('reg-chart-hint');
+    if (regSlot) {
+      if (state.geoRegion || state.geoProvince) {
+        const lbl = state.geoProvince ? `Prov. ${state.geoProvince}` : state.geoRegion;
+        regSlot.innerHTML = `<button type="button" class="reg-reset-btn" id="btn-clear-reg-chart" title="Rimuovi filtro territoriale e mostra Tutta Italia">${escHtml(lbl)} &middot; Tutta Italia &times;</button>`;
+        document.getElementById('btn-clear-reg-chart').onclick = clearGeoFilter;
+        if (regHint) regHint.style.display = 'none';
+      } else {
+        regSlot.innerHTML = '';
+        if (regHint) regHint.style.display = '';
+      }
+    }
+  }
+
+  function clearGeoFilter() {
+    state.geoRegion = '';
+    state.geoProvince = '';
+    syncGeoDropdowns();
+    resetMapView();
+    refreshAll();
+  }
+
+  // =========================================================================
+  // 5. KPI Strip & Right-Column Top List + Regional Chart
+  // =========================================================================
+  let regionChart = null;
+  let peerChart = null;
+  let histChart = null;
+  let spendChart = null;
+  let cmpSpendChart = null;
+  let cmpHistChart = null;
+  let ovTrendChart = null;
+  let ovPccChart = null;
+  let anacYrChart = null;
+  let anacBubbleChart = null;
+  let anacTopChart = null;
+  let expDistChart = null;
+  let expTopChart = null;
+
+  // =========================================================================
+  // Editorial 2x Retina PNG Exporter (charts + Italy map with header/footer)
+  // =========================================================================
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function buildEditorialCanvas(srcCanvas, opts) {
+    if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) return null;
+    const W = opts.width || 1600;
+    const H = opts.height || 1040;
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Clean ivory/white editorial card background
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Top accent bar gradient (navy -> royal -> teal)
+    const barGrad = ctx.createLinearGradient(0, 0, W, 0);
+    barGrad.addColorStop(0, '#0b1f3a');
+    barGrad.addColorStop(0.55, '#1d4ed8');
+    barGrad.addColorStop(1, '#0d9488');
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, 0, W, 12);
+
+    // Brand monogram badge "OS"
+    const padX = 56;
+    roundRectPath(ctx, padX, 34, 48, 48, 10);
+    ctx.fillStyle = '#0b1f3a';
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('OS', padX + 24, 59);
+
+    // Kicker + Title + Subtitle
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#1d4ed8';
+    ctx.font = '800 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText((opts.kicker || 'OSSERVATORIO SPESA PUBBLICA ITALIA').toUpperCase(), padX + 64, 49);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '800 28px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const titleStr = String(opts.title || 'Visualizzazione Dati');
+    ctx.fillText(titleStr.length > 74 ? titleStr.slice(0, 73) + '…' : titleStr, padX + 64, 80);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '500 17px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const subStr = String(opts.subtitle || '');
+    ctx.fillText(subStr.length > 110 ? subStr.slice(0, 109) + '…' : subStr, padX, 114);
+
+    // Divider line
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, 134);
+    ctx.lineTo(W - padX, 134);
+    ctx.stroke();
+
+    // Inner chart frame
+    const boxX = padX;
+    const boxY = 152;
+    const boxW = W - padX * 2;
+    const boxH = H - boxY - 82;
+    roundRectPath(ctx, boxX, boxY, boxW, boxH, 14);
+    ctx.fillStyle = opts.bgFill || '#fcfdff';
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Draw source canvas preserving aspect ratio cleanly
+    const innerPad = 24;
+    const availW = boxW - innerPad * 2;
+    const availH = boxH - innerPad * 2;
+    const ratio = Math.min(availW / srcCanvas.width, availH / srcCanvas.height);
+    const dw = srcCanvas.width * ratio;
+    const dh = srcCanvas.height * ratio;
+    const dx = boxX + (boxW - dw) / 2;
+    const dy = boxY + (boxH - dh) / 2;
+    ctx.drawImage(srcCanvas, dx, dy, dw, dh);
+
+    // Optional vector legend overlay for Italy Map export
+    if (opts.mapLegend) {
+      const lx = boxX + boxW - 310;
+      const ly = boxY + boxH - 102;
+      roundRectPath(ctx, lx, ly, 286, 82, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      ctx.fillText(opts.mapLegend.title || 'Legenda', lx + 14, ly + 22);
+
+      const lg = ctx.createLinearGradient(lx + 14, 0, lx + 272, 0);
+      if (opts.mapLegend.isPerCapita) {
+        lg.addColorStop(0, '#e0f2fe'); lg.addColorStop(0.5, '#0284c7'); lg.addColorStop(1, '#1e1b4b');
+      } else {
+        lg.addColorStop(0, '#e2e8f0'); lg.addColorStop(0.35, '#fbbf24'); lg.addColorStop(0.7, '#ea580c'); lg.addColorStop(1, '#991b1b');
+      }
+      roundRectPath(ctx, lx + 14, ly + 32, 258, 14, 4);
+      ctx.fillStyle = lg;
+      ctx.fill();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left'; ctx.fillText(opts.mapLegend.min || '', lx + 14, ly + 64);
+      ctx.textAlign = 'center'; ctx.fillText(opts.mapLegend.mid || '', lx + 143, ly + 64);
+      ctx.textAlign = 'right'; ctx.fillText(opts.mapLegend.max || '', lx + 272, ly + 64);
+      ctx.textAlign = 'left';
+    }
+
+    // Editorial footer
+    const fy = H - 30;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padX, H - 58); ctx.lineTo(W - padX, H - 58); ctx.stroke();
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+    ctx.fillText(opts.source || 'Fonte: Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP (Open Data)', padX, fy);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#0f294a';
+    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+    const dt = new Date().toLocaleDateString('it-IT');
+    ctx.fillText(`jacoposchenetti.github.io/osservatorio-spesa-pubblica  ·  ${dt}`, W - padX, fy);
+    return out;
+  }
+
+  function downloadEditorialPng(srcCanvas, opts) {
+    const out = buildEditorialCanvas(srcCanvas, opts);
+    if (!out) { showToast('Grafico non ancora disponibile.'); return; }
+    const a = document.createElement('a');
+    a.href = out.toDataURL('image/png', 1.0);
+    a.download = (opts.filename || 'Osservatorio_Visual') + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Infografica PNG (HD) scaricata!');
+  }
+
+  function captureEditorialImage(srcCanvas, opts) {
+    const out = buildEditorialCanvas(srcCanvas, opts);
+    if (!out) return null;
+    // Scale to crisp 1200px max width JPEG (0.9) so dozens of visuals fit cleanly in localStorage, DOCX & PDF
+    const maxW = 1200;
+    const scale = out.width > maxW ? (maxW / out.width) : 1;
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.round(out.width * scale);
+    tmp.height = Math.round(out.height * scale);
+    const tctx = tmp.getContext('2d');
+    tctx.fillStyle = '#ffffff';
+    tctx.fillRect(0, 0, tmp.width, tmp.height);
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
+    tctx.drawImage(out, 0, 0, tmp.width, tmp.height);
+    return {
+      dataUrl: tmp.toDataURL('image/jpeg', 0.9),
+      aspect: tmp.width / tmp.height
+    };
+  }
+
+  function getMapPngOpts() {
+    const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const title = document.getElementById('map-title')?.textContent || 'Mappa d\'Italia — Osservatorio Spesa Pubblica';
+    const legTitle = document.getElementById('legend-title')?.textContent || 'Scala cromatica';
+    const legMin = document.getElementById('legend-min')?.textContent || '';
+    const legMid = document.getElementById('legend-mid')?.textContent || '';
+    const legMax = document.getElementById('legend-max')?.textContent || '';
+    return {
+      width: 1500, height: 1320, bgFill: '#f4f7fb',
+      kicker: `OSSERVATORIO SPESA PUBBLICA ITALIA · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
+      title,
+      subtitle: `${scope} · Vista: ${state.mapMode} · ${state.selectedProxies.size} proxy attivi`,
+      source: 'Fonti: Banca d\'Italia SIOPE (2017–2026*) · MEF-RGS PCC · ANAC BDNCP · ISTAT confini',
+      filename: `Osservatorio_Mappa_${scope.replace(/\s+/g, '_')}_${state.year}`,
+      mapLegend: { title: legTitle, min: legMin, mid: legMid, max: legMax, isPerCapita: state.mapMetric !== 'proxy' }
+    };
+  }
+
+  function downloadMapPng() {
+    downloadEditorialPng(document.getElementById('map-canvas'), getMapPngOpts());
+  }
+
+  // Editorial Bubble direct-label plugin with smart anti-overlap placement & white halo
+  const BUBBLE_LABEL_OFFSETS = {
+    SANITA:     [0, -1, 'center', 'bottom'],
+    PSICOLOGIA: [0.9, -0.85, 'left', 'bottom'],
+    SOCIALE:    [-0.1, -1.05, 'center', 'bottom'],
+    DIGITALE:   [-1, 0, 'right', 'middle'],
+    SCUOLA:     [-1, 0.35, 'right', 'top'],
+    RIFIUTI:    [0, 1, 'center', 'top'],
+    TRASPORTI:  [0, 1, 'center', 'top'],
+    CULTURA:    [0, -1, 'center', 'bottom'],
+    PULIZIE:    [1, 0, 'left', 'middle'],
+    CONSULENZE: [1, 0, 'left', 'middle'],
+    EDILIZIA:   [1, 0.15, 'left', 'middle'],
+    ENERGIA:    [1, 0, 'left', 'middle'],
+  };
+  const BUBBLE_LABEL_PLUGIN = {
+    id: 'bubbleLabels',
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea } = chart;
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden) return;
+        meta.data.forEach((pt, idx) => {
+          const raw = ds.data[idx];
+          if (!raw || !raw.short) return;
+          const pos = pt.tooltipPosition();
+          const [dx, dy, align, base] = BUBBLE_LABEL_OFFSETS[raw.id] || [1, 0, 'left', 'middle'];
+          const gap = (raw.r || 8) + 5;
+          let tx = pos.x + dx * gap;
+          let ty = pos.y + dy * gap;
+          // Keep inside chart area bounds
+          tx = Math.max(chartArea.left + 4, Math.min(chartArea.right - 4, tx));
+          ty = Math.max(chartArea.top + 10, Math.min(chartArea.bottom - 8, ty));
+          ctx.save();
+          ctx.font = raw.highlight ? '800 11px system-ui, -apple-system, sans-serif' : '700 10px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = align;
+          ctx.textBaseline = base;
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+          ctx.strokeText(raw.short, tx, ty);
+          ctx.fillStyle = raw.highlight ? '#991b1b' : '#0f172a';
+          ctx.fillText(raw.short, tx, ty);
+          ctx.restore();
+        });
+      });
+    }
+  };
+
+  function renderOverviewVisuals() {
+    const pool = getGeoFilteredComuni();
+    const scope = state.geoProvince ? `Prov. ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+
+    // 1. Multi-year trend 2017-2026* (Anticipazioni art. 222 € M + Comuni con Opacità >= 20%)
+    const l1EurByY = YEARS.map(() => 0);
+    const opCntByY = YEARS.map(() => 0);
+    for (const m of pool) {
+      if (!m.h) continue;
+      for (let i = 0; i < YEARS.length; i++) {
+        const row = m.h[i];
+        if (!row) continue;
+        if (row[5] > 0) l1EurByY[i] += row[5];
+        if (row[12] & 4) opCntByY[i] += 1;
+      }
+    }
+    const tSub = document.getElementById('ov-trend-sub');
+    if (tSub) tSub.textContent = `${scope} (${fmtInt(pool.length)} comuni) · Barre = anticipazioni art. 222 (€ M), linea = comuni con opacità SIOPE ≥ 20%.`;
+    const tCanvas = document.getElementById('ov-trend-chart');
+    if (tCanvas) {
+      if (ovTrendChart) ovTrendChart.destroy();
+      const ctx = tCanvas.getContext('2d');
+      const gBar = ctx.createLinearGradient(0, 0, 0, 260);
+      gBar.addColorStop(0, 'rgba(37, 99, 235, 0.88)');
+      gBar.addColorStop(1, 'rgba(30, 58, 138, 0.45)');
+      ovTrendChart = new Chart(ctx, {
+        data: {
+          labels: YEARS.map(y => y === 2026 ? '2026*' : String(y)),
+          datasets: [
+            {
+              type: 'bar', label: 'Anticipazioni art. 222 (€ M)',
+              data: l1EurByY.map(v => +(v / 1e6).toFixed(2)),
+              backgroundColor: YEARS.map(y => y === 2026 ? 'rgba(217, 119, 6, 0.72)' : gBar),
+              borderRadius: 6, yAxisID: 'y', order: 2
+            },
+            {
+              type: 'line', label: 'Comuni opachi SIOPE (n°)',
+              data: opCntByY,
+              borderColor: '#7c3aed', backgroundColor: 'rgba(124, 58, 237, 0.10)',
+              borderWidth: 2.5, pointRadius: 3.5, pointBackgroundColor: '#fff', pointBorderWidth: 2,
+              tension: 0.32, fill: true, yAxisID: 'y1', order: 1
+            }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3,
+          animation: false, responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11, weight: '600' }, padding: 12 } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' }, color: '#334155' } },
+            y: { position: 'left', beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10.5 }, callback: v => '€ ' + v + 'M' } },
+            y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { font: { size: 10.5 }, color: '#7c3aed' } }
+          }
+        }
+      });
+    }
+
+    // 2. PCC Overdue Commercial Debt / Late Comuni by Region (or Province if a Region is selected!)
+    const pccMode = document.getElementById('ov-pcc-mode')?.value || 'deb';
+    const byGrp = {};
+    const groupByProv = Boolean(state.geoRegion && !state.geoProvince);
+    const use26 = state.year === 2026, use24 = state.year === 2024;
+    const pccLblYr = use26 ? '30/06/2026 (1° sem.)' : (use24 ? '31/12/2024' : '31/12/2025');
+    for (const m of pool) {
+      const k = groupByProv ? (m.prov || m.sigla) : m.reg;
+      if (!byGrp[k]) byGrp[k] = { deb: 0, late: 0, n: 0 };
+      byGrp[k].n++;
+      const d = use26 ? m.deb26 : (use24 ? m.deb24 : m.deb25);
+      const t = use26 ? m.tmr26 : (use24 ? m.tmr24 : m.tmr25);
+      if (d != null && d > 0) byGrp[k].deb += d;
+      if (t != null && t >= 15) byGrp[k].late++;
+    }
+    const ranked = Object.entries(byGrp)
+      .map(([k, v]) => ({ k, debM: +(v.deb / 1e6).toFixed(1), late: v.late, n: v.n }))
+      .sort((a, b) => pccMode === 'late' ? (b.late - a.late) : (b.debM - a.debM))
+      .slice(0, 12);
+
+    const pTitle = document.getElementById('ov-pcc-title');
+    const pSub = document.getElementById('ov-pcc-sub');
+    if (pTitle) pTitle.textContent = pccMode === 'late' ? `Comuni in ritardo fornitori ≥ +15 gg (${groupByProv ? 'Province' : 'Top 12 Regioni'})` : `Debito scaduto ai fornitori PCC (${groupByProv ? 'Province' : 'Top 12 Regioni'})`;
+    if (pSub) pSub.textContent = `${scope} · Dati ufficiali MEF-RGS PCC al ${pccLblYr}.`;
+
+    const pCanvas = document.getElementById('ov-pcc-chart');
+    if (pCanvas) {
+      if (ovPccChart) ovPccChart.destroy();
+      const vals = ranked.map(x => pccMode === 'late' ? x.late : x.debM);
+      const maxV = Math.max(...vals, 1);
+      ovPccChart = new Chart(pCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ranked.map(x => x.k.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+          datasets: [{
+            label: pccMode === 'late' ? 'Comuni TMR ≥ +15 gg' : 'Debito scaduto (€ M)',
+            data: vals,
+            backgroundColor: vals.map(v => {
+              const r = v / maxV;
+              return r > 0.72 ? '#be123c' : (r > 0.42 ? '#e11d48' : (r > 0.20 ? '#f59e0b' : '#3b82f6'));
+            }),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          devicePixelRatio: 3,
+          indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => pccMode === 'late' ? `${c.raw} comuni su ${ranked[c.dataIndex].n}` : `€ ${c.raw} M scaduti` } }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10.5 }, callback: v => pccMode === 'late' ? v : '€' + v + 'M' } },
+            y: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' }, color: '#1e293b' } }
+          }
+        }
+      });
+    }
+  }
+
+  function renderAnacVisuals(currentRows) {
+    const mt = RADAR.meta || {};
+    const byY = mt.byYear || {};
+    const rng = anacRangeLabel();
+
+    // 1. ANAC 8-Year Evolution (2019-2026)
+    const yrMetric = document.getElementById('anac-yr-metric')?.value || 'rf1';
+    const yrEur = ANAC_YEARS.map(y => +(((byY[String(y)]?.eur) || 0) / 1e9).toFixed(1));
+    const yrLine = ANAC_YEARS.map(y => {
+      const v = byY[String(y)] || {};
+      if (yrMetric === 'dirPct') return +(100 * (v.dirEur || 0) / Math.max(v.eur || 1, 1)).toFixed(1);
+      if (yrMetric === 'urg') return +(((v.urgEur) || 0) / 1e9).toFixed(2);
+      return v.splitsClean || 0;
+    });
+    const yrLineLbl = yrMetric === 'dirPct' ? '% Senza gara (escl. AQ)' : (yrMetric === 'urg' ? 'Somma Urgenza (€ Mld)' : 'Diretti ripetuti RF1');
+    const yrTitle = document.getElementById('anac-yr-title');
+    if (yrTitle) yrTitle.textContent = yrMetric === 'dirPct' ? 'Volume appalti & % senza gara' : (yrMetric === 'urg' ? 'Volume appalti & Somma Urgenza' : 'Volume appalti & diretti ripetuti (RF1)');
+
+    const yCanvas = document.getElementById('anac-yr-chart');
+    if (yCanvas) {
+      if (anacYrChart) anacYrChart.destroy();
+      anacYrChart = new Chart(yCanvas.getContext('2d'), {
+        data: {
+          labels: ANAC_YEARS.map(String),
+          datasets: [
+            {
+              type: 'bar', label: 'Spesa Appalti (€ Mld)',
+              data: yrEur,
+              backgroundColor: ANAC_YEARS.map(y => (y >= state.anacYrFrom && y <= state.anacYrTo) ? 'rgba(30, 58, 138, 0.82)' : 'rgba(203, 213, 225, 0.65)'),
+              borderRadius: 6, yAxisID: 'y', order: 2
+            },
+            {
+              type: 'line', label: yrLineLbl,
+              data: yrLine,
+              borderColor: yrMetric === 'urg' ? '#0d9488' : '#dc2626',
+              backgroundColor: yrMetric === 'urg' ? 'rgba(13, 148, 136, 0.12)' : 'rgba(220, 38, 38, 0.10)',
+              borderWidth: 2.5, pointRadius: 3.5, pointBackgroundColor: '#fff', pointBorderWidth: 2,
+              tension: 0.3, fill: true, yAxisID: 'y1', order: 1
+            }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3,
+          animation: false, responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10.5, weight: '600' }, padding: 10 } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' } } },
+            y: { position: 'left', beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => '€' + v + 'B' } },
+            y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { font: { size: 10 }, color: yrMetric === 'urg' ? '#0d9488' : '#dc2626', callback: v => yrMetric === 'dirPct' ? v + '%' : (yrMetric === 'urg' ? '€' + v + 'B' : v) } }
+          }
+        }
+      });
+    }
+
+    // 2. 12 Sectors Risk Bubble Chart (% Senza gara vs % Offerente unico, size = EUR)
+    const bCanvas = document.getElementById('anac-bubble-chart');
+    const bSub = document.getElementById('anac-bubble-sub');
+    if (bSub) bSub.textContent = `Periodo ${rng} · Asse X = % senza gara, Asse Y = % gare 1-offerente, bolla = € Mld.`;
+    if (bCanvas && (SECTORS_DATA.sectors || []).length) {
+      if (anacBubbleChart) anacBubbleChart.destroy();
+      const secs = SECTORS_DATA.sectors.map(projectSectorForRange);
+      const maxEur = Math.max(...secs.map(s => s.eur || 1), 1);
+      const pal = {
+        PSICOLOGIA: '#dc2626', SANITA: '#0284c7', SOCIALE: '#ea580c', SCUOLA: '#ca8a04',
+        EDILIZIA: '#1e3a8a', RIFIUTI: '#059669', DIGITALE: '#7c3aed', CULTURA: '#db2777',
+        CONSULENZE: '#4f46e5', PULIZIE: '#d97706', TRASPORTI: '#0d9488', ENERGIA: '#475569'
+      };
+      const pts = secs.map(s => {
+        const isPsy = s.id === 'PSICOLOGIA';
+        const r = Math.max(7, Math.min(24, 6 + 18 * Math.sqrt((s.eur || 0) / maxEur)));
+        return {
+          id: s.id,
+          x: s.dirPct || 0, y: s.sbPct || 0, r: isPsy ? Math.max(r, 9) : r,
+          short: s.id === 'PSICOLOGIA' ? 'Psicologia & SM' : s.short.split('&')[0].trim(),
+          full: s.name, eur: s.eur, cigs: s.cigs, spCnt: s.spCnt,
+          color: pal[s.id] || '#1e3a8a', highlight: isPsy
+        };
+      });
+      anacBubbleChart = new Chart(bCanvas.getContext('2d'), {
+        type: 'bubble',
+        plugins: [BUBBLE_LABEL_PLUGIN],
+        data: {
+          datasets: [{
+            label: 'Settori',
+            data: pts,
+            backgroundColor: pts.map(p => p.color + (p.highlight ? 'cc' : '88')),
+            borderColor: pts.map(p => p.highlight ? '#7f1d1d' : p.color),
+            borderWidth: pts.map(p => p.highlight ? 2.8 : 1.5)
+          }]
+        },
+        options: {
+          devicePixelRatio: 3,
+          animation: false, responsive: true, maintainAspectRatio: false,
+          layout: { padding: { top: 20, right: 32, bottom: 8, left: 8 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (c) => {
+                  const p = c.raw;
+                  return `${p.full}: ${fmtEur(p.eur)} · Senza gara ${p.x}% · 1-Offerente ${p.y}% · RF1 ${p.spCnt}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, title: { display: true, text: '% Senza gara (escl. AQ)', font: { size: 10.5, weight: '700' } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => v + '%' } },
+            y: { beginAtZero: true, max: 82, title: { display: true, text: '% Gare a 1 Offerente', font: { size: 10.5, weight: '700' } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => v + '%' } }
+          }
+        }
+      });
+    }
+
+    // 3. Dynamic Top 10 Bar Chart reflecting the active Radar sub-view & filters!
+    const sv = state.anacSubView;
+    const tCanvas = document.getElementById('anac-top-chart');
+    const tTitle = document.getElementById('anac-top-title');
+    const tSub = document.getElementById('anac-top-sub');
+    if (tCanvas) {
+      if (anacTopChart) anacTopChart.destroy();
+      let items = [];
+      let metricUnit = '€ M';
+      let titleTxt = 'Top 10 nella selezione corrente';
+      let barClr = '#1e3a8a';
+      if (sv === 'sectors') {
+        const sec = projectSectorForRange(getActiveSector());
+        const srows = getFilteredSectorRows(sec, 'cigs').slice(0, 10);
+        titleTxt = `Top 10 bandi · ${sec ? sec.short : 'Settore'}`;
+        barClr = '#7c3aed';
+        items = srows.map(c => ({ lbl: c.sa.slice(0, 24), val: +(c.imp / 1e6).toFixed(2), full: `${c.sa} → ${c.w} (${fmtEur(c.imp)})` }));
+      } else if (sv === 'macro') {
+        titleTxt = 'Top 10 Debito Scaduto PCC';
+        barClr = '#be123c';
+        items = (currentRows || []).slice().sort((a, b) => (b.deb25 || 0) - (a.deb25 || 0)).slice(0, 10)
+          .map(x => ({ lbl: x.n.slice(0, 24), val: +((x.deb25 || 0) / 1e6).toFixed(1), full: `${x.n}: ${fmtEur(x.deb25 || 0)}` }));
+      } else if (sv === 'splits') {
+        titleTxt = 'Top 10 Affidamenti Diretti Ripetuti (RF1)';
+        barClr = '#dc2626';
+        items = (currentRows || []).slice(0, 10)
+          .map(s => ({ lbl: s.sa.slice(0, 24), val: +(s.tot / 1e6).toFixed(2), full: `${s.sa} → ${s.w}: ${s.cnt}× (${fmtEur(s.tot)})` }));
+      } else if (sv === 'suppliers') {
+        titleTxt = 'Top 10 Imprese / P.IVA';
+        barClr = '#0d9488';
+        items = (currentRows || []).slice(0, 10)
+          .map(s => ({ lbl: s.n.slice(0, 24), val: +(s.eur / 1e6).toFixed(1), full: `${s.n}: ${fmtEur(s.eur)} (${s.dPct}% senza gara)` }));
+      } else if (sv === 'cases') {
+        titleTxt = 'Top 10 Singoli Bandi con Indicatori Atipici';
+        barClr = '#d97706';
+        items = (currentRows || []).slice(0, 10)
+          .map(c => ({ lbl: c.sa.slice(0, 24), val: +(c.imp / 1e6).toFixed(1), full: `${c.sa} (${c.yr}): ${fmtEur(c.imp)} · ${c.why}` }));
+      } else {
+        titleTxt = 'Top 10 Enti per valore anomalo';
+        barClr = '#1e3a8a';
+        items = (currentRows || []).slice(0, 10)
+          .map(e => {
+            const anom = (e.spE || 0) + (e.sbE || 0) + (e.uE || 0);
+            const v = anom > 0 ? anom : e.eur;
+            return { lbl: e.n.slice(0, 24), val: +(v / 1e6).toFixed(1), full: `${e.n}: anom. ${fmtEur(anom)} (tot. ${fmtEur(e.eur)}, score ${e.sc})` };
+          });
+      }
+      if (tTitle) tTitle.textContent = titleTxt;
+      if (tSub) tSub.textContent = `${state.anacReg || 'Tutta Italia'} · Periodo ${rng} (${fmtInt((currentRows || []).length)} record filtrati).`;
+
+      anacTopChart = new Chart(tCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: items.map(x => x.lbl),
+          datasets: [{
+            label: metricUnit,
+            data: items.map(x => x.val),
+            backgroundColor: items.map((_, i) => i < 3 ? barClr : barClr + 'aa'),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          devicePixelRatio: 3,
+          indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => items[c.dataIndex]?.full || ('€ ' + c.raw + ' M') } }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => '€' + v + 'M' } },
+            y: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' }, color: '#1e293b' } }
+          }
+        }
+      });
+    }
+  }
+
+  function renderKPIs() {
+    const pool = getGeoFilteredComuni();
+    let activeN = 0, flagged = 0, totL1 = 0, l1Cnt = 0, opCnt = 0, recCnt = 0, totPccDeb = 0, pccLateCnt = 0;
+    const use26Pcc = state.year === 2026;
+    const use24Pcc = state.year === 2024;
+    for (const m of pool) {
+      const s = computeSev(m);
+      if (!s.yv.hasData) continue;
+      activeN++;
+      if (s.score > 0) flagged++;
+      if (s.yv.l1 > 0) { totL1 += s.yv.l1; l1Cnt++; }
+      if (s.yv.op) opCnt++;
+      if (m.recAny >= 4) recCnt++;
+      const deb = use26Pcc ? m.deb26 : (use24Pcc ? m.deb24 : m.deb25);
+      const tmr = use26Pcc ? m.tmr26 : (use24Pcc ? m.tmr24 : m.tmr25);
+      if (deb != null && deb > 0) totPccDeb += deb;
+      if (tmr != null && tmr >= 15) pccLateCnt++;
+    }
+    const pctFlagged = activeN ? (100 * flagged / activeN).toFixed(1) : '0.0';
+    const pctOp = activeN ? (100 * opCnt / activeN).toFixed(1) : '0.0';
+    const scopeLabel = state.geoProvince ? `Prov. ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const pccYr = use26Pcc ? '2026 S1' : (use24Pcc ? '2024' : '2025');
+
+    document.getElementById('kpi-grid').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Comuni ${state.year === 2026 ? '2026*' : state.year} (${escHtml(scopeLabel)})</div>
+        <div class="kpi-val">${fmtInt(activeN)}</div>
+        <div class="kpi-note">${state.selectedProxies.size} proxy attivi · Serie 2017–2026*</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Comuni con proxy attivi (${state.year})</div>
+        <div class="kpi-val">${fmtInt(flagged)} <span style="font-size:15px; color:var(--danger);">(${pctFlagged}%)</span></div>
+        <div class="kpi-note">Recidivi cronici (&ge;4/9a): <strong>${fmtInt(recCnt)}</strong></div>
+      </div>
+      <div class="kpi-card warn">
+        <div class="kpi-label">Anticipazioni non restituite (${state.year})</div>
+        <div class="kpi-val">${fmtEur(totL1)}</div>
+        <div class="kpi-note">Art. 222 TUEL · <strong>${fmtInt(l1Cnt)}</strong> comuni scoperti</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Opacità contabile SIOPE (${state.year})</div>
+        <div class="kpi-val">${fmtInt(opCnt)} <span style="font-size:15px; color:var(--purple);">(${pctOp}%)</span></div>
+        <div class="kpi-note">U103 n.a.c. &ge; 20% U1 o buchi € 0 (+46% dal 2017)</div>
+      </div>
+      <div class="kpi-card teal">
+        <div class="kpi-label">Debiti fornitori scaduti PCC (${pccYr})</div>
+        <div class="kpi-val">${fmtEur(totPccDeb)}</div>
+        <div class="kpi-note">MEF-RGS PCC · <strong>${fmtInt(pccLateCnt)}</strong> comuni con ritardo &ge; +15 gg</div>
+      </div>
+    `;
+  }
+
+  function metricColor(t) {
+    const x = Math.max(0, Math.min(1, t));
+    const stops = [
+      [0.00, [224, 242, 254]],
+      [0.25, [56, 189, 248]],
+      [0.52, [14, 165, 233]],
+      [0.75, [29, 78, 216]],
+      [1.00, [109, 40, 217]],
+    ];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [t0, c0] = stops[i];
+      const [t1, c1] = stops[i + 1];
+      if (x <= t1) {
+        const f = Math.max(0, Math.min(1, (x - t0) / (t1 - t0)));
+        return `rgb(${Math.round(c0[0] + (c1[0] - c0[0]) * f)},${Math.round(c0[1] + (c1[1] - c0[1]) * f)},${Math.round(c0[2] + (c1[2] - c0[2]) * f)})`;
+      }
+    }
+    return 'rgb(109,40,217)';
+  }
+
+  function renderTopList() {
+    const pool = getGeoFilteredComuni();
+    const wrap = document.getElementById('rank-list');
+
+    if (state.mapMetric !== 'proxy' && MAP_METRICS[state.mapMetric]) {
+      const mm = MAP_METRICS[state.mapMetric];
+      const sorted = pool.filter(m => m.pop >= 20 && mm.get(m) > 0)
+        .map(m => ({ m, val: mm.get(m) }))
+        .sort((a, b) => b.val - a.val);
+      document.getElementById('top-list-title').textContent = `Top 2025: ${mm.label}`;
+      wrap.innerHTML = sorted.slice(0, 15).map(({ m, val }) => `
+        <div class="rank-row" data-id="${m.id}">
+          <div class="rank-left">
+            <div class="rank-name">${escHtml(m.ente)} <span style="font-weight:400; color:var(--subtle);">(${escHtml(m.sigla || m.prov)})</span></div>
+            <div class="rank-meta">${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Fascia ${escHtml(m.fa)}</div>
+          </div>
+          <div class="rank-right">
+            <div class="rank-metric" style="color:var(--navy-700);">${escHtml(mm.fmt(val))}</div>
+          </div>
+        </div>`).join('');
+      wrap.querySelectorAll('.rank-row').forEach(el => { el.onclick = () => openDrawerById(el.dataset.id); });
+      return;
+    }
+
+    const activeList = [...state.selectedProxies].map(id => PROXY_MAP[id]);
+    const singleProxy = activeList.length === 1 ? activeList[0] : null;
+
+    const scored = pool.map(m => ({ m, sev: computeSev(m) }))
+      .filter(x => x.sev.score > 0)
+      .sort((a, b) => {
+        if (singleProxy) {
+          const ay = a.sev.yv, by = b.sev.yv;
+          if (singleProxy.id === 'l1') return by.l1 - ay.l1;
+          if (singleProxy.id === 'rec') return b.m.recAny - a.m.recAny || b.m.recL1 - a.m.recL1;
+          if (singleProxy.id === 'l4') return by.intPct - ay.intPct;
+          if (singleProxy.id === 'op') return (by.missCnt === 3 ? 1 : 0) - (ay.missCnt === 3 ? 1 : 0) || by.nacPct - ay.nacPct;
+          if (singleProxy.id === 'cont') return by.contPc - ay.contPc;
+          if (singleProxy.id === 'l2') return Math.abs(by.pgDiff) - Math.abs(ay.pgDiff);
+          if (singleProxy.id === 'l3') return by.l3Def - ay.l3Def;
+          if (singleProxy.id === 'pat') return by.patPc - ay.patPc;
+          if (singleProxy.id === 'pcc') return (b.m.tmr25 ?? -999) - (a.m.tmr25 ?? -999) || (b.m.deb25 || 0) - (a.m.deb25 || 0);
+          if (singleProxy.id === 'shock') return b.m.shockScore - a.m.shockScore || b.sev.yv.l1 - a.sev.yv.l1 || b.sev.yv.cont - a.sev.yv.cont;
+          if (singleProxy.id === 'dec') return b.m.decPct - a.m.decPct || b.m.negAmt - a.m.negAmt;
+          if (singleProxy.id === 'anac_rf') return b.m.anacRfScore - a.m.anacRfScore || ((b.m.anacRf ? b.m.anacRf[6] + b.m.anacRf[7] : 0) - (a.m.anacRf ? a.m.anacRf[6] + a.m.anacRf[7] : 0));
+          if (singleProxy.id === 'anac') return by.anacAnomImp - ay.anacAnomImp;
+        }
+        return b.sev.score - a.sev.score || b.sev.yv.l1 - a.sev.yv.l1 || b.m.recAny - a.m.recAny;
+      });
+
+    document.getElementById('top-list-title').textContent = singleProxy
+      ? `Top ${state.year}: ${singleProxy.short}`
+      : `Comuni più critici nel ${state.year} (${fmtInt(scored.length)})`;
+
+    if (!scored.length) {
+      wrap.innerHTML = `<div style="padding:20px; text-align:center; color:var(--subtle);">Nessun comune anomalo in questa selezione (${state.year}).</div>`;
+      return;
+    }
+
+    wrap.innerHTML = scored.slice(0, 15).map(({ m, sev }) => {
+      const rightVal = singleProxy ? singleProxy.metricText(m, sev.yv) : `Gravità ${sev.score}`;
+      const badge = m.l2b
+        ? `<span class="badge ${m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber')}">${escHtml(m.l2b.cat === 'confermato' ? 'Corte dei Conti' : (m.l2b.cat === 'sommerso' ? 'Sommerso' : 'Verificato'))}</span>`
+        : (m.lean && m.lean.length ? '<span class="badge b-teal">Lean 4</span>' : '');
+      return `<div class="rank-row" data-id="${m.id}">
+        <div class="rank-left">
+          <div class="rank-name">${escHtml(m.ente)} <span style="font-weight:400; color:var(--subtle);">(${escHtml(m.sigla || m.prov)})</span> ${badge}</div>
+          <div class="rank-meta">${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recid. ${m.recAny}/9a · ${sev.matched.map(p => p.short).join(', ')}</div>
+        </div>
+        <div class="rank-right">
+          <div class="rank-metric" style="color:${severityColor(sev.norm)};">${escHtml(rightVal)}</div>
+        </div>
+      </div>`;
+    }).join('');
+
+    wrap.querySelectorAll('.rank-row').forEach(el => {
+      el.onclick = () => openDrawerById(el.dataset.id);
+    });
+  }
+
+  function renderRegionChart() {
+    const byReg = {};
+    for (const m of COMUNI) {
+      const s = computeSev(m);
+      if (!s.yv.hasData) continue;
+      if (!byReg[m.reg]) byReg[m.reg] = { n: 0, flagged: 0 };
+      byReg[m.reg].n++;
+      if (s.score > 0) byReg[m.reg].flagged++;
+    }
+    const items = Object.entries(byReg)
+      .map(([reg, v]) => ({ reg, pct: +(100 * v.flagged / Math.max(v.n, 1)).toFixed(1), flagged: v.flagged, n: v.n }))
+      .sort((a, b) => b.pct - a.pct);
+
+    const labels = items.map(x => x.reg.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.'));
+    const data = items.map(x => x.pct);
+    const maxPct = Math.max(...data, 1);
+    const colors = items.map(x => (state.geoRegion && x.reg === state.geoRegion) ? '#0b1f3a' : severityColor(x.pct / maxPct));
+
+    const ctx = document.getElementById('region-chart').getContext('2d');
+    if (regionChart) regionChart.destroy();
+    regionChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{ label: `% comuni (${state.year})`, data, backgroundColor: colors, borderRadius: 3 }]
+      },
+      options: {
+        indexAxis: 'y',
+        animation: false,
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (evt, elems) => {
+          if (elems.length) {
+            const reg = items[elems[0].index].reg;
+            state.geoRegion = (state.geoRegion === reg) ? '' : reg;
+            state.geoProvince = '';
+            syncGeoDropdowns();
+            if (state.geoRegion) zoomToGeoFeature('region', state.geoRegion);
+            else resetMapView();
+            refreshAll();
+          }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const it = items[ctx.dataIndex];
+                return `${it.pct}% (${it.flagged} su ${it.n} comuni nel ${state.year})`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { beginAtZero: true, ticks: { callback: v => v + '%', font: { size: 10 } }, grid: { color: '#f1f5f9' } },
+          y: { ticks: { font: { size: 10 } }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // =========================================================================
+  // 6. Interactive Canvas Map of Italy (Comuni / Provinces / Regions)
+  // =========================================================================
+  const LON_MIN = 6.4, LON_MAX = 18.8, LAT_MIN = 35.4, LAT_MAX = 47.2;
+  const COS_LAT = Math.cos(41.8 * Math.PI / 180);
+
+  const canvas = document.getElementById('map-canvas');
+  const mapStage = document.getElementById('map-stage');
+  const tooltip = document.getElementById('map-tooltip');
+  let mapW = 700, mapH = 610;
+  let projScale = 1, projOx = 0, projOy = 0;
+
+  let regionAgg = {};
+  let provAgg = {};
+  let plottedPoints = [];
+
+  function computeGeoBounds() {
+    const spanX = (LON_MAX - LON_MIN) * COS_LAT;
+    const spanY = (LAT_MAX - LAT_MIN);
+    const pad = 22;
+    projScale = Math.min((mapW - 2 * pad) / spanX, (mapH - 2 * pad) / spanY);
+    projOx = (mapW - spanX * projScale) / 2;
+    projOy = (mapH - spanY * projScale) / 2;
+  }
+
+  function project(lon, lat) {
+    const bx = projOx + (lon - LON_MIN) * COS_LAT * projScale;
+    const by = projOy + (LAT_MAX - lat) * projScale;
+    return [
+      (bx - mapW / 2) * state.zoom + mapW / 2 + state.panX,
+      (by - mapH / 2) * state.zoom + mapH / 2 + state.panY
+    ];
+  }
+
+  function computeGeoAggregates() {
+    regionAgg = {};
+    provAgg = {};
+    const mm = state.mapMetric !== 'proxy' ? MAP_METRICS[state.mapMetric] : null;
+    for (const m of COMUNI) {
+      const s = computeSev(m);
+      if (!s.yv.hasData) continue;
+      if (!regionAgg[m.reg]) regionAgg[m.reg] = { n: 0, flagged: 0, totL1: 0, mSum: 0, mW: 0 };
+      regionAgg[m.reg].n++;
+      if (s.score > 0) regionAgg[m.reg].flagged++;
+      regionAgg[m.reg].totL1 += s.yv.l1;
+
+      const pk = m.sigla || m.prov;
+      if (!provAgg[pk]) provAgg[pk] = { n: 0, flagged: 0, totL1: 0, mSum: 0, mW: 0, name: m.prov, reg: m.reg };
+      provAgg[pk].n++;
+      if (s.score > 0) provAgg[pk].flagged++;
+      provAgg[pk].totL1 += s.yv.l1;
+
+      if (mm && m.pop >= 20) {
+        const mv = mm.get(m);
+        const w = mm.unit === '%' ? 1 : m.pop;
+        regionAgg[m.reg].mSum += mv * w;
+        regionAgg[m.reg].mW += w;
+        provAgg[pk].mSum += mv * w;
+        provAgg[pk].mW += w;
+      }
+    }
+  }
+
+  function drawGeomPath(ctx, geom) {
+    const drawRing = (ring) => {
+      for (let i = 0; i < ring.length; i++) {
+        const [x, y] = project(ring[i][0], ring[i][1]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    };
+    ctx.beginPath();
+    if (geom.type === 'Polygon') {
+      for (const ring of geom.coordinates) drawRing(ring);
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        for (const ring of poly) drawRing(ring);
+      }
+    }
+  }
+
+  function pointInRing(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = project(ring[i][0], ring[i][1]);
+      const [xj, yj] = project(ring[j][0], ring[j][1]);
+      const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pointInGeom(x, y, geom) {
+    if (geom.type === 'Polygon') return pointInRing(x, y, geom.coordinates[0]);
+    if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        if (pointInRing(x, y, poly[0])) return true;
+      }
+    }
+    return false;
+  }
+
+  function zoomToGeoFeature(kind, nameOrSigla) {
+    const list = kind === 'region' ? GEO.regions : GEO.provinces;
+    const feat = list.find(f => kind === 'region' ? f.name === nameOrSigla : (f.name === nameOrSigla || f.sigla === nameOrSigla));
+    if (!feat) return;
+    let minLon = 99, maxLon = -99, minLat = 99, maxLat = -99;
+    const scan = (ring) => {
+      for (const [lo, la] of ring) {
+        if (lo < minLon) minLon = lo;
+        if (lo > maxLon) maxLon = lo;
+        if (la < minLat) minLat = la;
+        if (la > maxLat) maxLat = la;
+      }
+    };
+    if (feat.g.type === 'Polygon') feat.g.coordinates.forEach(scan);
+    else feat.g.coordinates.forEach(p => p.forEach(scan));
+
+    const cx = projOx + (((minLon + maxLon) / 2) - LON_MIN) * COS_LAT * projScale;
+    const cy = projOy + (LAT_MAX - ((minLat + maxLat) / 2)) * projScale;
+    const wPx = Math.max((maxLon - minLon) * COS_LAT * projScale, 20);
+    const hPx = Math.max((maxLat - minLat) * projScale, 20);
+    state.zoom = Math.min(8, Math.max(1.2, Math.min((mapW * 0.72) / wPx, (mapH * 0.72) / hPx)));
+    state.panX = -(cx - mapW / 2) * state.zoom;
+    state.panY = -(cy - mapH / 2) * state.zoom;
+  }
+
+  function resetMapView() {
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+  }
+
+  function updateMapLegend() {
+    const active = [...state.selectedProxies].map(id => PROXY_MAP[id]);
+    const tEl = document.getElementById('legend-title');
+    const lMin = document.getElementById('legend-min');
+    const lMid = document.getElementById('legend-mid');
+    const lMax = document.getElementById('legend-max');
+    const lBar = document.querySelector('#map-legend .legend-bar');
+    const lblFlg = document.getElementById('lbl-only-flagged');
+
+    if (state.mapMetric !== 'proxy' && MAP_METRICS[state.mapMetric]) {
+      const mm = MAP_METRICS[state.mapMetric];
+      document.getElementById('map-title').textContent = `Mappa esplorativa 2025: ${mm.label}`;
+      tEl.textContent = mm.label;
+      lMin.textContent = mm.unit === '%' ? '0%' : '€ 0';
+      lMid.textContent = mm.unit === '%' ? Math.round(mm.cap / 2) + '%' : '€ ' + Math.round(mm.cap / 2);
+      lMax.textContent = mm.unit === '%' ? mm.cap + '%+' : '€ ' + mm.cap + '+';
+      if (lBar) lBar.style.background = 'linear-gradient(90deg, #e0f2fe 0%, #38bdf8 28%, #0ea5e9 55%, #1d4ed8 78%, #6d28d9 100%)';
+      if (lblFlg) lblFlg.style.display = 'none';
+      return;
+    }
+    if (lBar) lBar.style.background = 'linear-gradient(90deg, #e2e8f0 0%, #fde68a 25%, #fb923c 55%, #dc2626 82%, #7e22ce 100%)';
+    if (lblFlg) lblFlg.style.display = 'inline-flex';
+    document.getElementById('map-title').textContent = `Mappa di gravità ${state.year} sui proxy selezionati`;
+    if (state.mapMode !== 'comuni') {
+      tEl.textContent = `${state.mapMode === 'regions' ? '% comuni per Regione' : '% comuni per Provincia'} (${state.year})`;
+      lMin.textContent = '0%'; lMid.textContent = 'Media'; lMax.textContent = 'Picco max';
+    } else if (active.length === 1) {
+      tEl.textContent = `${active[0].short} (${state.year})`;
+      [lMin.textContent, lMid.textContent, lMax.textContent] = active[0].legendLabels;
+    } else {
+      tEl.textContent = `Gravità combinata ${state.year} (${active.length} proxy)`;
+      lMin.textContent = '0 (Regolare)'; lMid.textContent = 'Media'; lMax.textContent = 'Estrema';
+    }
+  }
+
+  function renderMap() {
+    const dpr = window.devicePixelRatio || 1;
+    mapW = mapStage.clientWidth || 700;
+    mapH = mapStage.clientHeight || 610;
+    canvas.width = Math.round(mapW * dpr);
+    canvas.height = Math.round(mapH * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, mapW, mapH);
+
+    computeGeoBounds();
+    computeGeoAggregates();
+    updateMapLegend();
+
+    const mm = state.mapMetric !== 'proxy' ? MAP_METRICS[state.mapMetric] : null;
+
+    if (state.mapMode === 'regions') {
+      const vals = mm
+        ? Object.values(regionAgg).map(v => v.mW ? v.mSum / v.mW : 0)
+        : Object.values(regionAgg).map(v => v.flagged / Math.max(v.n, 1));
+      const maxRate = Math.max(...vals, 0.01);
+      for (const f of GEO.regions) {
+        const st = regionAgg[f.name] || { n: 0, flagged: 0, mSum: 0, mW: 0 };
+        const rate = mm ? (st.mW ? st.mSum / st.mW : 0) : (st.flagged / Math.max(st.n, 1));
+        const isSel = state.geoRegion === f.name;
+        drawGeomPath(ctx, f.g);
+        ctx.fillStyle = rate > 0 ? (mm ? metricColor(rate / maxRate) : severityColor(rate / maxRate)) : '#e2e8f0';
+        ctx.fill();
+        ctx.lineWidth = isSel ? 2.4 : 0.9;
+        ctx.strokeStyle = isSel ? '#0b1f3a' : '#ffffff';
+        ctx.stroke();
+      }
+      plottedPoints = [];
+      return;
+    }
+
+    if (state.mapMode === 'provinces') {
+      const vals = mm
+        ? Object.values(provAgg).map(v => v.mW ? v.mSum / v.mW : 0)
+        : Object.values(provAgg).map(v => v.flagged / Math.max(v.n, 1));
+      const maxRate = Math.max(...vals, 0.01);
+      for (const f of GEO.provinces) {
+        const st = provAgg[f.sigla] || { n: 0, flagged: 0, mSum: 0, mW: 0 };
+        const rate = mm ? (st.mW ? st.mSum / st.mW : 0) : (st.flagged / Math.max(st.n, 1));
+        const dimmed = state.geoRegion && f.reg !== state.geoRegion;
+        const isSel = state.geoProvince === f.name;
+        drawGeomPath(ctx, f.g);
+        ctx.fillStyle = dimmed ? '#eef2f6' : (rate > 0 ? (mm ? metricColor(rate / maxRate) : severityColor(rate / maxRate)) : '#e2e8f0');
+        ctx.fill();
+        ctx.lineWidth = isSel ? 2.2 : 0.65;
+        ctx.strokeStyle = isSel ? '#0b1f3a' : '#ffffff';
+        ctx.stroke();
+      }
+      plottedPoints = [];
+      return;
+    }
+
+    // Mode: 'comuni'
+    for (const f of GEO.regions) {
+      const isFocused = !state.geoRegion || f.name === state.geoRegion;
+      drawGeomPath(ctx, f.g);
+      ctx.fillStyle = isFocused ? '#ffffff' : '#f1f5f9';
+      ctx.fill();
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+    }
+
+    const list = [];
+    for (const m of COMUNI) {
+      if (m.lat == null || m.lon == null) continue;
+      if (state.geoRegion && m.reg !== state.geoRegion) continue;
+      if (state.geoProvince && m.prov !== state.geoProvince) continue;
+      const sev = computeSev(m);
+      if (!mm && !sev.yv.hasData) continue;
+      const mNorm = mm ? Math.min(1, Math.max(0, mm.get(m) / mm.cap)) : sev.norm;
+      list.push({ m, sev, mNorm });
+    }
+    list.sort((a, b) => a.mNorm - b.mNorm || a.m.pop - b.m.pop);
+
+    plottedPoints = [];
+    const zFactor = Math.sqrt(state.zoom);
+    for (const { m, sev, mNorm } of list) {
+      const [x, y] = project(m.lon, m.lat);
+      if (x < -12 || x > mapW + 12 || y < -12 || y > mapH + 12) continue;
+
+      let r, fill, stroke = null;
+      if (mm) {
+        const popBoost = m.pop >= 60000 ? 2.2 : (m.pop >= 15000 ? 1.1 : 0);
+        r = (2.1 + mNorm * 2.8 + popBoost) * Math.min(zFactor, 2.0);
+        fill = metricColor(mNorm);
+        if (mNorm >= 0.85) stroke = '#0b1f3a';
+      } else if (sev.score === 0) {
+        r = (state.onlyFlaggedHighlight ? 1.4 : 2.0) * Math.min(zFactor, 2.2);
+        fill = state.onlyFlaggedHighlight ? 'rgba(148, 163, 184, 0.28)' : 'rgba(16, 185, 129, 0.45)';
+      } else {
+        const popBoost = m.pop >= 60000 ? 2.0 : (m.pop >= 15000 ? 1.0 : 0);
+        r = (2.6 + sev.norm * 3.6 + popBoost) * Math.min(zFactor, 2.0);
+        fill = severityColor(sev.norm);
+        if (sev.norm >= 0.72 || m.l2b) stroke = '#0b1f3a';
+      }
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+      plottedPoints.push({ x, y, r, m, sev });
+    }
+
+    // Subtle year watermark in top-left of map canvas during exploration / timelapse
+    ctx.fillStyle = 'rgba(11, 31, 58, 0.14)';
+    ctx.font = '800 42px Segoe UI, sans-serif';
+    ctx.fillText(mm ? '2025' : String(state.year), 16, 48);
+  }
+
+  let dragging = false, dragMoved = false, lastMx = 0, lastMy = 0;
+
+  canvas.addEventListener('mousedown', (e) => { dragging = true; dragMoved = false; lastMx = e.clientX; lastMy = e.clientY; });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    if (dragging) {
+      const dx = e.clientX - lastMx, dy = e.clientY - lastMy;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+      state.panX += dx; state.panY += dy;
+      lastMx = e.clientX; lastMy = e.clientY;
+      renderMap();
+      tooltip.style.display = 'none';
+      return;
+    }
+    handleMapHover(mx, my);
+  });
+
+  canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.25 : 0.8;
+    const newZoom = Math.max(1, Math.min(12, state.zoom * factor));
+    const ratio = newZoom / state.zoom;
+    state.panX = (mx - mapW / 2) - ratio * ((mx - mapW / 2) - state.panX);
+    state.panY = (my - mapH / 2) - ratio * ((my - mapH / 2) - state.panY);
+    state.zoom = newZoom;
+    renderMap();
+  }, { passive: false });
+
+  canvas.addEventListener('click', (e) => {
+    if (dragMoved) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+    if (state.mapMode === 'comuni') {
+      const hit = hitTestMunicipality(mx, my);
+      if (hit) openDrawer(hit.m);
+    } else if (state.mapMode === 'regions') {
+      for (const f of GEO.regions) {
+        if (pointInGeom(mx, my, f.g)) {
+          if (state.geoRegion === f.name && !state.geoProvince) {
+            clearGeoFilter();
+          } else {
+            state.geoRegion = f.name; state.geoProvince = ''; state.mapMode = 'comuni';
+            syncMapModeButtons(); syncGeoDropdowns(); zoomToGeoFeature('region', f.name); refreshAll();
+          }
+          return;
+        }
+      }
+    } else if (state.mapMode === 'provinces') {
+      for (const f of GEO.provinces) {
+        if (pointInGeom(mx, my, f.g)) {
+          if (state.geoProvince === f.name) {
+            clearGeoFilter();
+          } else {
+            state.geoRegion = f.reg; state.geoProvince = f.name; state.mapMode = 'comuni';
+            syncMapModeButtons(); syncGeoDropdowns(); zoomToGeoFeature('province', f.name); refreshAll();
+          }
+          return;
+        }
+      }
+    }
+  });
+
+  function hitTestMunicipality(mx, my) {
+    let best = null, bestDist = 11;
+    for (let i = plottedPoints.length - 1; i >= 0; i--) {
+      const p = plottedPoints[i];
+      const d = Math.hypot(p.x - mx, p.y - my);
+      const thresh = Math.max(p.r + 3, 7);
+      if (d <= thresh && (best === null || (p.sev.score > 0 && best.sev.score === 0) || d < bestDist)) {
+        best = p; bestDist = d;
+        if (p.sev.score > 0 && d <= p.r + 1) break;
+      }
+    }
+    return best;
+  }
+
+  function handleMapHover(mx, my) {
+    let html = '';
+    const mm = state.mapMetric !== 'proxy' ? MAP_METRICS[state.mapMetric] : null;
+    if (state.mapMode === 'comuni') {
+      const hit = hitTestMunicipality(mx, my);
+      if (hit) {
+        const { m, sev } = hit;
+        const rows = mm
+          ? `<div class="tt-row"><span>${escHtml(mm.label)}:</span><strong>${escHtml(mm.fmt(mm.get(m)))}</strong></div>
+             <div class="tt-row"><span>Autonomia finanziaria:</span><strong>${m.autonPct.toFixed(1)}%</strong></div>
+             <div class="tt-row"><span>Spesa concentrata Dic.:</span><strong>${m.decPct.toFixed(1)}%</strong></div>`
+          : [...state.selectedProxies].map(pid => {
+              const pr = PROXY_MAP[pid];
+              return `<div class="tt-row"><span>${escHtml(pr.short)}:</span><strong>${escHtml(pr.metricText(m, sev.yv))}</strong></div>`;
+            }).join('');
+        html = `<strong>${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)}) — ${mm ? '2025' : state.year}</strong>
+          <div class="tt-sub">${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recidiva: ${m.recAny}/9 anni</div>
+          ${rows}
+          <div style="margin-top:5px; font-size:10.5px; color:#93c5fd;">Clicca per aprire la scheda e il bilancio completo</div>`;
+        canvas.style.cursor = 'pointer';
+      } else {
+        canvas.style.cursor = 'grab';
+      }
+    } else if (state.mapMode === 'regions') {
+      for (const f of GEO.regions) {
+        if (pointInGeom(mx, my, f.g)) {
+          const st = regionAgg[f.name] || { n: 0, flagged: 0, totL1: 0, mSum: 0, mW: 0 };
+          const pct = (100 * st.flagged / Math.max(st.n, 1)).toFixed(1);
+          const avgM = mm && st.mW ? mm.fmt(st.mSum / st.mW) : '—';
+          html = `<strong>${escHtml(f.name)} (${mm ? '2025' : state.year})</strong>
+            <div class="tt-sub">${fmtInt(st.n)} comuni analizzati</div>
+            ${mm ? `<div class="tt-row"><span>Media ${escHtml(mm.short)}:</span><strong>${escHtml(avgM)}</strong></div>` : ''}
+            <div class="tt-row"><span>Comuni con proxy attivi:</span><strong>${fmtInt(st.flagged)} (${pct}%)</strong></div>
+            <div class="tt-row"><span>Anticipazioni non rest.:</span><strong>${fmtEur(st.totL1)}</strong></div>
+            <div style="margin-top:5px; font-size:10.5px; color:#93c5fd;">Clicca per zoomare sui comuni</div>`;
+          canvas.style.cursor = 'pointer'; break;
+        }
+      }
+      if (!html) canvas.style.cursor = 'grab';
+    } else if (state.mapMode === 'provinces') {
+      for (const f of GEO.provinces) {
+        if (pointInGeom(mx, my, f.g)) {
+          const st = provAgg[f.sigla] || { n: 0, flagged: 0, totL1: 0, mSum: 0, mW: 0 };
+          const pct = (100 * st.flagged / Math.max(st.n, 1)).toFixed(1);
+          const avgM = mm && st.mW ? mm.fmt(st.mSum / st.mW) : '—';
+          html = `<strong>Provincia di ${escHtml(f.name)} (${escHtml(f.sigla)}) — ${mm ? '2025' : state.year}</strong>
+            <div class="tt-sub">${escHtml(f.reg)} · ${fmtInt(st.n)} comuni</div>
+            ${mm ? `<div class="tt-row"><span>Media ${escHtml(mm.short)}:</span><strong>${escHtml(avgM)}</strong></div>` : ''}
+            <div class="tt-row"><span>Comuni con proxy attivi:</span><strong>${fmtInt(st.flagged)} (${pct}%)</strong></div>
+            <div class="tt-row"><span>Anticipazioni non rest.:</span><strong>${fmtEur(st.totL1)}</strong></div>`;
+          canvas.style.cursor = 'pointer'; break;
+        }
+      }
+      if (!html) canvas.style.cursor = 'grab';
+    }
+
+    if (html) {
+      tooltip.innerHTML = html;
+      tooltip.style.display = 'block';
+      const tx = mx + 14 + 290 > mapW ? mx - 295 : mx + 14;
+      const ty = my + 14 + 150 > mapH ? my - 140 : my + 14;
+      tooltip.style.left = Math.max(8, tx) + 'px';
+      tooltip.style.top = Math.max(8, ty) + 'px';
+    } else {
+      tooltip.style.display = 'none';
+    }
+  }
+
+  // =========================================================================
+  // 7. Explorer Table (7,896 municipalities, sortable, paginated, year-aware)
+  // =========================================================================
+  function populateGeoDropdowns() {
+    const regs = [...new Set(COMUNI.map(m => m.reg))].sort();
+    const rSel = document.getElementById('exp-reg');
+    regs.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r; o.textContent = r;
+      rSel.appendChild(o);
+    });
+    updateProvDropdown();
+  }
+
+  function updateProvDropdown() {
+    const pSel = document.getElementById('exp-prov');
+    const cur = state.geoProvince;
+    const provs = [...new Set(COMUNI.filter(m => !state.geoRegion || m.reg === state.geoRegion).map(m => m.prov))].sort();
+    pSel.innerHTML = '<option value="">Tutte le province</option>' + provs.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join('');
+    pSel.value = provs.includes(cur) ? cur : '';
+  }
+
+  function syncGeoDropdowns() {
+    document.getElementById('exp-reg').value = state.geoRegion;
+    updateProvDropdown();
+    document.getElementById('exp-prov').value = state.geoProvince;
+  }
+
+  function getSortedExplorerRows() {
+    const q = normTxt(state.expSearch.trim());
+    const useSearchRank = Boolean(q && !state.expManualSort);
+    const filtered = getExplorerFilteredComuni().map(m => ({ m, sev: computeSev(m), rank: useSearchRank ? comuneMatchRank(m, q) : 0 }));
+    const col = state.expSortCol;
+    const dir = state.expSortDir === 'asc' ? 1 : -1;
+
+    filtered.sort((a, b) => {
+      if (useSearchRank && a.rank !== b.rank) return a.rank - b.rank;
+      if (useSearchRank && a.rank <= 1 && a.m.pop !== b.m.pop) return b.m.pop - a.m.pop;
+      let va, vb;
+      if (col === 'sev') { va = a.sev.score; vb = b.sev.score; }
+      else if (col === 'recAny') { va = a.m.recAny; vb = b.m.recAny; }
+      else if (col === 'l1') { va = a.sev.yv.l1; vb = b.sev.yv.l1; }
+      else if (col === 'intPct') { va = a.sev.yv.intPct; vb = b.sev.yv.intPct; }
+      else if (col === 'nacPct') { va = a.sev.yv.nacPct; vb = b.sev.yv.nacPct; }
+      else if (col === 'cont25') { va = a.sev.yv.cont; vb = b.sev.yv.cont; }
+      else if (col === 'tmr25') { va = a.m.tmr25 != null ? a.m.tmr25 : -999; vb = b.m.tmr25 != null ? b.m.tmr25 : -999; }
+      else if (col === 'deb25') { va = a.m.deb25 != null ? a.m.deb25 : -1; vb = b.m.deb25 != null ? b.m.deb25 : -1; }
+      else if (col === 'shockScore') { va = a.m.shockScore; vb = b.m.shockScore; }
+      else if (col === 'anacAnomImp') { va = a.sev.yv.anacAnomImp; vb = b.sev.yv.anacAnomImp; }
+      else if (col === 'ente' || col === 'reg') { return dir * a.m[col].localeCompare(b.m[col]); }
+      else { va = a.m[col] || 0; vb = b.m[col] || 0; }
+      if (va !== vb) return dir * (va - vb);
+      return b.sev.yv.l1 - a.sev.yv.l1 || b.m.recAny - a.m.recAny;
+    });
+    return filtered;
+  }
+
+  function renderExplorerVisuals(rows) {
+    const dCanvas = document.getElementById('exp-dist-chart');
+    const tCanvas = document.getElementById('exp-top-chart');
+    if (!dCanvas || !tCanvas) return;
+
+    const scope = state.geoProvince ? `Prov. ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const yrLbl = state.year === 2026 ? '2026*' : String(state.year);
+
+    // 1. Composition / Distribution chart (geo / fascia / severity)
+    const dMode = document.getElementById('exp-dist-mode')?.value || 'geo';
+    const dTitle = document.getElementById('exp-dist-title');
+    const dSub = document.getElementById('exp-dist-sub');
+    if (expDistChart) expDistChart.destroy();
+    let dItems = [];
+    if (dMode === 'geo') {
+      const byProv = Boolean(state.geoRegion && !state.geoProvince);
+      const map = new Map();
+      for (const { m } of rows) {
+        const k = byProv ? (m.prov || 'N/D') : (m.reg || 'N/D');
+        map.set(k, (map.get(k) || 0) + 1);
+      }
+      dItems = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)
+        .map(([k, v]) => ({ lbl: k.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.'), val: v, clr: '#1e3a8a' }));
+      if (dTitle) dTitle.textContent = byProv ? `Comuni filtrati per Provincia (${state.geoRegion})` : 'Comuni filtrati per Regione (Top 12)';
+      if (dSub) dSub.textContent = `${fmtInt(rows.length)} comuni nella selezione · ${scope} · Anno ${yrLbl}.`;
+    } else if (dMode === 'fascia') {
+      const order = ['<5k', '5k-20k', '20k-60k', '>=60k'];
+      const labelsMap = { '<5k': 'Piccoli (< 5k ab.)', '5k-20k': 'Medio-piccoli (5k–20k)', '20k-60k': 'Medi (20k–60k)', '>=60k': 'Grandi (≥ 60k ab.)' };
+      const pal = ['#0284c7', '#2563eb', '#4f46e5', '#1e1b4b'];
+      const map = new Map(order.map(k => [k, 0]));
+      for (const { m } of rows) {
+        const k = m.fascia || (m.pop < 5000 ? '<5k' : m.pop < 20000 ? '5k-20k' : m.pop < 60000 ? '20k-60k' : '>=60k');
+        map.set(k, (map.get(k) || 0) + 1);
+      }
+      dItems = order.map((k, i) => ({ lbl: labelsMap[k], val: map.get(k) || 0, clr: pal[i] }));
+      if (dTitle) dTitle.textContent = 'Comuni filtrati per fascia demografica';
+      if (dSub) dSub.textContent = `${fmtInt(rows.length)} comuni nella selezione · ${scope} · Anno ${yrLbl}.`;
+    } else {
+      const buckets = [
+        { k: '0', lbl: 'Gravità 0 (Regolari)', clr: '#94a3b8', n: 0 },
+        { k: '1', lbl: 'Gravità 1', clr: '#f59e0b', n: 0 },
+        { k: '2', lbl: 'Gravità 2', clr: '#ea580c', n: 0 },
+        { k: '3', lbl: 'Gravità 3', clr: '#dc2626', n: 0 },
+        { k: '4', lbl: 'Gravità 4', clr: '#991b1b', n: 0 },
+        { k: '5+', lbl: 'Gravità ≥ 5 (Critici)', clr: '#581c87', n: 0 }
+      ];
+      for (const { sev } of rows) {
+        const s = sev.score || 0;
+        const bi = s >= 5 ? 5 : Math.max(0, Math.min(4, Math.floor(s)));
+        buckets[bi].n += 1;
+      }
+      dItems = buckets.map(b => ({ lbl: b.lbl, val: b.n, clr: b.clr }));
+      if (dTitle) dTitle.textContent = 'Distribuzione per gravità combinata';
+      if (dSub) dSub.textContent = `${fmtInt(rows.length)} comuni nella selezione · ${state.selectedProxies.size} proxy attivi (${yrLbl}).`;
+    }
+    const maxD = Math.max(...dItems.map(x => x.val), 1);
+    expDistChart = new Chart(dCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: dItems.map(x => x.lbl),
+        datasets: [{
+          label: 'Comuni',
+          data: dItems.map(x => x.val),
+          backgroundColor: dItems.map(x => dMode === 'geo' ? `rgba(30, 58, 138, ${(0.35 + 0.6 * (x.val / maxD)).toFixed(2)})` : x.clr),
+          borderRadius: 4
+        }]
+      },
+      options: {
+        devicePixelRatio: 3,
+        indexAxis: 'y',
+        animation: false, responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => `${fmtInt(c.parsed.x)} comuni` } }
+        },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, precision: 0 } },
+          y: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' } } }
+        }
+      }
+    });
+
+    // 2. Top 10 Comuni in the current filtered set by selected metric
+    const tMetric = document.getElementById('exp-top-metric')?.value || 'l1';
+    const tTitle = document.getElementById('exp-top-title');
+    const tSub = document.getElementById('exp-top-sub');
+    if (expTopChart) expTopChart.destroy();
+    const specMap = {
+      l1:   { title: 'Top 10 Fido scoperto (art. 222 TUEL)', unit: '€ M', clr: '#dc2626', get: ({ sev }) => (sev.yv.l1 || 0) / 1e6, fmt: v => `€ ${v.toFixed(2)} M` },
+      deb:  { title: 'Top 10 Debito scaduto fornitori (PCC)', unit: '€ M', clr: '#be123c', get: ({ m }) => ((state.year === 2026 ? m.deb26 : (state.year === 2024 ? m.deb24 : m.deb25)) || 0) / 1e6, fmt: v => `€ ${v.toFixed(2)} M` },
+      tmr:  { title: 'Top 10 Ritardo medio fornitori (PCC)', unit: 'gg',  clr: '#ea580c', get: ({ m }) => { const v = (state.year === 2026 ? m.tmr26 : (state.year === 2024 ? m.tmr24 : m.tmr25)); return v != null && v > 0 ? v : 0; }, fmt: v => `+${v.toFixed(0)} gg` },
+      nac:  { title: 'Top 10 Spesa opaca SIOPE (% n.a.c.)', unit: '%',   clr: '#7c3aed', get: ({ sev }) => sev.yv.nacPct || 0, fmt: v => `${v.toFixed(1)}%` },
+      cont: { title: 'Top 10 Contenziosi & risarcimenti',   unit: '€ k', clr: '#0f766e', get: ({ sev }) => (sev.yv.cont || 0) / 1e3, fmt: v => `€ ${v.toFixed(0)} k` }
+    };
+    const sp = specMap[tMetric] || specMap.l1;
+    const top10 = rows.map(r => ({ lbl: `${r.m.ente.slice(0, 22)} (${r.m.sigla || r.m.prov.slice(0, 2)})`, full: `${r.m.ente} (${r.m.reg})`, val: sp.get(r) }))
+      .filter(x => x.val > 0)
+      .sort((a, b) => b.val - a.val)
+      .slice(0, 10);
+    if (tTitle) tTitle.textContent = sp.title;
+    if (tSub) tSub.textContent = top10.length
+      ? `${scope} · Anno ${yrLbl} · Su ${fmtInt(rows.length)} comuni filtrati (${sp.unit}).`
+      : `Nessun comune con valore > 0 nella selezione corrente (${fmtInt(rows.length)} comuni).`;
+    expTopChart = new Chart(tCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: top10.length ? top10.map(x => x.lbl) : ['Nessun dato > 0'],
+        datasets: [{
+          label: sp.unit,
+          data: top10.length ? top10.map(x => +x.val.toFixed(2)) : [0],
+          backgroundColor: sp.clr,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        devicePixelRatio: 3,
+        indexAxis: 'y',
+        animation: false, responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => top10[c.dataIndex] ? `${top10[c.dataIndex].full}: ${sp.fmt(top10[c.dataIndex].val)}` : '0' } }
+        },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => sp.unit === '%' ? v + '%' : (sp.unit === 'gg' ? '+' + v : v) } },
+          y: { grid: { display: false }, ticks: { font: { size: 10.5, weight: '600' } } }
+        }
+      }
+    });
+  }
+
+  function renderExplorerTable() {
+    const rows = getSortedExplorerRows();
+    renderExplorerVisuals(rows);
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / state.expPageSize));
+    if (state.expPage > pages) state.expPage = 1;
+    const start = (state.expPage - 1) * state.expPageSize;
+    const slice = rows.slice(start, start + state.expPageSize);
+
+    const tbody = document.getElementById('exp-tbody');
+    tbody.innerHTML = slice.map(({ m, sev }) => {
+      const yv = sev.yv;
+      const badges = [];
+      if (m.l2b) {
+        const cls = m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber');
+        badges.push(`<span class="badge ${cls}">${escHtml(m.l2b.cat === 'confermato' ? 'Corte Conti' : (m.l2b.cat === 'sommerso' ? 'Sommerso' : 'Spiegato'))}</span>`);
+      }
+      if (m.lean && m.lean.length) badges.push(`<span class="badge b-teal">Lean 4</span>`);
+      if (m.shockScore > 0) badges.push(`<span class="badge b-slate" style="background:#e0f2fe;color:#0369a1;border-color:#bae6fd;">Shock</span>`);
+      for (const p of sev.matched.slice(0, 3)) {
+        badges.push(`<span class="badge b-slate">${escHtml(p.short)}</span>`);
+      }
+      const stOn = isStarred(m.id);
+      const cpOn = isCompared(m.id);
+      const tmrVal = state.year === 2026 ? m.tmr26 : (state.year === 2024 ? m.tmr24 : m.tmr25);
+      const debVal = state.year === 2026 ? m.deb26 : (state.year === 2024 ? m.deb24 : m.deb25);
+      const tmrHtml = tmrVal == null ? '—' : (tmrVal >= 15
+        ? `<strong style="color:var(--danger);">+${tmrVal.toFixed(0)} gg</strong>`
+        : (tmrVal > 0 ? `<span style="color:var(--warn);">+${tmrVal.toFixed(0)} gg</span>` : `<span style="color:var(--ok);">${tmrVal.toFixed(0)} gg</span>`));
+      const debHtml = (debVal == null || debVal <= 0) ? '—' : (debVal >= 500000
+        ? `<strong style="color:var(--danger);">${fmtEur(debVal)}</strong>`
+        : fmtEur(debVal));
+      return `<tr data-id="${m.id}">
+        <td style="white-space:nowrap;">
+          <button class="icon-btn ${stOn ? 'starred' : ''}" data-act="star" data-id="${m.id}" title="${stOn ? 'Rimuovi da Watchlist' : 'Salva in Watchlist'}">${stOn ? '&#9733;' : '&#9734;'}</button>
+          <button class="icon-btn ${cpOn ? 'compared' : ''}" data-act="cmp" data-id="${m.id}" title="${cpOn ? 'Rimuovi dal Confronto' : 'Aggiungi al Confronto'}">&#8644;</button>
+        </td>
+        <td><strong>${escHtml(m.ente)}</strong> <span style="color:var(--subtle);">(${escHtml(m.sigla || m.prov)})</span></td>
+        <td>${escHtml(m.reg)}</td>
+        <td class="num">${fmtInt(m.pop)}</td>
+        <td class="num"><strong style="color:${severityColor(sev.norm)};">${sev.score}</strong></td>
+        <td class="num"><span class="badge ${m.recAny >= 6 ? 'b-purple' : (m.recAny >= 4 ? 'b-amber' : 'b-slate')}">${m.recAny}/9</span></td>
+        <td class="num">${yv.l1 > 0 ? `<strong style="color:var(--danger);">${fmtEur(yv.l1)}</strong>` : '—'}</td>
+        <td class="num">${tmrHtml}</td>
+        <td class="num">${debHtml}</td>
+        <td class="num">${yv.op ? `<strong style="color:var(--purple);">${yv.nacPct.toFixed(1)}%</strong>` : yv.nacPct.toFixed(1) + '%'}</td>
+        <td class="num">${yv.cont > 0 ? fmtEur(yv.cont) : '—'}</td>
+        <td>${badges.join(' ') || '<span style="color:#94a3b8;">Regolare</span>'}</td>
+      </tr>`;
+    }).join('');
+
+    tbody.querySelectorAll('button[data-act]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (btn.dataset.act === 'star') toggleWatchlist(btn.dataset.id);
+        else if (btn.dataset.act === 'cmp') toggleCompare(btn.dataset.id);
+      };
+    });
+    tbody.querySelectorAll('tr').forEach(tr => {
+      tr.onclick = () => openDrawerById(tr.dataset.id);
+    });
+
+    document.getElementById('exp-pager').innerHTML = `
+      <div>Anno <strong>${state.year}</strong> · Mostrati <strong>${fmtInt(total ? start + 1 : 0)}–${fmtInt(Math.min(start + state.expPageSize, total))}</strong> di <strong>${fmtInt(total)}</strong> comuni</div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button class="btn btn-outline btn-sm" id="pg-prev" ${state.expPage <= 1 ? 'disabled' : ''}>&larr; Prec</button>
+        <span>Pagina <strong>${state.expPage}</strong> / ${pages}</span>
+        <button class="btn btn-outline btn-sm" id="pg-next" ${state.expPage >= pages ? 'disabled' : ''}>Succ &rarr;</button>
+      </div>
+    `;
+    document.getElementById('pg-prev').onclick = () => { if (state.expPage > 1) { state.expPage--; renderExplorerTable(); } };
+    document.getElementById('pg-next').onclick = () => { if (state.expPage < pages) { state.expPage++; renderExplorerTable(); } };
+
+    // Sync sort arrows (▲ / ▼ / ⇅) on Explorer table headers
+    document.querySelectorAll('#tab-explorer table.data-tbl th[data-sort]').forEach(th => {
+      const col = th.dataset.sort;
+      const active = !((state.expSearch || '').trim() && !state.expManualSort) && state.expSortCol === col;
+      th.classList.toggle('sort-active', active);
+      let ind = th.querySelector('.sort-ind');
+      if (!ind) {
+        ind = document.createElement('span');
+        ind.className = 'sort-ind';
+        th.appendChild(ind);
+      }
+      ind.textContent = active ? (state.expSortDir === 'asc' ? '▲' : '▼') : '⇅';
+    });
+  }
+
+  // =========================================================================
+  // 8. Dossiers & Plain-Italian Guide View
+  // =========================================================================
+  function renderDossiers() {
+    const verified = COMUNI.filter(m => m.l2b && (state.dossierCat === 'all' || m.l2b.cat === state.dossierCat));
+    const order = { confermato: 0, sommerso: 1, spiegato: 2 };
+    verified.sort((a, b) => order[a.l2b.cat] - order[b.l2b.cat] || b.l1 - a.l1 || b.cont25 - a.cont25);
+
+    document.getElementById('dossier-grid').innerHTML = verified.map(m => {
+      const bCls = m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber');
+      return `<div class="dossier-card ${m.l2b.cat}" data-id="${m.id}">
+        <h4>
+          <span>${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</span>
+          <span class="badge ${bCls}">${escHtml(m.l2b.badge)}</span>
+        </h4>
+        <div class="rank-meta">${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recidiva: <strong>${m.recAny}/9 anni</strong> ${m.lean.length ? '· <strong>Lean 4</strong>' : ''}</div>
+        <p>${escHtml(m.l2b.summary)}</p>
+      </div>`;
+    }).join('');
+
+    document.querySelectorAll('.dossier-card').forEach(c => {
+      c.onclick = () => openDrawerById(c.dataset.id);
+    });
+
+    const rfGuide = [
+      ['RF1 · Affidamenti diretti ripetuti (sopra soglia annua)', '#dc2626', 'Un ente registra ≥ 3 affidamenti diretti distinti nello stesso anno verso lo stesso operatore (stessa P.IVA), ciascuno sotto la soglia diretta (€ 140k servizi/forniture, € 150k lavori), con somma complessiva annua superiore a tale soglia.', 'Indicatore statistico di ricorso ripetuto ad affidamenti diretti: verificare sempre le determine ufficiali (può trattarsi di fabbisogni autonomi e distinti, forniture specialistiche o proroghe tecniche legittime).'],
+      ['RF2 · Gara a offerente unico (Single Bidding)', '#dc2626', 'Una procedura competitiva (aperta/ristretta/negoziata ≥ € 40.000) in cui risulta pervenuta 1 sola offerta. L\'indicatore segnala anche i casi con ribasso contenuto (≤ 1%).', 'Nella letteratura economica europea sugli appalti pubblici (Opentender / Commissione Europea) misura il livello di competizione effettiva del mercato; può dipendere anche da mercati di nicchia o fornitori specializzati.'],
+      ['RF3 · Concentrazione sul 1° fornitore (≥ 45%)', '#7c3aed', 'Un singolo operatore economico (stessa P.IVA) raccoglie almeno il 45% della spesa annua registrata dall\'ente su ANAC (su enti con ≥ € 1M e ≥ 5 contratti).', 'Verificare sempre la natura del fornitore: può trattarsi di un gestore di servizi pubblici locali (rifiuti, energia, TPL), una società in-house o un appalto pluriennale di grande dimensione.'],
+      ['RF4 · Procedure in Somma / Estrema Urgenza', '#d97706', 'Affidamenti in procedura di somma o estrema urgenza (protezione civile, calamità, sicurezza) per ≥ € 500k o ≥ 3 procedure/€ 200k.', 'Strumento previsto dal Codice Appalti per emergenze indifferibili: l\'indicatore ne rende trasparente il volume per consentire la verifica sugli atti e sui verbali di urgenza.'],
+      ['RF5 · Varianti in corso d\'opera', '#0f766e', 'Contratti con modifiche o varianti registrate su ANAC dopo l\'aggiudicazione (≥ 5 CIG con varianti nello stesso ente).', 'Indicatore descrittivo della frequenza di modifiche contrattuali: può riflettere imprevisti tecnici, adeguamenti normativi/prezzi o estensioni di servizio.'],
+      ['RF6 · Termini brevi / Alta quota di affidamenti diretti', '#475569', 'Procedure competitive ≥ € 150k con finestra di presentazione ≤ 10 giorni, oppure enti con quota di affidamenti diretti ≥ 80% (esclusi Consip, Accordi Quadro e In-House).', 'Indicatore statistico di apertura temporale e ricorso a gare competitive: i termini brevi possono essere motivati da urgenza prevista dalla legge o da errori nelle date inserite in banca dati.']
+    ];
+
+    document.getElementById('guide-grid').innerHTML = `
+      <div class="guide-section-title">1. I 13 campanelli d'allarme sui Bilanci Comunali (SIOPE, PCC MEF, ANAC)</div>
+      <div class="guide-grid">
+        ${PROXIES.map(p => {
+          const d = PROXY_DETAILS[p.id] || {};
+          return `<div class="guide-item">
+            <h5><span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:${p.color}; margin-right:6px;"></span>${escHtml(p.label)}</h5>
+            <p>${escHtml(p.help)}</p>
+            ${d.why ? `<div class="g-meta"><strong>Perché conta:</strong> ${escHtml(d.why)}</div>` : ''}
+            ${d.caution ? `<div class="g-meta"><strong>Come verificarlo:</strong> ${escHtml(d.caution)}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div class="guide-section-title">2. I 6 Red Flag sugli Appalti Pubblici (Tab "Radar Appalti" — ANAC BDNCP 2025–2026)</div>
+      <div class="guide-grid">
+        ${rfGuide.map(([t, col, desc, note]) => `
+          <div class="guide-item">
+            <h5><span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:${col}; margin-right:6px;"></span>${escHtml(t)}</h5>
+            <p>${escHtml(desc)}</p>
+            <div class="g-meta"><strong>Nota investigativa:</strong> ${escHtml(note)}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="guide-section-title">3. Capire le fonti ufficiali e la verifica matematica Lean 4</div>
+      <div class="guide-grid">
+        <div class="guide-item" style="background:var(--warn-bg); border-color:#fde68a;">
+          <h5>Cassa SIOPE vs Debiti PCC vs Rendiconto BDAP</h5>
+          <p><strong>SIOPE (Banca d'Italia)</strong> misura i soldi realmente incassati e pagati dal conto corrente del Comune (cassa pura, omogenea dal 2017 al 2025). <strong>PCC (MEF-RGS)</strong> aggiunge ciò che la cassa non vede: le fatture scadute e non pagate ai fornitori e i giorni di ritardo. Manca solo il rendiconto di competenza BDAP (disavanzo/residui attivi), integrabile appena il portale MEF termina la manutenzione.</p>
+        </div>
+        <div class="guide-item" style="background:#f0f9ff; border-color:#bae6fd;">
+          <h5>Cosa sono "Autonomia finanziaria" e "Benchmark pari"</h5>
+          <p>L'<strong>Autonomia finanziaria (%)</strong> misura quanta spesa corrente del Comune è pagata con tasse e tariffe locali (IMU, TARI, IRPEF, servizi, multe) anziché con trasferimenti da Stato/Regione. I <strong>Benchmark pari</strong> confrontano ogni Comune con la mediana dei comuni della sua <strong>stessa fascia di popolazione</strong> sia in Italia sia nella sua Regione.</p>
+        </div>
+        <div class="guide-item" style="background:var(--teal-bg); border-color:#99f6e4;">
+          <h5>Cosa certifica Lean 4 (242 teoremi, zero sorry)</h5>
+          <p><strong>Lean 4</strong> è un dimostratore formale di teoremi matematici: verifica in aritmetica esatta (centesimi interi, senza errori di arrotondamento) che le violazioni contabili (art. 222/204 TUEL, opacità SIOPE, sforamenti ANAC) discendano con certezza logica dai dati ufficiali scaricati da Banca d'Italia e ANAC.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // 9. Municipality Detail Slide-Over Drawer (with 2017-2025 History Chart!)
+  // =========================================================================
+  function openDrawerById(id) {
+    const m = COMUNI.find(x => x.id === id);
+    if (m) openDrawer(m);
+  }
+
+  function buildHistoryRows(m) {
+    return YEARS.map((y, idx) => {
+      const row = m.h ? m.h[idx] : null;
+      if (!row) return { y, has: false, totE: 0, totU: 0, l1: 0, intPct: 0, nacPct: 0, cont: 0, pat: 0, defCorr: 0, mask: 0 };
+      const [totE, totU, eCorr, u1, u4, l1, intPct, pgPct, pgDiff, nacPct, cont, pat, mask] = row;
+      return { y, has: true, totE, totU, l1, intPct, nacPct, cont, pat, defCorr: Math.max(0, (u1 + u4) - eCorr), mask };
+    });
+  }
+
+  function renderDrawerHistChart(m) {
+    const hRows = buildHistoryRows(m);
+    const metric = state.drawerHistMetric;
+    const configs = {
+      l1: { label: 'Anticipazioni non restituite (€)', vals: hRows.map(r => r.l1), color: '#dc2626', isPct: false },
+      cont: { label: 'Contenziosi e risarcimenti (€)', vals: hRows.map(r => r.cont), color: '#ea580c', isPct: false },
+      nacPct: { label: 'Opacità U103 n.a.c. (% spesa corrente)', vals: hRows.map(r => r.nacPct), color: '#7c3aed', isPct: true },
+      defCorr: { label: 'Deficit cassa corrente (€)', vals: hRows.map(r => r.defCorr), color: '#d97706', isPct: false },
+      pat: { label: 'Patrocinio legale esterno (€)', vals: hRows.map(r => r.pat), color: '#be185d', isPct: false },
+    };
+    const cfg = configs[metric] || configs.l1;
+    const hCtx = document.getElementById('dr-hist-chart').getContext('2d');
+    if (histChart) histChart.destroy();
+    histChart = new Chart(hCtx, {
+      type: 'line',
+      data: {
+        labels: YEARS.map(String),
+        datasets: [{
+          label: cfg.label,
+          data: cfg.vals,
+          borderColor: cfg.color,
+          backgroundColor: cfg.color + '22',
+          fill: true,
+          tension: 0.25,
+          borderWidth: 2.5,
+          pointRadius: YEARS.map(y => y === state.year ? 6 : 3.5),
+          pointBackgroundColor: YEARS.map(y => y === state.year ? '#0b1f3a' : cfg.color)
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => cfg.isPct ? `${ctx.parsed.y.toFixed(1)}% U1` : fmtEur(ctx.parsed.y)
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            grid: { color: '#f1f5f9' },
+            ticks: { callback: v => cfg.isPct ? v + '%' : fmtEur(v), font: { size: 10 } }
+          },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  function fmtDeltaPill(val, med) {
+    if (med == null || med <= 0 || val == null) return '<span class="delta-pill delta-eq">—</span>';
+    const pct = ((val - med) / med) * 100;
+    const sign = pct >= 0 ? '+' : '';
+    const cls = pct >= 25 ? 'delta-hi' : (pct <= -20 ? 'delta-lo' : 'delta-eq');
+    return `<span class="delta-pill ${cls}">${sign}${pct.toFixed(0)}%</span>`;
+  }
+  function fmtDeltaText(val, med) {
+    if (med == null || med <= 0 || val == null) return '—';
+    const pct = ((val - med) / med) * 100;
+    return `${pct >= 0 ? '+' : ''}${pct.toFixed(0)}% (med. € ${med.toFixed(0)})`;
+  }
+
+  function buildSpendRowsForExport(m) {
+    if (!m.spend || !m.pop) return [];
+    const nat = EXTRAS.peerNat[m.fa] || {};
+    const reg = EXTRAS.peerReg[`${m.reg}|${m.fa}`] || null;
+    const pop = Math.max(m.pop, 1);
+    return SPEND_LABELS.map((lbl, i) => {
+      const eur = m.spend[i] || 0;
+      const pc = eur / pop;
+      const k = SPEND_KEYS[i];
+      return [
+        lbl,
+        fmtEur(eur),
+        `€ ${pc.toFixed(1)}`,
+        fmtDeltaText(pc, nat[k]),
+        reg ? fmtDeltaText(pc, reg[k]) : 'n/d (<5 pari)'
+      ];
+    });
+  }
+
+  function buildRevRowsForExport(m) {
+    if (!m.rev || !m.pop) return [];
+    const nat = EXTRAS.peerNat[m.fa] || {};
+    const reg = EXTRAS.peerReg[`${m.reg}|${m.fa}`] || null;
+    const pop = Math.max(m.pop, 1);
+    return REV_LABELS.map((lbl, i) => {
+      const eur = m.rev[i] || 0;
+      const pc = eur / pop;
+      const k = REV_KEYS[i];
+      return [
+        lbl,
+        fmtEur(eur),
+        `€ ${pc.toFixed(1)}`,
+        fmtDeltaText(pc, nat[k]),
+        reg ? fmtDeltaText(pc, reg[k]) : 'n/d (<5 pari)'
+      ];
+    });
+  }
+
+  function buildDecSummary(m) {
+    if (!m.monthly) return '';
+    const avg11 = m.monthly.slice(0, 11).reduce((a, b) => a + b, 0) / 11;
+    const decEur = m.monthly[11] || 0;
+    const base = `Spesa pagata a dicembre 2025: ${fmtEur(decEur)} (${m.decPct.toFixed(1)}% dell'anno vs media Gen–Nov ${fmtEur(avg11)}/mese)`;
+    return m.negCnt > 0
+      ? `${base} · Storni negativi rilevanti (≤ -€ 10k): ${m.negCnt} voci per ${fmtEur(m.negAmt)}`
+      : `${base} · Nessuno storno negativo rilevante (≤ -€ 10k).`;
+  }
+
+  function renderDrawerFinSection(m) {
+    const box = document.getElementById('dr-fin-body');
+    const modeWrap = document.getElementById('dr-spend-mode');
+    if (!box) return;
+    const tab = state.drawerFinTab;
+    if (modeWrap) modeWrap.style.display = tab === 'monthly' ? 'none' : 'inline-flex';
+    const nat = EXTRAS.peerNat[m.fa] || {};
+    const reg = EXTRAS.peerReg[`${m.reg}|${m.fa}`] || null;
+    const pop = Math.max(m.pop, 1);
+
+    if (tab === 'monthly') {
+      const ms = m.monthly || Array(12).fill(0);
+      const avg11 = ms.slice(0, 11).reduce((a, b) => a + b, 0) / 11;
+      const natDec = nat.decPct != null ? nat.decPct.toFixed(1) + '%' : '—';
+      box.innerHTML = `
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <span class="badge ${m.decF ? 'b-red' : 'b-slate'}">Dicembre: ${m.decPct.toFixed(1)}% (mediana pari: ${natDec})</span>
+          <span class="badge b-slate">Media Gen–Nov: ${fmtEur(avg11)}/mese</span>
+          <span class="badge ${m.negCnt >= 3 ? 'b-amber' : 'b-slate'}">Storni negativi &le; -€10k: ${m.negCnt} (${fmtEur(m.negAmt)})</span>
+        </div>
+        <div style="height:215px; position:relative;"><canvas id="dr-spend-chart"></canvas></div>
+      `;
+      const sCtx = document.getElementById('dr-spend-chart');
+      if (spendChart) spendChart.destroy();
+      spendChart = new Chart(sCtx.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'],
+          datasets: [{
+            label: 'Spesa reale 2025 (U1+U2+U4)',
+            data: ms,
+            backgroundColor: ms.map((_, i) => i === 11 ? (m.decPct >= 28 ? '#dc2626' : (m.decPct >= 20 ? '#f97316' : '#1d4e89')) : '#3b82f6'),
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => fmtEur(c.parsed.y) } }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => fmtEur(v), font: { size: 10 } } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+      return;
+    }
+
+    const isRev = tab === 'rev';
+    const arr = isRev ? m.rev : m.spend;
+    const labels = isRev ? REV_LABELS : SPEND_LABELS;
+    const keys = isRev ? REV_KEYS : SPEND_KEYS;
+    if (!arr) { box.innerHTML = '<div class="empty-state">Dati non disponibili.</div>'; return; }
+
+    const totReal = arr.reduce((a, b) => a + b, 0) || 1;
+    const bRows = labels.map((lbl, i) => {
+      const eur = arr[i] || 0;
+      const pc = eur / pop;
+      const pctTot = (100 * eur / totReal).toFixed(1);
+      const k = keys[i];
+      return `<tr>
+        <td><strong>${escHtml(lbl)}</strong></td>
+        <td class="num">${fmtEur(eur)} <span style="color:var(--subtle); font-size:10.5px;">(${pctTot}%)</span></td>
+        <td class="num"><strong>€ ${pc.toFixed(1)}</strong></td>
+        <td class="num">${fmtDeltaPill(pc, nat[k])}</td>
+        <td class="num">${reg ? fmtDeltaPill(pc, reg[k]) : '<span class="delta-pill delta-eq">n/d</span>'}</td>
+      </tr>`;
+    }).join('');
+
+    const autonBar = isRev ? `<div style="font-size:12px; color:var(--muted); margin-bottom:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+      <span class="badge ${m.autonPct >= 60 ? 'b-green' : (m.autonPct < 40 ? 'b-amber' : 'b-slate')}">Autonomia finanziaria: ${m.autonPct.toFixed(1)}%</span>
+      <span>Mediana Italia (${escHtml(m.fa)}): <strong>${nat.autonPct != null ? nat.autonPct.toFixed(1) + '%' : '—'}</strong>${reg && reg.autonPct != null ? ` · Mediana ${escHtml(m.reg)}: <strong>${reg.autonPct.toFixed(1)}%</strong>` : ''}</span>
+    </div>` : '';
+
+    const finExplain = isRev
+      ? '<div style="font-size:11.5px; color:var(--subtle); margin-bottom:6px;">Mostra <strong>da dove arrivano i soldi</strong> del Comune nel 2025: <em>Autonomia finanziaria</em> = quota di spesa corrente coperta con tasse e tariffe locali invece di trasferimenti da Stato/Regione. Le pillole <strong>vs Italia / vs Regione</strong> confrontano i €/ab. con la mediana dei comuni della stessa dimensione.</div>'
+      : '<div style="font-size:11.5px; color:var(--subtle); margin-bottom:6px;">Mostra <strong>dove vanno i soldi</strong> del Comune nel 2025 in 9 voci reali (escluse partite di giro). Le pillole <strong>vs Italia / vs Regione</strong> indicano di quanto il Comune spende in più (<span style="color:#dc2626;font-weight:700;">+</span>) o in meno (<span style="color:#059669;font-weight:700;">-</span>) rispetto alla mediana dei comuni della stessa fascia demografica.</div>';
+
+    box.innerHTML = `
+      ${finExplain}
+      ${autonBar}
+      <div style="display:flex; justify-content:flex-end; gap:5px; margin-bottom:4px;"><button type="button" class="btn-png" id="btn-dl-dr-spend" title="Scarica grafico PNG">&#8595; PNG</button><button type="button" class="btn-add-rep" data-rep-chart="drSpend" title="Aggiungi grafico a un Report">+ Report</button></div>
+      <div style="height:${isRev ? 200 : 230}px; position:relative;"><canvas id="dr-spend-chart"></canvas></div>
+      <table class="bench-tbl">
+        <thead><tr><th>${isRev ? 'Fonte di entrata 2025' : 'Categoria spesa 2025'}</th><th class="num">Totale (%)</th><th class="num">€/ab.</th><th class="num">vs Italia</th><th class="num">vs ${escHtml(m.reg.slice(0, 12))}</th></tr></thead>
+        <tbody>${bRows}</tbody>
+      </table>
+    `;
+
+    const sCtx = document.getElementById('dr-spend-chart');
+    if (spendChart) spendChart.destroy();
+    const mode = state.drawerSpendMode;
+    const shortLbls = isRev
+      ? ['Tributi propri', 'Trasferim. corr.', 'Tariffe/Proventi', 'Multe/Sanzioni', 'Contrib. Opere', 'Permessi/Vend.', 'Nuovi Mutui']
+      : ['Personale', 'Rifiuti', 'Utenze/Man.', 'Contenz./Leg.', 'Generiche n.a.c.', 'Altri beni/serv.', 'Trasf./Soc./Imp.', 'Debito', 'Invest./Opere'];
+    const datasets = mode === 'pc' ? [
+      { label: `${m.ente} (€/ab.)`, data: arr.map(v => +(v / pop).toFixed(1)), backgroundColor: isRev ? '#0f766e' : '#1d4e89', borderRadius: 3 },
+      { label: `Mediana Italia (${m.fa})`, data: keys.map(k => nat[k] || 0), backgroundColor: '#94a3b8', borderRadius: 3 },
+      ...(reg ? [{ label: `Mediana ${m.reg} (${m.fa})`, data: keys.map(k => reg[k] || 0), backgroundColor: '#cbd5e1', borderRadius: 3 }] : [])
+    ] : [
+      { label: isRev ? 'Entrate 2025 (€)' : 'Spesa totale 2025 (€)', data: arr, backgroundColor: isRev ? ['#0f766e', '#2563eb', '#0284c7', '#d97706', '#059669', '#7c3aed', '#dc2626'] : ['#1d4e89', '#0f766e', '#2563eb', '#dc2626', '#7c3aed', '#475569', '#0284c7', '#d97706', '#059669'], borderRadius: 4 }
+    ];
+
+    spendChart = new Chart(sCtx.getContext('2d'), {
+      type: 'bar',
+      data: { labels: shortLbls, datasets },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top', labels: { font: { size: 10.5 } } },
+          tooltip: { callbacks: { label: c => mode === 'pc' ? `${c.dataset.label}: € ${c.parsed.x.toFixed(1)}/ab.` : `${c.dataset.label}: ${fmtEur(c.parsed.x)}` } }
+        },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => mode === 'pc' ? '€ ' + v : fmtEur(v), font: { size: 10 } } },
+          y: { grid: { display: false }, ticks: { font: { size: 10.5 } } }
+        }
+      }
+    });
+  }
+
+  function renderDrawerSpendChart(m) { renderDrawerFinSection(m); }
+
+  function openDrawer(m) {
+    // Restore standard Comune drawer buttons (in case an ANAC Entity/Supplier drawer hid them)
+    ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = '';
+    });
+    state.currentDrawerMuni = m;
+    const yv = getYrView(m, state.year);
+    document.getElementById('dr-title').textContent = `${m.ente} (${m.prov})`;
+    document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}`;
+    syncDrawerButtons();
+
+    const sev = computeSev(m);
+    const badges = [
+      `<span class="badge b-slate">Anno ${state.year} · Gravità: ${sev.score}</span>`,
+      `<span class="badge ${m.recAny >= 4 ? 'b-purple' : 'b-slate'}">Recidiva 2017–25: ${m.recAny}/9 anni</span>`
+    ];
+    if (m.pccF) {
+      badges.push(`<span class="badge b-red">PCC: ${m.tmr25 != null ? (m.tmr25 >= 0 ? '+' : '') + m.tmr25.toFixed(0) + 'gg' : 'Deb. alto'}</span>`);
+    }
+    if (m.shockScore > 0) {
+      badges.push(`<span class="badge b-slate" style="background:#e0f2fe;color:#0369a1;border-color:#bae6fd;">Salto improvviso 2024–25</span>`);
+    }
+    if (m.osl) {
+      badges.push(`<span class="badge b-red">OSL / Gestione Commissariale attiva</span>`);
+    }
+    if (m.l2b) {
+      const cls = m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber');
+      badges.push(`<span class="badge ${cls}">${escHtml(m.l2b.badge)}</span>`);
+    }
+    if (m.lean && m.lean.length) {
+      badges.push(`<span class="badge b-teal">Certificato Lean 4 (${m.lean.length} ${m.lean.length === 1 ? 'teorema' : 'teoremi'})</span>`);
+    }
+    document.getElementById('dr-badges').innerHTML = badges.join('');
+
+    const links = [];
+    if (m.web) {
+      const href = m.web.startsWith('http') ? m.web : 'https://' + m.web;
+      links.push(`<a class="ext-link" href="${escHtml(href)}" target="_blank" rel="noopener">Sito Comune &nearr;</a>`);
+    }
+    links.push(`<a class="ext-link" href="https://soldipubblici.gov.it/it/ricerca" target="_blank" rel="noopener" title="Cerca ${escHtml(m.ente)} su SoldiPubblici SIOPE">SoldiPubblici &nearr;</a>`);
+    links.push(`<a class="ext-link" href="https://openbdap.rgs.mef.gov.it/" target="_blank" rel="noopener" title="Rendiconti e bilanci di competenza BDAP">OpenBDAP &nearr;</a>`);
+    if (m.cf) {
+      links.push(`<a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/appalti/?native_filters_key=&cf=${encodeURIComponent(m.cf)}" target="_blank" rel="noopener" title="Contratti pubblici ANAC BDNCP (CF ${escHtml(m.cf)})">ANAC BDNCP &nearr;</a>`);
+    }
+    links.push(`<a class="ext-link" href="https://cruscotto-italia.dati.gov.it/?comune=${escHtml(m.ist)}" target="_blank" rel="noopener">Cruscotto Italia &nearr;</a>`);
+    const q = encodeURIComponent(`"Comune di ${m.ente}" "Corte dei Conti" OR "debiti fuori bilancio" OR "dissesto"`);
+    links.push(`<a class="ext-link" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Delibere Corte Conti &nearr;</a>`);
+    document.getElementById('dr-ext-links').innerHTML = links.join('');
+
+    const hRows = buildHistoryRows(m);
+    const recCells = hRows.map(r => {
+      if (!r.has) return `<div class="rec-cell y-na" data-yr="${r.y}">${r.y}<small>n/d</small></div>`;
+      const serious = ((r.mask & 1) ? 1 : 0) + ((r.mask & 2) ? 1 : 0) + ((r.mask & 4) ? 1 : 0) + ((r.mask & 8) ? 1 : 0);
+      const cls = serious >= 2 ? 'y-crit' : (serious === 1 ? 'y-bad' : ((r.mask & (16 | 32)) ? 'y-warn' : 'y-ok'));
+      const tags = [];
+      if (r.mask & 1) tags.push('L1');
+      if (r.mask & 2) tags.push('204');
+      if (r.mask & 4) tags.push('Op');
+      if (r.mask & 8) tags.push('Ct');
+      const sel = r.y === state.year ? ' y-sel' : '';
+      return `<div class="rec-cell ${cls}${sel}" data-yr="${r.y}" title="Clicca per visualizzare l'anno ${r.y}">${r.y}<small>${tags.join('+') || 'OK'}</small></div>`;
+    }).join('');
+
+    const parts = [];
+    if (m.l2b) {
+      parts.push(`<div class="callout-box ${m.l2b.cat}">
+        <strong>Verifica Livello 2B — ${escHtml(m.l2b.badge)}</strong>
+        <div style="margin-top:4px;">${escHtml(m.l2b.summary)}</div>
+      </div>`);
+    }
+    if (m.osl) {
+      parts.push(`<div class="callout-box confermato">
+        <strong>Gestione Commissariale / OSL attiva in SIOPE (Banca d'Italia)</strong>
+        <div style="margin-top:4px;">${escHtml(m.osl[0])} · Flussi 2025 gestiti dalla Commissione di Liquidazione: <strong>Entrate ${fmtEur(m.osl[1])}</strong> · <strong>Pagamenti ${fmtEur(m.osl[2])}</strong>. Indica una procedura di dissesto finanziario o gestione commissariale separata dei debiti pregressi.</div>
+      </div>`);
+    }
+    if (m.shockScore > 0) {
+      parts.push(`<div class="callout-box shock">
+        <strong>Rilevazione Salto Improvviso (2024–2025 vs 2017–2023)</strong>
+        <div style="margin-top:4px;">${escHtml(m.shockText)}</div>
+      </div>`);
+    }
+
+    parts.push(`<div>
+      <div class="card-title" style="margin-bottom:4px;">
+        <span>Cronologia anomalie 2017–2025 (clicca un anno per ispezionarlo)</span>
+        <span class="card-sub">Fido L1: ${m.recL1}/9 · Opacità: ${m.recOp}/9 · Cont.: ${m.recCont}/9 · Art.204: ${m.recL4}/9</span>
+      </div>
+      <div class="rec-strip" id="dr-rec-strip">${recCells}</div>
+      <div class="strip-legend">
+        <span><strong>Legenda:</strong></span>
+        <span><span class="badge b-green" style="padding:0 5px;">OK</span> Regolare</span>
+        <span><span class="badge b-red" style="padding:0 5px;">L1</span> Fido bancario scoperto</span>
+        <span><span class="badge b-red" style="padding:0 5px;">204</span> Interessi &gt;10%</span>
+        <span><span class="badge b-purple" style="padding:0 5px;">Op</span> Spesa opaca n.a.c.</span>
+        <span><span class="badge b-amber" style="padding:0 5px;">Ct</span> Contenziosi alti</span>
+      </div>
+    </div>`);
+
+    parts.push(`<div>
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>Andamento storico 2017–2026* (SIOPE Banca d'Italia)</span>
+        <button type="button" class="btn-png" id="btn-dl-dr-hist" title="Scarica grafico storico PNG">&#8595; PNG</button>
+        <button type="button" class="btn-add-rep" data-rep-chart="drHist" title="Aggiungi grafico a un Report">+ Report</button>
+      </div>
+      <div class="hist-tabs" id="dr-hist-tabs">
+        <button class="hist-tab ${state.drawerHistMetric === 'l1' ? 'active' : ''}" data-hm="l1">Anticipazioni (€)</button>
+        <button class="hist-tab ${state.drawerHistMetric === 'cont' ? 'active' : ''}" data-hm="cont">Contenziosi (€)</button>
+        <button class="hist-tab ${state.drawerHistMetric === 'nacPct' ? 'active' : ''}" data-hm="nacPct">Opacità n.a.c. (%)</button>
+        <button class="hist-tab ${state.drawerHistMetric === 'defCorr' ? 'active' : ''}" data-hm="defCorr">Deficit corrente (€)</button>
+        <button class="hist-tab ${state.drawerHistMetric === 'pat' ? 'active' : ''}" data-hm="pat">Patrocinio legale (€)</button>
+      </div>
+      <div style="height:180px; position:relative;"><canvas id="dr-hist-chart"></canvas></div>
+    </div>`);
+
+    const pccTmrTxt = m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg ritardo (TMP ${m.tmp25 != null ? m.tmp25.toFixed(1) + ' gg' : 'n/d'})` : 'Dato n/d';
+    const pccDebTxt = m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d';
+    const pccSub = [
+      m.tmr26 != null ? `2026 S1: ${m.tmr26 >= 0 ? '+' : ''}${m.tmr26.toFixed(0)} gg` : null,
+      m.deb26 != null ? `Deb. 30/06/26: ${fmtEur(m.deb26)}` : null,
+      m.pagPct25 != null ? `Pagato 2025: ${m.pagPct25.toFixed(1)}%` : null,
+      m.tmr24 != null ? `2024: ${m.tmr24 >= 0 ? '+' : ''}${m.tmr24.toFixed(0)} gg` : null,
+      m.deb24 != null ? `Deb. 2024: ${fmtEur(m.deb24)}` : null,
+      m.debNote === 2 ? 'calcolato PCC' : (m.debNote === 1 ? 'comunicato ente' : null)
+    ].filter(Boolean).join(' · ');
+
+    parts.push(`<div>
+      <div class="card-title" style="margin-bottom:8px;">Diagnosi sugli indicatori — Anno ${state.year} &amp; PCC MEF</div>
+      <div class="diag-grid">
+        <div class="diag-card ${yv.l1 > 0 ? 'alert' : 'ok'}">
+          <div class="diag-title">Anticipazioni tesoreria / Fido (art. 222)</div>
+          <div class="diag-val">${yv.l1 > 0 ? fmtEurExact(yv.l1) + ' scoperte' : 'Regolari (€ 0 scoperte)'}</div>
+          <div class="diag-sub">${state.year === 2025 ? `Incassate E7: ${fmtEur(m.eAnt)} · Restituite U5: ${fmtEur(m.uAnt)}` : `Recidiva L1: ${m.recL1}/9 anni`}</div>
+          <div class="diag-explain">Scoperto di conto corrente con la banca tesoriera non restituito al 31/12: se &gt; € 0 segnala tensione di liquidità.</div>
+        </div>
+        <div class="diag-card ${m.pccF ? 'alert' : 'ok'}">
+          <div class="diag-title">Tempi pagamento &amp; debiti fornitori (PCC 2025)</div>
+          <div class="diag-val">${pccTmrTxt}</div>
+          <div class="diag-sub">Debito scaduto 31/12/25: <strong>${pccDebTxt}</strong>${pccSub ? ' · ' + pccSub : ''}</div>
+          <div class="diag-explain">Giorni medi di ritardo (+) o anticipo (-) sulle fatture dei fornitori (limite di legge: 30 gg) e fatture rimaste scadute.</div>
+        </div>
+        <div class="diag-card ${yv.l4 ? 'alert' : 'ok'}">
+          <div class="diag-title">Interessi passivi sui mutui (proxy art. 204)</div>
+          <div class="diag-val">${yv.intPct.toFixed(2)}% su entrate correnti</div>
+          <div class="diag-sub">Soglia TUEL: 10% · Recidiva: ${m.recL4}/9 anni</div>
+          <div class="diag-explain">Quota delle entrate correnti assorbita solo dagli interessi sui prestiti: oltre il 10% è indice di sovraindebitamento.</div>
+        </div>
+        <div class="diag-card ${yv.op ? 'purple' : 'ok'}">
+          <div class="diag-title">Opacità contabile SIOPE (spese "n.a.c.")</div>
+          <div class="diag-val">${yv.nacPct.toFixed(1)}% su spesa corrente</div>
+          <div class="diag-sub">${state.year === 2025 && m.miss.length ? 'Buchi € 0: ' + escHtml(m.miss.join(', ')) : (yv.missCnt ? `${yv.missCnt} voci essenziali a € 0` : 'Voci essenziali presenti')}</div>
+          <div class="diag-explain">Quota di spesa finita nei codici generici "non altrimenti classificabili" (soglia critica: &ge; 20% o servizi base a € 0).</div>
+        </div>
+        <div class="diag-card ${yv.contF ? 'alert' : 'ok'}">
+          <div class="diag-title">Contenziosi, cause perse e risarcimenti</div>
+          <div class="diag-val">${state.year}: ${fmtEur(yv.cont)} (€ ${yv.contPc.toFixed(1)}/ab.)</div>
+          <div class="diag-sub">${state.year === 2025 ? `Cronicità 2026: ${fmtEur(m.cont26)}` : `Recidiva contenziosi: ${m.recCont}/9 anni`}</div>
+          <div class="diag-explain">Esborsi per sentenze sfavorevoli, transazioni e risarcimenti danni: se cronici indicano contenzioso strutturale.</div>
+        </div>
+        <div class="diag-card ${yv.l2 ? 'alert' : 'ok'}">
+          <div class="diag-title">Partite di giro (soldi per conto terzi)</div>
+          <div class="diag-val">Scarto ${yv.pgPct.toFixed(1)}% (${fmtEur(yv.pgDiff)})</div>
+          <div class="diag-sub">Soglia anomalia: &gt; € 50k e &gt; 5%</div>
+          <div class="diag-explain">Soldi "di passaggio" (IVA split payment, ritenute, cauzioni) che devono pareggiare; scarti 5–10% sono spesso slittamenti di dicembre.</div>
+        </div>
+        <div class="diag-card ${yv.l3 ? 'alert' : 'ok'}">
+          <div class="diag-title">Equilibrio di cassa corrente</div>
+          <div class="diag-val">${yv.l3 ? 'Deficit ' + fmtEur(yv.l3Def) : 'In avanzo corrente'}</div>
+          <div class="diag-sub">Entrate corr.: ${fmtEur(yv.eCorr)} · Spese corr.+mutui: ${fmtEur(yv.u1 + yv.u4)}</div>
+          <div class="diag-explain">Verifica se gli incassi ordinari dell'anno (tasse, trasferimenti, tariffe) coprono spese ordinarie e rimborso mutui.</div>
+        </div>
+        <div class="diag-card ${yv.patF ? 'alert' : 'ok'}">
+          <div class="diag-title">Avvocati esterni (patrocinio legale)</div>
+          <div class="diag-val">${state.year}: ${fmtEur(yv.pat)} (€ ${yv.patPc.toFixed(1)}/ab.)</div>
+          <div class="diag-sub">${state.year === 2025 ? `Cronicità 2026: ${fmtEur(m.pat26)} · Rimborsi org.: ${fmtEur(m.rimbOrg)}` : `Entrate tot.: ${fmtEur(yv.totE)}`}</div>
+          <div class="diag-explain">Spese per incarichi legali esterni: segnalate quando superano sia € 10/abitante sia € 50.000 annui.</div>
+        </div>
+        <div class="diag-card ${m.anacF ? 'purple' : 'ok'}" style="grid-column: span 2;">
+          <div class="diag-title">Livello 2A (2025–26): Appalti ANAC &amp; Opere Pubbliche BDAP</div>
+          <div class="diag-val">${m.anacF ? 'ANOMALIA ' + fmtEur(m.anacAnomImp) : fmtInt(m.anacCnt) + ' CIG (' + fmtEur(m.anacImp) + ')'}</div>
+          <div class="diag-sub">${m.anacF ? escHtml(m.anacAnomDesc) : `Opere BDAP: ${fmtInt(m.bdapCnt)} (${fmtInt(m.bdapOpen)} aperte, fin. ${fmtEur(m.bdapFin)})`}</div>
+        </div>
+        ${m.anacRf ? (() => {
+          const r = m.anacRf; // [cnt, eur, dirPct, sbCnt, sbPct, spCnt, spEur, urgEur, varCnt, topSupName, topSupPct, mask, score]
+          const rfs = [];
+          if (r[11] & 1) rfs.push(`RF1 Diretti ripetuti: ${r[5]} (${fmtEur(r[6])})`);
+          if (r[11] & 2) rfs.push(`RF2 Offerente unico: ${r[3]} gare (${r[4]}%)`);
+          if (r[11] & 4) rfs.push(`RF3 Concentrazione Top-1: ${r[10]}%`);
+          if (r[11] & 8) rfs.push(`RF4 Somma urgenza: ${fmtEur(r[7])}`);
+          if (r[11] & 16) rfs.push(`RF5 Varianti: ${r[8]} CIG`);
+          if (r[11] & 32) rfs.push(`RF6 Senza gara/lampo: ${r[2]}% dir.`);
+          return `<div class="diag-card ${r[12] > 0 ? 'alert' : 'ok'}" style="grid-column: span 2;">
+            <div class="diag-title">Livello 3 — Radar Appalti ANAC 2025–2026 (CIG &ge; € 5k: ${fmtInt(r[0])} lotti · ${fmtEur(r[1])})</div>
+            <div class="diag-val">${rfs.length ? rfs.join(' · ') : `Nessun red flag maggiore (${r[2]}% senza gara · ${r[8]} varianti)`}</div>
+            <div class="diag-sub">Senza gara: <strong>${r[2]}%</strong> · Offerente unico: <strong>${r[3]}</strong> gare · Top fornitore: <strong>${escHtml(r[9] || 'n/d')}</strong> (${r[10]}%)</div>
+            <div class="diag-explain">Analisi CIG per CIG su affidamenti diretti, affidamenti diretti ripetuti, gare a 1 offerente e concentrazione fornitori (vedi dettagli completi nel tab "Radar Appalti").</div>
+          </div>`;
+        })() : ''}
+      </div>
+    </div>`);
+
+    // NEW: 3-tab Financial Breakdown (Spese 2025 | Entrate 2025 | Curva mensile Gen-Dic)
+    if (m.spend || m.rev || m.monthly) {
+      parts.push(`<div>
+        <div class="card-title" style="margin-bottom:6px; flex-wrap:wrap;">
+          <div class="seg-control" id="dr-fin-tabs">
+            <button class="seg-btn ${state.drawerFinTab === 'spend' ? 'active' : ''}" data-ft="spend">Dove vanno (Spese)</button>
+            <button class="seg-btn ${state.drawerFinTab === 'rev' ? 'active' : ''}" data-ft="rev">Da dove arrivano (Entrate)</button>
+            <button class="seg-btn ${state.drawerFinTab === 'monthly' ? 'active' : ''}" data-ft="monthly">Curva mensile (${m.decPct.toFixed(0)}% Dic.)</button>
+          </div>
+          <div class="seg-control" id="dr-spend-mode">
+            <button class="seg-btn ${state.drawerSpendMode === 'pc' ? 'active' : ''}" data-sm="pc">€/ab. vs Pari</button>
+            <button class="seg-btn ${state.drawerSpendMode === 'eur' ? 'active' : ''}" data-sm="eur">Totale €</button>
+          </div>
+        </div>
+        <div id="dr-fin-body"></div>
+      </div>`);
+    }
+
+    if (m.lean && m.lean.length) {
+      const blocks = m.lean.map(th => `
+        <div class="lean-code" style="margin-bottom:8px;">
+          <div class="cm">-- ${escHtml(th.doc)} (${escHtml(th.file)})</div>
+          <div><span class="kw">theorem</span> ${escHtml(th.name)} :</div>
+          <div style="padding-left:14px;">${escHtml(th.stmt)} := <span class="kw">by</span> ... <span class="cm">-- VERIFICATO (0 sorry)</span></div>
+        </div>`).join('');
+      parts.push(`<div>
+        <div class="card-title" style="margin-bottom:8px;">Certificati formali verificati dal kernel Lean 4.24.0</div>
+        ${blocks}
+      </div>`);
+    }
+
+    // Personal Note Box (auto-saved to Watchlist in localStorage)
+    const curNote = state.watchlist[m.id] ? state.watchlist[m.id].note : '';
+    parts.push(`<div>
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>Note operative personali (salvate nella Watchlist)</span>
+        <span class="card-sub">Incluse nell'export Scheda e Dossier Word/PDF</span>
+      </div>
+      <textarea id="dr-note-input" class="dr-note-area" placeholder="Scrivi qui appunti, numeri di delibera, contatti o piste da verificare per ${escHtml(m.ente)}...">${escHtml(curNote)}</textarea>
+    </div>`);
+
+    document.getElementById('dr-body').innerHTML = parts.join('');
+    document.getElementById('drawer-backdrop').classList.add('open');
+
+    // Wire 9-year strip click -> jump year inside drawer & dashboard
+    document.querySelectorAll('#dr-rec-strip .rec-cell').forEach(c => {
+      c.onclick = () => {
+        stopTimelapse();
+        state.year = Number(c.dataset.yr);
+        refreshAll();
+        openDrawer(m);
+      };
+    });
+
+    // Wire historical metric tabs
+    document.querySelectorAll('#dr-hist-tabs .hist-tab').forEach(b => {
+      b.onclick = () => {
+        state.drawerHistMetric = b.dataset.hm;
+        document.querySelectorAll('#dr-hist-tabs .hist-tab').forEach(x => x.classList.toggle('active', x === b));
+        renderDrawerHistChart(m);
+      };
+    });
+
+    // Wire 3-tab financial breakdown (Spese | Entrate | Curva mensile)
+    document.querySelectorAll('#dr-fin-tabs .seg-btn').forEach(b => {
+      b.onclick = () => {
+        state.drawerFinTab = b.dataset.ft;
+        document.querySelectorAll('#dr-fin-tabs .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderDrawerFinSection(m);
+      };
+    });
+
+    // Wire spend/rev breakdown mode toggle
+    document.querySelectorAll('#dr-spend-mode .seg-btn').forEach(b => {
+      b.onclick = () => {
+        state.drawerSpendMode = b.dataset.sm;
+        document.querySelectorAll('#dr-spend-mode .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderDrawerFinSection(m);
+      };
+    });
+
+    // Wire personal note autosave
+    const noteEl = document.getElementById('dr-note-input');
+    if (noteEl) {
+      noteEl.addEventListener('input', () => {
+        setWatchlistNote(m.id, noteEl.value);
+      });
+    }
+
+    renderDrawerHistChart(m);
+    renderDrawerSpendChart(m);
+  }
+
+  function closeDrawer() {
+    document.getElementById('drawer-backdrop').classList.remove('open');
+  }
+
+  // =========================================================================
+  // 9b. Workspace Tab: Side-by-Side Comparison (2–4 comuni) & Watchlist
+  // =========================================================================
+  const CMP_COLORS = ['#1d4e89', '#dc2626', '#059669', '#7c3aed'];
+
+  function renderWorkspace() {
+    renderComparisonSection();
+    renderWatchlistSection();
+    updateWorkspaceBadge();
+  }
+
+  function buildComparisonTables(list) {
+    const headers = ['Indicatore', ...list.map(m => `${m.ente} (${m.sigla || m.prov})`)];
+    const mainRows = [
+      ['Regione / Fascia', ...list.map(m => `${m.reg} · ${m.fa}`)],
+      ['Abitanti', ...list.map(m => fmtInt(m.pop))],
+      ['Uscite correnti U1 (€/ab.)', ...list.map(m => `€ ${(m.u1 / Math.max(m.pop, 1)).toFixed(0)}`)],
+      ['Autonomia finanziaria 2025 (%)', ...list.map(m => `${m.autonPct.toFixed(1)}% (Tributi € ${m.tribPc.toFixed(0)}/ab.)`)],
+      ['Spesa concentrata a Dicembre (%)', ...list.map(m => `${m.decPct.toFixed(1)}%${m.negCnt ? ` (${m.negCnt} storni)` : ''}`)],
+      ['Anticipazioni non rest. L1 (2025)', ...list.map(m => m.l1 > 0 ? fmtEur(m.l1) : '€ 0')],
+      ['Interessi passivi (art. 204 proxy)', ...list.map(m => m.intPct.toFixed(2) + '%')],
+      ['Opacità contabile n.a.c. (%)', ...list.map(m => m.nacPct.toFixed(1) + '%')],
+      ['Contenziosi 2025 (€ / €/ab.)', ...list.map(m => `${fmtEur(m.cont25)} (€ ${m.contPc.toFixed(0)}/ab.)`)],
+      ['Patrocinio legale 2025 (€/ab.)', ...list.map(m => `€ ${m.patPc.toFixed(1)}/ab.`)],
+      ['Tempi pagamento PCC 2025 (TMP / TMR)', ...list.map(m => m.tmr25 != null ? `${m.tmp25.toFixed(0)} gg (${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(0)} gg)` : 'n/d')],
+      ['Debito fornitori scaduto 31/12/25 (PCC)', ...list.map(m => m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d')],
+      ['Recidiva pluriennale (2017–25)', ...list.map(m => `${m.recAny}/9 anni (L1:${m.recL1}, Op:${m.recOp})`)],
+      ['Salti improvvisi 2024–25', ...list.map(m => m.shockScore > 0 ? m.shockText.split(' · ')[0] : 'Stabile')],
+      ['ANAC BDNCP (12 mesi)', ...list.map(m => m.anacF ? `ANOMALIA ${fmtEur(m.anacAnomImp)}` : `${fmtInt(m.anacCnt)} CIG (${fmtEur(m.anacImp)})`)],
+      ['Esito verifica Livello 2B', ...list.map(m => m.l2b ? m.l2b.badge : '—')]
+    ];
+    const spendRows = SPEND_LABELS.map((lbl, i) => [
+      lbl,
+      ...list.map(m => m.spend ? `€ ${(m.spend[i] / Math.max(m.pop, 1)).toFixed(1)}/ab.` : '—')
+    ]);
+    return { headers, mainRows, spendRows };
+  }
+
+  function renderComparisonCharts(list) {
+    const sCanvas = document.getElementById('cmp-spend-chart');
+    if (sCanvas) {
+      if (cmpSpendChart) cmpSpendChart.destroy();
+      const shortLbls = ['Personale', 'Rifiuti', 'Utenze/Man.', 'Contenz./Leg.', 'n.a.c.', 'Altri serv.', 'Trasf./Soc.', 'Debito', 'Invest./Opere'];
+      cmpSpendChart = new Chart(sCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: shortLbls,
+          datasets: list.map((m, idx) => ({
+            label: `${m.ente} (${m.sigla})`,
+            data: m.spend ? m.spend.map(v => +(v / Math.max(m.pop, 1)).toFixed(1)) : [],
+            backgroundColor: CMP_COLORS[idx % CMP_COLORS.length],
+            borderRadius: 3
+          }))
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { font: { size: 11 } } },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: € ${c.parsed.y.toFixed(1)}/ab.` } }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => '€ ' + v, font: { size: 10 } } },
+            x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    const hCanvas = document.getElementById('cmp-hist-chart');
+    if (hCanvas) {
+      if (cmpHistChart) cmpHistChart.destroy();
+      const mKey = state.cmpHistMetric;
+      const isPct = mKey === 'nacPct';
+      cmpHistChart = new Chart(hCanvas.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: YEARS.map(String),
+          datasets: list.map((m, idx) => {
+            const hr = buildHistoryRows(m);
+            const pop = Math.max(m.pop, 1);
+            return {
+              label: `${m.ente} (${m.sigla})`,
+              data: hr.map(r => {
+                if (!r.has) return null;
+                if (mKey === 'nacPct') return r.nacPct;
+                if (mKey === 'contPc') return +(r.cont / pop).toFixed(1);
+                return r[mKey] || 0;
+              }),
+              borderColor: CMP_COLORS[idx % CMP_COLORS.length],
+              backgroundColor: CMP_COLORS[idx % CMP_COLORS.length] + '22',
+              tension: 0.25, borderWidth: 2.3, pointRadius: 3
+            };
+          })
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: c => `${c.dataset.label}: ${isPct ? c.parsed.y.toFixed(1) + '%' : (mKey === 'contPc' ? '€ ' + c.parsed.y.toFixed(1) + '/ab.' : fmtEur(c.parsed.y))}`
+              }
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => isPct ? v + '%' : (mKey === 'contPc' ? '€ ' + v : fmtEur(v)), font: { size: 10 } } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+  }
+
+  function renderComparisonSection() {
+    const list = state.compareIds.map(id => COMUNI.find(x => x.id === id)).filter(Boolean);
+    const chipsEl = document.getElementById('cmp-chips');
+    chipsEl.innerHTML = list.map((m, idx) => `
+      <span class="cmp-chip">
+        <span class="dot" style="background:${CMP_COLORS[idx % CMP_COLORS.length]};"></span>
+        <span style="cursor:pointer;" data-open="${m.id}">${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</span>
+        <button data-rm="${m.id}" title="Rimuovi">&times;</button>
+      </span>
+    `).join('');
+    chipsEl.querySelectorAll('button[data-rm]').forEach(b => { b.onclick = () => toggleCompare(b.dataset.rm); });
+    chipsEl.querySelectorAll('span[data-open]').forEach(s => { s.onclick = () => openDrawerById(s.dataset.open); });
+
+    const box = document.getElementById('cmp-content');
+    if (list.length < 2) {
+      box.innerHTML = `<div class="empty-state">
+        <strong>Seleziona almeno 2 comuni (fino a 4)</strong> per metterli fianco a fianco.<br/>
+        Usa la casella qui sopra, uno dei <em>Confronti pronti</em> oppure il bottone <strong>&#8644; Confronta</strong> in qualsiasi Scheda Comune o riga dell'Esploratore.
+      </div>`;
+      return;
+    }
+
+    const { headers, mainRows } = buildComparisonTables(list);
+    box.innerHTML = `
+      <div class="table-wrap">
+        <table class="data-tbl">
+          <thead><tr>${headers.map((h, i) => `<th style="${i === 0 ? '' : 'text-align:right;'} cursor:default;">${escHtml(h)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${mainRows.map(r => `<tr>${r.map((c, i) => `<td class="${i === 0 ? '' : 'num'}">${i === 0 ? `<strong>${escHtml(c)}</strong>` : escHtml(c)}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="cmp-charts-grid">
+        <div class="card" style="box-shadow:none;">
+          <div class="card-title">
+            <span>Scomposizione spesa SIOPE 2025 (€/abitante)</span>
+            <button type="button" class="btn-png" id="btn-dl-cmp-spend" title="Scarica grafico confronto PNG">&#8595; PNG</button>
+            <button type="button" class="btn-add-rep" data-rep-chart="cmpSpend" title="Aggiungi grafico a un Report">+ Report</button>
+          </div>
+          <div style="height:260px; position:relative;"><canvas id="cmp-spend-chart"></canvas></div>
+        </div>
+        <div class="card" style="box-shadow:none;">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span>Trend storico 2017–2026* a confronto</span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <div class="hist-tabs" id="cmp-hist-tabs" style="margin-bottom:0;">
+                <button class="hist-tab ${state.cmpHistMetric === 'l1' ? 'active' : ''}" data-cm="l1">Anticip. €</button>
+                <button class="hist-tab ${state.cmpHistMetric === 'nacPct' ? 'active' : ''}" data-cm="nacPct">Opacità %</button>
+                <button class="hist-tab ${state.cmpHistMetric === 'contPc' ? 'active' : ''}" data-cm="contPc">Contenz. €/ab.</button>
+                <button class="hist-tab ${state.cmpHistMetric === 'defCorr' ? 'active' : ''}" data-cm="defCorr">Deficit €</button>
+              </div>
+              <button type="button" class="btn-png" id="btn-dl-cmp-hist" title="Scarica grafico storico PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="cmpHist" title="Aggiungi grafico a un Report">+ Report</button>
+            </div>
+          </div>
+          <div style="height:260px; position:relative;"><canvas id="cmp-hist-chart"></canvas></div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll('#cmp-hist-tabs .hist-tab').forEach(b => {
+      b.onclick = () => {
+        state.cmpHistMetric = b.dataset.cm;
+        document.querySelectorAll('#cmp-hist-tabs .hist-tab').forEach(x => x.classList.toggle('active', x === b));
+        renderComparisonCharts(list);
+      };
+    });
+    renderComparisonCharts(list);
+  }
+
+  function renderWatchlistSection() {
+    const ids = Object.keys(state.watchlist);
+    const list = ids.map(id => COMUNI.find(x => x.id === id)).filter(Boolean);
+    const box = document.getElementById('wl-content');
+    if (!list.length) {
+      box.innerHTML = `<div class="empty-state">
+        <strong>La tua Watchlist è vuota.</strong><br/>
+        Clicca la stella <strong>&#9734;</strong> su qualsiasi comune (nell'Esploratore o nella Scheda) per raccogliere i comuni della tua indagine, aggiungere note operative e generare un Dossier Word/PDF su misura.
+      </div>`;
+      return;
+    }
+
+    box.innerHTML = `<div class="wl-grid">${list.map(m => {
+      const note = state.watchlist[m.id]?.note || '';
+      const tmr = m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(0)} gg` : 'n/d';
+      const deb = m.deb25 != null ? fmtEur(m.deb25) : 'n/d';
+      return `<div class="wl-card" data-id="${m.id}">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <strong style="font-size:14.5px; color:var(--navy-900); cursor:pointer;" data-open="${m.id}">${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</strong>
+            <div class="rank-meta">${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recid. <strong>${m.recAny}/9a</strong></div>
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button class="icon-btn ${isCompared(m.id) ? 'compared' : ''}" data-cmp="${m.id}" title="Aggiungi/rimuovi dal Confronto">&#8644;</button>
+            <button class="icon-btn" data-rm="${m.id}" title="Rimuovi dalla Watchlist">&times;</button>
+          </div>
+        </div>
+        <div style="font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px;">
+          <span class="badge ${m.l1 > 0 ? 'b-red' : 'b-slate'}">L1: ${fmtEur(m.l1)}</span>
+          <span class="badge ${m.pccF ? 'b-red' : 'b-slate'}">PCC: ${tmr} · ${deb}</span>
+          <span class="badge ${m.op ? 'b-purple' : 'b-slate'}">Opac.: ${m.nacPct.toFixed(1)}%</span>
+        </div>
+        ${m.shockScore > 0 ? `<div style="font-size:11.5px; color:#0369a1; background:#f0f9ff; padding:5px 8px; border-radius:6px;"><strong>Shock:</strong> ${escHtml(m.shockText)}</div>` : ''}
+        <textarea data-note="${m.id}" placeholder="Note operative, delibere o appunti su ${escHtml(m.ente)}...">${escHtml(note)}</textarea>
+      </div>`;
+    }).join('')}</div>`;
+
+    box.querySelectorAll('[data-open]').forEach(el => { el.onclick = () => openDrawerById(el.dataset.open); });
+    box.querySelectorAll('[data-cmp]').forEach(el => { el.onclick = () => toggleCompare(el.dataset.cmp); });
+    box.querySelectorAll('[data-rm]').forEach(el => { el.onclick = () => toggleWatchlist(el.dataset.rm); });
+    box.querySelectorAll('textarea[data-note]').forEach(ta => {
+      ta.addEventListener('input', () => setWatchlistNote(ta.dataset.note, ta.value));
+    });
+  }
+
+  function exportComparisonDocx() {
+    const list = state.compareIds.map(id => COMUNI.find(x => x.id === id)).filter(Boolean);
+    if (list.length < 2) { showToast('Seleziona almeno 2 comuni da confrontare.'); return; }
+    const { headers, mainRows, spendRows } = buildComparisonTables(list);
+    window.DocxExport.downloadComparisonReport({
+      title: `Confronto Bilanci: ${list.map(m => m.ente).join(' vs ')}`,
+      dateStr: new Date().toLocaleDateString('it-IT'),
+      headers, mainRows, spendRows,
+      filename: `Confronto_${list.map(m => m.ente.replace(/[^a-zA-Z0-9]+/g, '')).join('_')}.docx`
+    });
+    showToast('Confronto Word (.docx) scaricato!');
+  }
+
+  function exportComparisonPdf() {
+    const list = state.compareIds.map(id => COMUNI.find(x => x.id === id)).filter(Boolean);
+    if (list.length < 2) { showToast('Seleziona almeno 2 comuni da confrontare.'); return; }
+    const { jsPDF } = window.jspdf;
+    const { headers, mainRows, spendRows } = buildComparisonTables(list);
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 58, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15); doc.setFont('helvetica', 'bold');
+    doc.text(`Confronto Bilanci: ${list.map(m => `${m.ente} (${m.sigla})`).join(' vs ')}`, 36, 30);
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+    doc.text(`Generato il ${new Date().toLocaleDateString('it-IT')} | SIOPE 2017–2025, MEF-RGS PCC 2025, ANAC BDNCP, BDAP-MOP`, 36, 46);
+
+    doc.autoTable({
+      startY: 74, head: [headers], body: mainRows, theme: 'grid',
+      headStyles: { fillColor: [11, 31, 58], fontSize: 8.2 },
+      bodyStyles: { fontSize: 8 }, margin: { left: 36, right: 36 }
+    });
+    doc.setFontSize(10.5); doc.setTextColor(15, 23, 42); doc.setFont('helvetica', 'bold');
+    doc.text('Scomposizione spesa SIOPE 2025 (€/abitante):', 36, doc.lastAutoTable.finalY + 20);
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 26, head: [headers], body: spendRows, theme: 'striped',
+      headStyles: { fillColor: [29, 78, 137], fontSize: 8.2 },
+      bodyStyles: { fontSize: 8 }, margin: { left: 36, right: 36 }
+    });
+    doc.save(`Confronto_${list.map(m => m.ente.replace(/[^a-zA-Z0-9]+/g, '')).join('_')}.pdf`);
+    showToast('Confronto PDF scaricato!');
+  }
+
+  function buildWatchlistPayload() {
+    const title = (document.getElementById('wl-dossier-title')?.value || 'Dossier Watchlist Bilanci Comunali').trim();
+    const list = Object.keys(state.watchlist).map(id => COMUNI.find(x => x.id === id)).filter(Boolean);
+    return {
+      title,
+      dateStr: new Date().toLocaleDateString('it-IT'),
+      items: list.map(m => ({
+        ente: m.ente, prov: m.prov, sigla: m.sigla || m.prov, reg: m.reg, pop: m.pop,
+        cf: m.cf, ist: m.ist, recAny: m.recAny, l1: m.l1, nacPct: m.nacPct, cont25: m.cont25,
+        tmrTxt: m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(0)} gg` : 'n/d',
+        debTxt: m.deb25 != null ? fmtEur(m.deb25) : 'n/d',
+        shockText: m.shockText || '',
+        l2bBadge: m.l2b ? m.l2b.badge : '',
+        l2bSummary: m.l2b ? m.l2b.summary : '',
+        note: state.watchlist[m.id]?.note || ''
+      }))
+    };
+  }
+
+  function exportWatchlistDocx() {
+    const payload = buildWatchlistPayload();
+    if (!payload.items.length) { showToast('Aggiungi almeno un comune alla Watchlist prima di esportare.'); return; }
+    window.DocxExport.downloadWatchlistDossier(payload);
+    showToast(`Dossier Watchlist Word (.docx) scaricato (${payload.items.length} comuni)!`);
+  }
+
+  function exportWatchlistPdf() {
+    const payload = buildWatchlistPayload();
+    if (!payload.items.length) { showToast('Aggiungi almeno un comune alla Watchlist prima di esportare.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 64, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16); doc.setFont('helvetica', 'bold');
+    doc.text(payload.title, 36, 30);
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+    doc.text(`Watchlist personalizzata (${payload.items.length} comuni) | Data: ${payload.dateStr} | SIOPE + PCC MEF + ANAC`, 36, 48);
+
+    doc.autoTable({
+      startY: 78,
+      head: [['Comune', 'Regione', 'Ab.', 'Rec.', 'Anticip. L1', 'PCC TMR', 'Debito PCC', 'Opac.']],
+      body: payload.items.map(it => [
+        `${it.ente} (${it.sigla})`, it.reg, fmtInt(it.pop), `${it.recAny}/9`,
+        it.l1 > 0 ? fmtEur(it.l1) : '€ 0', it.tmrTxt, it.debTxt, it.nacPct.toFixed(1) + '%'
+      ]),
+      theme: 'striped',
+      headStyles: { fillColor: [11, 31, 58], fontSize: 7.5 },
+      bodyStyles: { fontSize: 7.3 },
+      margin: { left: 32, right: 32 }
+    });
+
+    let y = doc.lastAutoTable.finalY + 22;
+    doc.setTextColor(15, 23, 42);
+    for (const it of payload.items) {
+      if (y > 720) { doc.addPage(); y = 44; }
+      doc.setFontSize(10.5); doc.setFont('helvetica', 'bold');
+      doc.text(`${it.ente} (${it.prov}, ${it.reg}) — ${fmtInt(it.pop)} ab.`, 32, y);
+      y += 13;
+      doc.setFontSize(8.2); doc.setFont('helvetica', 'normal');
+      const info = doc.splitTextToSize(`CF: ${it.cf || '-'} | Recidiva: ${it.recAny}/9 | L1: ${fmtEur(it.l1)} | PCC: ${it.tmrTxt} / Debito ${it.debTxt} | Opacità: ${it.nacPct.toFixed(1)}% | Contenziosi: ${fmtEur(it.cont25)}`, 530);
+      doc.text(info, 32, y);
+      y += info.length * 10 + 4;
+      if (it.shockText) {
+        const sl = doc.splitTextToSize(`Shock 2024-25: ${it.shockText}`, 520);
+        doc.setTextColor(3, 105, 161); doc.text(sl, 38, y); doc.setTextColor(15, 23, 42);
+        y += sl.length * 10 + 4;
+      }
+      if (it.note) {
+        const nl = doc.splitTextToSize(`Note operative: ${it.note}`, 520);
+        doc.setFont('helvetica', 'bold'); doc.text(nl, 38, y); doc.setFont('helvetica', 'normal');
+        y += nl.length * 10 + 6;
+      }
+      y += 8;
+    }
+    const safeTitle = payload.title.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 40);
+    doc.save(`${safeTitle}.pdf`);
+    showToast(`Dossier Watchlist PDF scaricato (${payload.items.length} comuni)!`);
+  }
+
+  // =========================================================================
+  // 9c. Radar Appalti Italia (ANAC BDNCP 2025-2026 — All Public Entities)
+  // =========================================================================
+  const RF_DEFS = [
+    [1, 'RF1 Diretti ripetuti', 'b-red'],
+    [2, 'RF2 Offerente unico', 'b-red'],
+    [4, 'RF3 Concentr. Top-1', 'b-purple'],
+    [8, 'RF4 Somma urgenza', 'b-amber'],
+    [16, 'RF5 Varianti/Proroghe', 'b-teal'],
+    [32, 'RF6 Lampo/Senza gara', 'b-slate'],
+  ];
+  function rfBadgesHtml(mask) {
+    return RF_DEFS.filter(([b]) => mask & b).map(([, lbl, cls]) => `<span class="badge ${cls}">${lbl}</span>`).join(' ');
+  }
+  function rfLabelsText(mask) {
+    return RF_DEFS.filter(([b]) => mask & b).map(([, lbl]) => lbl).join(', ') || 'Regolare';
+  }
+
+  function populateAnacRegDropdown() {
+    const sel = document.getElementById('anac-reg');
+    if (!sel || sel.options.length > 1) return;
+    const regs = [...new Set([
+      ...RADAR.entities.map(x => x.r),
+      ...RADAR.splits.map(x => x.r)
+    ].filter(Boolean))].sort();
+    for (const r of regs) {
+      const o = document.createElement('option');
+      o.value = r; o.textContent = r;
+      sel.appendChild(o);
+    }
+  }
+
+  const ANAC_YEARS = (RADAR.meta && RADAR.meta.years) || [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+  function anacRangeLabel() {
+    return state.anacYrFrom === state.anacYrTo ? String(state.anacYrFrom) : `${state.anacYrFrom}–${state.anacYrTo}`;
+  }
+  function isFullAnacRange() {
+    return state.anacYrFrom <= ANAC_YEARS[0] && state.anacYrTo >= ANAC_YEARS[ANAC_YEARS.length - 1];
+  }
+  function inAnacRange(yr) {
+    if (!yr) return true;
+    return yr >= state.anacYrFrom && yr <= state.anacYrTo;
+  }
+
+  function projectEntityForRange(e) {
+    if (isFullAnacRange() || !e.byY) return e;
+    let cnt = 0, eur = 0, dEur = 0, cKn = 0, sbC = 0, sbE = 0, sbZ = 0, spC = 0, spE = 0, uC = 0, uE = 0, vC = 0, fC = 0;
+    for (let i = 0; i < ANAC_YEARS.length; i++) {
+      const y = ANAC_YEARS[i];
+      if (y < state.anacYrFrom || y > state.anacYrTo) continue;
+      const sl = e.byY[i];
+      if (!sl) continue;
+      cnt += sl[0]; eur += sl[1]; dEur += sl[2]; cKn += sl[3];
+      sbC += sl[4]; sbE += sl[5]; sbZ += sl[6]; spC += sl[7]; spE += sl[8];
+      uC += sl[9]; uE += sl[10]; vC += sl[11]; fC += sl[12];
+    }
+    if (cnt === 0) return null;
+    const dPct = +(100 * dEur / Math.max(eur, 1)).toFixed(1);
+    const sbP = cKn >= 3 ? +(100 * sbC / Math.max(cKn, 1)).toFixed(1) : 0;
+    let mask = 0, sc = 0;
+    if (spC > 0) { mask |= 1; sc += 3; }
+    if (sbC >= 3 && sbP >= 40 && sbE >= 500000) { mask |= 2; sc += 3; }
+    else if (sbZ >= 2 && sbE >= 500000) { mask |= 2; sc += 2; }
+    if (e.mask & 4) { mask |= 4; sc += 2; }
+    if (uE >= 500000 || (uC >= 3 && uE >= 200000)) { mask |= 8; sc += 2; }
+    if (vC >= 5) { mask |= 16; sc += 1; }
+    if (fC >= 2 || (dPct >= 80 && dEur >= 2000000 && cnt >= 10)) { mask |= 32; sc += 1; }
+    return { ...e, cnt, eur, dEur, dPct, sbC, sbE, sbP, sbZ, spC, spE, uC, uE, vC, fC, mask, sc };
+  }
+
+  function projectSupplierForRange(s) {
+    if (isFullAnacRange() || !s.byY) return s;
+    let cnt = 0, eur = 0, dEur = 0, sbC = 0, sbE = 0, uE = 0, vC = 0, sp = 0;
+    for (let i = 0; i < ANAC_YEARS.length; i++) {
+      const y = ANAC_YEARS[i];
+      if (y < state.anacYrFrom || y > state.anacYrTo) continue;
+      const sl = s.byY[i];
+      if (!sl) continue;
+      cnt += sl[0]; eur += sl[1]; dEur += sl[2]; sbC += sl[3]; sbE += sl[4]; uE += sl[5]; vC += sl[6]; sp += sl[7];
+    }
+    if (cnt === 0) return null;
+    const dPct = +(100 * dEur / Math.max(eur, 1)).toFixed(1);
+    return { ...s, cnt, eur, dEur, dPct, sbC, sbE, uE, vC, sp };
+  }
+
+  function projectSectorForRange(sec) {
+    if (!sec || isFullAnacRange() || !sec.byY) return sec;
+    let cigs = 0, eur = 0, dirCnt = 0, dirEur = 0, cKn = 0, sbCnt = 0, sbEur = 0, urgCnt = 0, urgEur = 0, varCnt = 0, spCnt = 0, spEur = 0;
+    for (let i = 0; i < ANAC_YEARS.length; i++) {
+      const y = ANAC_YEARS[i];
+      if (y < state.anacYrFrom || y > state.anacYrTo) continue;
+      const sl = sec.byY[i];
+      if (!sl) continue;
+      cigs += sl[0]; eur += sl[1]; dirCnt += sl[2]; dirEur += sl[3]; cKn += sl[4];
+      sbCnt += sl[5]; sbEur += sl[6]; urgCnt += sl[7]; urgEur += sl[8]; varCnt += sl[9]; spCnt += sl[10]; spEur += sl[11];
+    }
+    return {
+      ...sec, cigs, eur, dirCnt, dirEur,
+      dirPct: +(100 * dirEur / Math.max(eur, 1)).toFixed(1),
+      sbCnt, sbEur,
+      sbPct: cKn >= 3 ? +(100 * sbCnt / Math.max(cKn, 1)).toFixed(1) : 0,
+      urgCnt, urgEur, varCnt, spCnt, spEur
+    };
+  }
+
+  function renderAnacKPIs() {
+    const mt = RADAR.meta || {};
+    const grid = document.getElementById('anac-kpi-grid');
+    if (!grid) return;
+    let cigs = mt.analyzedCigs || 0, eur = mt.analyzedEur || 0, dirEur = mt.dirEur || 0;
+    let spClean = mt.splitsTotal || 0, spHigh = mt.splitsHigh || 0, spMed = mt.splitsMed || 0, spRec = mt.splitsRec || 0;
+    let sbCigs = mt.sbCigs || 0, sbEur = mt.sbEur || 0, urgCigs = mt.urgCigs || 0, urgEur = mt.urgEur || 0;
+    let varCigs = mt.varCigs || 0, aqExcl = mt.aqExcludedCigs || 0;
+    if (mt.byYear) {
+      cigs = eur = dirEur = spClean = spHigh = spMed = spRec = sbCigs = sbEur = urgCigs = urgEur = varCigs = aqExcl = 0;
+      for (const y of ANAC_YEARS) {
+        if (y < state.anacYrFrom || y > state.anacYrTo) continue;
+        const v = mt.byYear[String(y)];
+        if (!v) continue;
+        cigs += v.cigs || 0; eur += v.eur || 0; dirEur += v.dirEur || 0;
+        spClean += v.splitsClean || 0; spHigh += v.splitsHigh || 0; spMed += v.splitsMed || 0; spRec += v.splitsRec || 0;
+        sbCigs += v.sbCigs || 0; sbEur += v.sbEur || 0; urgCigs += v.urgCigs || 0; urgEur += v.urgEur || 0;
+        varCigs += v.varCigs || 0; aqExcl += v.aqExcl || 0;
+      }
+    }
+    const dirPct = +(100 * dirEur / Math.max(eur, 1)).toFixed(1);
+    const rng = anacRangeLabel();
+    grid.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Appalti ANAC analizzati (${rng})</div>
+        <div class="kpi-val">${fmtInt(cigs)} CIG</div>
+        <div class="kpi-note"><strong>${fmtInt(mt.entitiesTotal || 0)}</strong> enti pubblici · <strong>${fmtInt(mt.suppliersTotal || 0)}</strong> imprese (valore BDNCP: ${fmtEur(eur)})</div>
+      </div>
+      <div class="kpi-card warn">
+        <div class="kpi-label">Affidamenti senza gara (${rng})</div>
+        <div class="kpi-val">${fmtEur(dirEur)} <span style="font-size:15px; color:var(--warn);">(${dirPct}%)</span></div>
+        <div class="kpi-note">Esclusi ${fmtInt(aqExcl)} ordini da Accordi Quadro / Convenzioni ANAC</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Diretti ripetuti RF1 (${rng})</div>
+        <div class="kpi-val">${fmtInt(spClean)}</div>
+        <div class="kpi-note"><strong>${fmtInt(spHigh)} alta priorità</strong> · ${fmtInt(spMed)} media (esclusi ${fmtInt(spRec)} farmaci/carb.)</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Gare a offerente unico RF2 (${rng})</div>
+        <div class="kpi-val">${fmtInt(sbCigs)}</div>
+        <div class="kpi-note">Valore: <strong>${fmtEur(sbEur)}</strong> (gare competitive &ge; € 40k)</div>
+      </div>
+      <div class="kpi-card teal">
+        <div class="kpi-label">Somma / Estrema urgenza RF4 (${rng})</div>
+        <div class="kpi-val">${fmtEur(urgEur)}</div>
+        <div class="kpi-note">${fmtInt(urgCigs)} affidamenti in deroga · ${fmtInt(varCigs)} CIG con varianti</div>
+      </div>
+    `;
+  }
+
+  const ANAC_TAXONOMY = RADAR.taxonomy || [];
+  const SUBTYPE_LABEL_MAP = {};
+  for (const grp of ANAC_TAXONOMY) {
+    for (const ch of grp.children) SUBTYPE_LABEL_MAP[ch.id] = ch.label;
+  }
+
+  function getAnacEntityCatalog(sv) {
+    // Deduplicated entity list (cf -> { cf, n, t, st, g, r }) for the active subview (respecting Region)
+    const rg = state.anacReg;
+    const map = new Map();
+    const put = (cf, n, t, st, g, r) => {
+      if (!cf || (rg && r !== rg)) return;
+      if (!map.has(cf)) map.set(cf, { cf, n, t, st: st || 'ALTRO_ENTE', g: g || 'ALTRI', r: r || '' });
+    };
+    if (sv === 'entities') {
+      const rfBit = state.anacRfFilter ? Number(state.anacRfFilter) : 0;
+      for (const e of RADAR.entities) {
+        if (rfBit && !(e.mask & rfBit)) continue;
+        put(e.cf, e.n, e.t, e.st, e.g, e.r);
+      }
+    } else if (sv === 'macro') {
+      for (const x of (PUBFIN.macro || [])) put(x.cf, x.n, x.t, x.st, x.g, x.r);
+    } else if (sv === 'splits') {
+      const stf = state.anacSplitTier || 'clean';
+      for (const s of RADAR.splits) {
+        if (stf === 'clean' && s.tier === 'R') continue;
+        if (stf === 'H' && s.tier !== 'H') continue;
+        if (stf === 'lavori' && (s.tier === 'R' || s.og !== 'Lavori')) continue;
+        put(s.cfSa, s.sa, s.t, s.st, s.g, s.r);
+      }
+    } else if (sv === 'cases') {
+      for (const c of RADAR.cases) put(c.cfSa, c.sa, c.t, c.st, c.g, c.r);
+    }
+    return Array.from(map.values());
+  }
+
+  function matchesAnacEntityFilter(cf, st) {
+    if (state.anacSelectedCfs.size > 0) return state.anacSelectedCfs.has(cf);
+    if (state.anacSubtypes.size > 0) return state.anacSubtypes.has(st || 'ALTRO_ENTE');
+    return true;
+  }
+
+  function renderAnacTaxonomyUI() {
+    const sv = state.anacSubView;
+    const btn = document.getElementById('anac-tax-btn');
+    const lbl = document.getElementById('anac-tax-btn-lbl');
+    const chips = document.getElementById('anac-active-chips');
+    if (!btn || !lbl) return;
+
+    const nSub = state.anacSubtypes.size;
+    const nEnt = state.anacSelectedCfs.size;
+    btn.classList.toggle('has-filter', nSub > 0 || nEnt > 0);
+    if (nEnt > 0) {
+      lbl.textContent = nEnt === 1 ? '1 ente specifico selezionato' : `${nEnt} enti specifici selezionati`;
+    } else if (nSub > 0) {
+      const names = Array.from(state.anacSubtypes).slice(0, 2).map(id => SUBTYPE_LABEL_MAP[id] || id);
+      lbl.textContent = nSub <= 2 ? names.join(', ') : `${names[0]} + altri ${nSub - 1} sottotipi`;
+    } else {
+      lbl.textContent = 'Tutti gli enti pubblici (28 sottotipi)';
+    }
+
+    // Active removable chips bar
+    if (chips) {
+      const cat = getAnacEntityCatalog(sv);
+      const cfName = new Map(cat.map(x => [x.cf, x.n]));
+      const parts = [];
+      for (const st of state.anacSubtypes) {
+        parts.push(`<span class="tax-chip">${escHtml(SUBTYPE_LABEL_MAP[st] || st)} <button type="button" data-rm-st="${escHtml(st)}" title="Rimuovi">&times;</button></span>`);
+      }
+      for (const cf of state.anacSelectedCfs) {
+        parts.push(`<span class="tax-chip ent-chip">${escHtml((cfName.get(cf) || cf).slice(0, 42))} <button type="button" data-rm-cf="${escHtml(cf)}" title="Rimuovi">&times;</button></span>`);
+      }
+      if (parts.length) {
+        parts.push(`<button type="button" class="btn btn-outline btn-sm" id="tax-chips-reset" style="padding:2px 8px;font-size:11px;">Rimuovi tutti</button>`);
+        chips.innerHTML = parts.join('');
+        chips.classList.add('has-chips');
+        chips.querySelectorAll('button[data-rm-st]').forEach(b => {
+          b.onclick = () => { state.anacSubtypes.delete(b.dataset.rmSt); state.anacPage = 1; renderAppaltiTab(); };
+        });
+        chips.querySelectorAll('button[data-rm-cf]').forEach(b => {
+          b.onclick = () => { state.anacSelectedCfs.delete(b.dataset.rmCf); state.anacPage = 1; renderAppaltiTab(); };
+        });
+        const rst = document.getElementById('tax-chips-reset');
+        if (rst) rst.onclick = () => { state.anacSubtypes.clear(); state.anacSelectedCfs.clear(); state.anacPage = 1; renderAppaltiTab(); };
+      } else {
+        chips.innerHTML = '';
+        chips.classList.remove('has-chips');
+      }
+    }
+
+    const panel = document.getElementById('anac-tax-panel');
+    if (!panel || !panel.classList.contains('open')) return;
+
+    const catalog = getAnacEntityCatalog(sv);
+    const subCounts = {};
+    for (const x of catalog) subCounts[x.st] = (subCounts[x.st] || 0) + 1;
+
+    const subSum = document.getElementById('tax-sub-summary');
+    if (subSum) subSum.textContent = nSub ? `${nSub} selezionati` : 'Tutte';
+    const entSum = document.getElementById('tax-ent-summary');
+    if (entSum) entSum.textContent = nEnt ? `${nEnt} selezionati` : `${fmtInt(catalog.length)} disp.`;
+
+    // Render 2-level checkbox tree
+    const treeEl = document.getElementById('tax-tree');
+    if (treeEl) {
+      treeEl.innerHTML = ANAC_TAXONOMY.map(grp => {
+        const gCnt = grp.children.reduce((acc, ch) => acc + (subCounts[ch.id] || 0), 0);
+        const selCnt = grp.children.filter(ch => state.anacSubtypes.has(ch.id)).length;
+        const allChecked = selCnt === grp.children.length && grp.children.length > 0;
+        const exp = state.anacTaxExpanded.has(grp.id);
+        return `<div class="tax-group ${exp ? 'expanded' : ''}" data-grp="${grp.id}">
+          <div class="tax-group-head">
+            <button type="button" class="tax-exp-btn" data-exp="${grp.id}" aria-label="Espandi">${exp ? '&#9662;' : '&#9656;'}</button>
+            <label>
+              <input type="checkbox" class="tax-grp-chk" data-grp-chk="${grp.id}" ${allChecked ? 'checked' : ''} />
+              <span>${escHtml(grp.label)}</span>
+              <span class="tax-cnt">(${fmtInt(gCnt)})</span>
+            </label>
+          </div>
+          <div class="tax-children">
+            ${grp.children.map(ch => {
+              const cnt = subCounts[ch.id] || 0;
+              return `<label class="tax-sub ${cnt === 0 ? 'zero' : ''}">
+                <input type="checkbox" class="tax-sub-chk" data-sub-chk="${ch.id}" ${state.anacSubtypes.has(ch.id) ? 'checked' : ''} />
+                <span>${escHtml(ch.label)}</span>
+                <span class="tax-cnt">(${fmtInt(cnt)})</span>
+              </label>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('');
+
+      // Set indeterminate state on partially-selected parent checkboxes
+      for (const grp of ANAC_TAXONOMY) {
+        const selCnt = grp.children.filter(ch => state.anacSubtypes.has(ch.id)).length;
+        const cb = treeEl.querySelector(`input[data-grp-chk="${grp.id}"]`);
+        if (cb && selCnt > 0 && selCnt < grp.children.length) cb.indeterminate = true;
+      }
+
+      treeEl.querySelectorAll('button[data-exp]').forEach(b => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const gid = b.dataset.exp;
+          if (state.anacTaxExpanded.has(gid)) state.anacTaxExpanded.delete(gid);
+          else state.anacTaxExpanded.add(gid);
+          renderAnacTaxonomyUI();
+        };
+      });
+      treeEl.querySelectorAll('input[data-grp-chk]').forEach(cb => {
+        cb.onchange = () => {
+          const grp = ANAC_TAXONOMY.find(g => g.id === cb.dataset.grpChk);
+          if (!grp) return;
+          for (const ch of grp.children) {
+            if (cb.checked) state.anacSubtypes.add(ch.id);
+            else state.anacSubtypes.delete(ch.id);
+          }
+          state.anacPage = 1;
+          renderAppaltiTab();
+        };
+      });
+      treeEl.querySelectorAll('input[data-sub-chk]').forEach(cb => {
+        cb.onchange = () => {
+          const sid = cb.dataset.subChk;
+          if (cb.checked) state.anacSubtypes.add(sid);
+          else state.anacSubtypes.delete(sid);
+          state.anacPage = 1;
+          renderAppaltiTab();
+        };
+      });
+    }
+
+    // Render right column: individual specific entities picker
+    const listEl = document.getElementById('tax-ent-list');
+    if (listEl) {
+      const q = normTxt((state.anacTaxEntSearch || '').trim());
+      let pool = catalog.filter(x => state.anacSubtypes.size === 0 || state.anacSubtypes.has(x.st) || state.anacSelectedCfs.has(x.cf));
+      if (q) {
+        pool = pool
+          .map(x => ({ x, r: textMatchRank(x.n, q, `${x.cf} ${x.t} ${x.r}`) }))
+          .filter(o => o.r < 99)
+          .sort((a, b) => (state.anacSelectedCfs.has(b.x.cf) - state.anacSelectedCfs.has(a.x.cf)) || a.r - b.r || a.x.n.localeCompare(b.x.n))
+          .map(o => o.x);
+      } else {
+        pool.sort((a, b) => (state.anacSelectedCfs.has(b.cf) - state.anacSelectedCfs.has(a.cf)) || a.n.localeCompare(b.n));
+      }
+      const maxShow = 120;
+      const shown = pool.slice(0, maxShow);
+      listEl.innerHTML = shown.length
+        ? shown.map(x => {
+            const chk = state.anacSelectedCfs.has(x.cf);
+            return `<label class="tax-ent-item ${chk ? 'checked' : ''}">
+              <input type="checkbox" data-ent-cf="${escHtml(x.cf)}" ${chk ? 'checked' : ''} />
+              <span><strong>${escHtml(x.n)}</strong><span class="tax-ent-meta">${escHtml(x.t)}${x.r ? ' · ' + escHtml(x.r) : ''} · CF ${escHtml(x.cf)}</span></span>
+            </label>`;
+          }).join('') + (pool.length > maxShow ? `<div style="font-size:11px;color:var(--subtle);padding:6px 4px;text-align:center;">Mostrati i primi ${maxShow} di ${fmtInt(pool.length)} enti — usa la casella sopra per cercare un ente specifico.</div>` : '')
+        : '<div style="font-size:12px;color:var(--subtle);padding:12px;text-align:center;">Nessun ente corrisponde ai filtri.</div>';
+
+      listEl.querySelectorAll('input[data-ent-cf]').forEach(cb => {
+        cb.onchange = () => {
+          const cf = cb.dataset.entCf;
+          if (cb.checked) state.anacSelectedCfs.add(cf);
+          else state.anacSelectedCfs.delete(cf);
+          state.anacPage = 1;
+          renderAppaltiTab();
+        };
+      });
+    }
+  }
+
+  const ANAC_SORT_SPECS = {
+    entities: {
+      n: { t: 's', g: e => e.n }, t: { t: 's', g: e => e.t }, r: { t: 's', g: e => e.r },
+      sc: { t: 'n', g: e => e.sc }, eur: { t: 'n', g: e => e.eur }, dPct: { t: 'n', g: e => e.dPct },
+      sbC: { t: 'n', g: e => e.sbC }, spE: { t: 'n', g: e => e.spE }, uE: { t: 'n', g: e => e.uE },
+      mask: { t: 'n', g: e => e.sc }
+    },
+    macro: {
+      n: { t: 's', g: x => x.n }, t: { t: 's', g: x => x.t }, r: { t: 's', g: x => x.r },
+      risk: { t: 'n', g: x => x.risk }, totU: { t: 'n', g: x => x.totU },
+      tmr25: { t: 'n', g: x => x.tmr25 }, deb25: { t: 'n', g: x => x.deb25 },
+      l1: { t: 'n', g: x => x.l1 > 0 ? x.l1 : x.nacPct }, anacMask: { t: 'n', g: x => x.anacMask }
+    },
+    splits: {
+      tier: { t: 'n', g: s => (s.tier === 'H' ? 3 : (s.tier === 'M' ? 2 : 1)) * 1000 + (s.near || 0) },
+      sa: { t: 's', g: s => s.sa }, r: { t: 's', g: s => s.r }, w: { t: 's', g: s => s.w },
+      yr: { t: 'n', g: s => s.yr }, og: { t: 's', g: s => s.og }, cnt: { t: 'n', g: s => s.cnt },
+      tot: { t: 'n', g: s => s.tot }, max: { t: 'n', g: s => s.max }, ogg: { t: 's', g: s => s.ogg }
+    },
+    suppliers: {
+      n: { t: 's', g: s => s.n }, cnt: { t: 'n', g: s => s.cnt }, ents: { t: 'n', g: s => s.ents },
+      eur: { t: 'n', g: s => s.eur }, dPct: { t: 'n', g: s => s.dPct }, sp: { t: 'n', g: s => s.sp },
+      sbC: { t: 'n', g: s => s.sbC }, uE: { t: 'n', g: s => s.uE },
+      topE: { t: 's', g: s => (s.topE && s.topE[0]) ? s.topE[0][1] : '' }
+    },
+    cases: {
+      cat: { t: 's', g: c => c.cat }, yr: { t: 'n', g: c => c.yr }, sa: { t: 's', g: c => c.sa },
+      r: { t: 's', g: c => c.r }, w: { t: 's', g: c => c.w }, imp: { t: 'n', g: c => c.imp },
+      ogg: { t: 's', g: c => c.ogg }, cig: { t: 's', g: c => c.cig }
+    },
+    sec_cigs: {
+      tag: { t: 's', g: c => c.tag }, sa: { t: 's', g: c => c.sa }, r: { t: 's', g: c => c.r },
+      w: { t: 's', g: c => c.w }, yr: { t: 'n', g: c => c.yr }, imp: { t: 'n', g: c => c.imp },
+      ogg: { t: 's', g: c => c.ogg }
+    },
+    sec_splits: {
+      sa: { t: 's', g: s => s.sa }, r: { t: 's', g: s => s.r }, w: { t: 's', g: s => s.w },
+      yr: { t: 'n', g: s => s.yr }, ng: { t: 'n', g: s => s.ng }, tot: { t: 'n', g: s => s.tot },
+      max: { t: 'n', g: s => s.max }, ogg: { t: 's', g: s => s.ogg }
+    },
+    sec_ents: {
+      n: { t: 's', g: e => e.n }, t: { t: 's', g: e => e.t }, r: { t: 's', g: e => e.r },
+      cnt: { t: 'n', g: e => e.cnt }, eur: { t: 'n', g: e => e.eur }, dPct: { t: 'n', g: e => e.dPct },
+      sbC: { t: 'n', g: e => e.sbC }
+    },
+    sec_sups: {
+      n: { t: 's', g: s => s.n }, topE: { t: 's', g: s => s.topE || '' }, cnt: { t: 'n', g: s => s.cnt },
+      ents: { t: 'n', g: s => s.ents }, eur: { t: 'n', g: s => s.eur }, dPct: { t: 'n', g: s => s.dPct },
+      sbC: { t: 'n', g: s => s.sbC }
+    },
+    sec_regs: {
+      r: { t: 's', g: r => r.r }, cnt: { t: 'n', g: r => r.cnt }, eur: { t: 'n', g: r => r.eur },
+      dPct: { t: 'n', g: r => r.dPct }, sbPct: { t: 'n', g: r => r.sbPct }
+    }
+  };
+
+  function applyAnacSort(viewKey, rows) {
+    const st = state.anacSort[viewKey];
+    if (!st || !st.col) return rows;
+    const spec = (ANAC_SORT_SPECS[viewKey] || {})[st.col];
+    if (!spec) return rows;
+    const dir = st.dir === 'asc' ? 1 : -1;
+    const copy = rows.slice();
+    copy.sort((a, b) => {
+      const va = spec.g(a), vb = spec.g(b);
+      const na = va == null || va === '', nb = vb == null || vb === '';
+      if (na && nb) return 0;
+      if (na) return 1;
+      if (nb) return -1;
+      if (spec.t === 's') return dir * String(va).localeCompare(String(vb), 'it', { sensitivity: 'base' });
+      return dir * (Number(va) - Number(vb));
+    });
+    return copy;
+  }
+
+  function thS(viewKey, col, label, cls, title) {
+    const st = state.anacSort[viewKey];
+    const active = st && st.col === col;
+    const arrow = active ? (st.dir === 'asc' ? '▲' : '▼') : '⇅';
+    const clsAll = [cls || '', active ? 'sort-active' : ''].filter(Boolean).join(' ');
+    const titleAttr = title ? ` title="${escHtml(title)}"` : '';
+    return `<th${clsAll ? ` class="${clsAll}"` : ''} data-asort="${col}" data-aview="${viewKey}"${titleAttr}>${label}<span class="sort-ind">${arrow}</span></th>`;
+  }
+
+  function bindAnacSortHeaders(container) {
+    container.querySelectorAll('th[data-asort]').forEach(th => {
+      th.onclick = () => {
+        const vk = th.dataset.aview;
+        const col = th.dataset.asort;
+        const spec = (ANAC_SORT_SPECS[vk] || {})[col];
+        const cur = state.anacSort[vk];
+        if (cur && cur.col === col) {
+          cur.dir = cur.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.anacSort[vk] = { col, dir: (spec && spec.t === 's') ? 'asc' : 'desc' };
+        }
+        state.anacPage = 1;
+        renderAppaltiTab();
+      };
+    });
+  }
+
+  function getFilteredAnacData() {
+    const sv = state.anacSubView;
+    const q = normTxt(state.anacSearch.trim());
+    const rg = state.anacReg;
+    const rfBit = state.anacRfFilter ? Number(state.anacRfFilter) : 0;
+
+    const rankAndReturn = (arr, getPrimary, getSecondary) => {
+      if (!q) return arr;
+      return arr
+        .map((item, idx) => ({ item, idx, r: textMatchRank(getPrimary(item), q, getSecondary(item)) }))
+        .filter(x => x.r < 99)
+        .sort((a, b) => a.r - b.r || a.idx - b.idx)
+        .map(x => x.item);
+    };
+
+    if (sv === 'entities') {
+      const base = [];
+      for (const rawE of RADAR.entities) {
+        if (!matchesAnacEntityFilter(rawE.cf, rawE.st)) continue;
+        if (rg && rawE.r !== rg) continue;
+        const e = projectEntityForRange(rawE);
+        if (!e) continue;
+        if (rfBit && !(e.mask & rfBit)) continue;
+        base.push(e);
+      }
+      if (!isFullAnacRange()) {
+        base.sort((a, b) => (b.sc - a.sc) || ((b.spE + b.sbE + b.uE) - (a.spE + a.sbE + a.uE)) || (b.eur - a.eur));
+      }
+      return applyAnacSort('entities', rankAndReturn(base, e => e.n, e => `${e.cf} ${e.t} ${e.r} ${e.p} ${e.t1N}`));
+    }
+    if (sv === 'macro') {
+      const base = (PUBFIN.macro || []).filter(x => {
+        if (!matchesAnacEntityFilter(x.cf, x.st)) return false;
+        if (rg && x.r !== rg) return false;
+        return true;
+      });
+      return applyAnacSort('macro', rankAndReturn(base, x => x.n, x => `${x.cf} ${x.t} ${x.r} ${x.p}`));
+    }
+    if (sv === 'splits') {
+      const st = state.anacSplitTier || 'clean';
+      const base = RADAR.splits.filter(s => {
+        if (!inAnacRange(s.yr)) return false;
+        if (st === 'clean' && s.tier === 'R') return false;
+        if (st === 'H' && s.tier !== 'H') return false;
+        if (st === 'lavori' && (s.tier === 'R' || s.og !== 'Lavori')) return false;
+        if (!matchesAnacEntityFilter(s.cfSa, s.st)) return false;
+        if (rg && s.r !== rg) return false;
+        return true;
+      });
+      return applyAnacSort('splits', rankAndReturn(base, s => `${s.sa} ${s.w}`, s => `${s.cfSa} ${s.cfW} ${s.r} ${s.ogg} ${s.cig}`));
+    }
+    if (sv === 'suppliers') {
+      const base = [];
+      for (const rawS of RADAR.suppliers) {
+        const s = projectSupplierForRange(rawS);
+        if (s) base.push(s);
+      }
+      if (!isFullAnacRange()) {
+        base.sort((a, b) => (b.sp - a.sp) || (b.eur - a.eur));
+      }
+      return applyAnacSort('suppliers', rankAndReturn(base, s => s.n, s => `${s.cf} ${s.topE.map(x => `${x[1]} ${x[3]}`).join(' ')}`));
+    }
+    // cases
+    const baseCases = RADAR.cases.filter(c => {
+      if (!inAnacRange(c.yr)) return false;
+      if (!matchesAnacEntityFilter(c.cfSa, c.st)) return false;
+      if (rg && c.r !== rg) return false;
+      return true;
+    });
+    return applyAnacSort('cases', rankAndReturn(baseCases, c => `${c.sa} ${c.w}`, c => `${c.cig} ${c.ogg} ${c.why} ${c.r}`));
+  }
+
+  function openAnacEntityDrawer(e) {
+    if (e.cid) { openDrawerById(e.cid); return; }
+    state.currentDrawerMuni = null;
+    ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    document.getElementById('dr-title').textContent = e.n;
+    document.getElementById('dr-meta').textContent = `${e.t} · ${e.r}${e.p ? ' (' + e.p + ')' : ''} · CF: ${e.cf}`;
+    document.getElementById('dr-badges').innerHTML = `<span class="badge b-slate">Rischio Appalti: ${e.sc}</span> ${rfBadgesHtml(e.mask)}`;
+
+    const q = encodeURIComponent(`"${e.n}" "ANAC" OR "appalti" OR "Corte dei Conti"`);
+    document.getElementById('dr-ext-links').innerHTML = `
+      <a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/appalti/?cf=${encodeURIComponent(e.cf)}" target="_blank" rel="noopener">Portale ANAC BDNCP &nearr;</a>
+      <a class="ext-link" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Cerca atti &amp; Corte Conti &nearr;</a>
+    `;
+
+    const top3Html = e.top3 && e.top3.length ? `<table class="bench-tbl">
+      <thead><tr><th>Fornitore aggiudicatario (CF / P.IVA)</th><th class="num">Contratti</th><th class="num">Importo</th><th class="num">Quota ente</th></tr></thead>
+      <tbody>${e.top3.map(s => `<tr><td><strong>${escHtml(s[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s[0])}</span></td><td class="num">${s[2]}</td><td class="num"><strong>${fmtEur(s[3])}</strong></td><td class="num">${s[4]}%</td></tr>`).join('')}</tbody>
+    </table>` : '<div class="empty-state">Nessun aggiudicatario associato.</div>';
+
+    const spHtml = e.spEx && e.spEx.length ? `<div class="callout-box confermato">
+      <strong>Affidamenti diretti ripetuti sopra soglia annua (RF1: ${e.spC} casi per ${fmtEur(e.spE)})</strong>
+      ${e.spEx.map(x => `<div style="margin-top:6px; font-size:12px;">• <strong>${escHtml(x[1])}</strong> (${escHtml(x[0])}) — ${x[4]} affidamenti ${escHtml(x[3])} nel ${x[2]} = <strong>${fmtEur(x[5])}</strong> (max singolo ${fmtEur(x[6])})<br/><span style="color:var(--muted);">${escHtml(x[7])}</span></div>`).join('')}
+    </div>` : '';
+
+    const pccE = PUBFIN.pccByCf[e.cf] || null; // [tmp25, tmr25, pct25, deb25, tmp24, tmr24, deb24, debNote]
+    const pccCard = pccE ? `<div class="diag-card ${(pccE[1] >= 15 || (pccE[3] || 0) >= 5000000) ? 'alert' : 'ok'}" style="grid-column: span 2;">
+      <div class="diag-title">Tempi di pagamento &amp; Debito fornitori scaduto (MEF-RGS PCC 2025)</div>
+      <div class="diag-val">${pccE[1] != null ? `TMR ${pccE[1] >= 0 ? '+' : ''}${pccE[1].toFixed(1)} gg (TMP ${pccE[0] != null ? pccE[0].toFixed(1) + ' gg' : 'n/d'})` : 'Tempi n/d'} · Debito scaduto: ${pccE[3] != null ? fmtEur(pccE[3]) : 'n/d'}</div>
+      <div class="diag-sub">Pagato 2025: ${pccE[2] != null ? pccE[2].toFixed(1) + '%' : 'n/d'} · 2024: ${pccE[5] != null ? (pccE[5] >= 0 ? '+' : '') + pccE[5].toFixed(0) + ' gg' : 'n/d'} / Debito ${pccE[6] != null ? fmtEur(pccE[6]) : 'n/d'}</div>
+      <div class="diag-explain">Dati ufficiali MEF-RGS Piattaforma Crediti Commerciali su quanto l'ente paga in ritardo i propri fornitori e quante fatture sono rimaste scadute al 31/12/2025.</div>
+    </div>` : '';
+
+    document.getElementById('dr-body').innerHTML = `
+      <div class="section-intro" style="margin-bottom:0;">
+        <strong>Scheda Stazione Appaltante (ANAC BDNCP 2025–2026):</strong> riepiloga gli appalti pubblici (&ge; € 5.000) assegnati da questo ente e i relativi campanelli d'allarme di trasparenza. I red flag sono indicatori statistici di rischio da riscontrare sempre sulle determine ufficiali dell'ente.
+      </div>
+      ${spHtml}
+      <div class="diag-grid">
+        ${pccCard}
+        <div class="diag-card"><div class="diag-title">Appalti analizzati (2025–26, &ge; € 5k)</div><div class="diag-val">${fmtInt(e.cnt)} CIG · ${fmtEur(e.eur)}</div><div class="diag-sub">PNRR/PNC: ${fmtEur(e.pnrr || 0)}</div></div>
+        <div class="diag-card ${e.dPct >= 75 ? 'alert' : 'ok'}"><div class="diag-title">Affidamenti senza gara (diretti/neg.)</div><div class="diag-val">${e.dPct}% (${fmtEur(e.dEur)})</div><div class="diag-sub">Esclusi Consip, Accordi Quadro e In-House</div></div>
+        <div class="diag-card ${e.mask & 2 ? 'alert' : 'ok'}"><div class="diag-title">Gare a offerente unico (RF2)</div><div class="diag-val">${fmtInt(e.sbC)} gare (${e.sbP}%)</div><div class="diag-sub">Valore: ${fmtEur(e.sbE)} · Ribasso &le;1%: ${e.sbZ}</div></div>
+        <div class="diag-card ${e.mask & 8 ? 'alert' : 'ok'}"><div class="diag-title">Somma / Estrema urgenza (RF4)</div><div class="diag-val">${fmtInt(e.uC)} contratti · ${fmtEur(e.uE)}</div><div class="diag-sub">Varianti: ${fmtInt(e.vC)} CIG · Bandi lampo &le;10gg: ${fmtInt(e.fC)}</div></div>
+      </div>
+      <div>
+        <div class="card-title" style="margin-bottom:6px;">Top 3 imprese aggiudicatarie su questo ente (2025–2026)</div>
+        ${top3Html}
+      </div>
+    `;
+    document.getElementById('drawer-backdrop').classList.add('open');
+  }
+
+  function openAnacSupplierDrawer(s) {
+    state.currentDrawerMuni = null;
+    ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    document.getElementById('dr-title').textContent = s.n;
+    document.getElementById('dr-meta').textContent = `Operatore Economico (persona giuridica) · P.IVA / CF: ${s.cf} · Presente in ${fmtInt(s.ents)} enti pubblici`;
+    document.getElementById('dr-badges').innerHTML = `
+      <span class="badge b-slate">${fmtInt(s.cnt)} contratti ANAC · ${fmtEur(s.eur)}</span>
+      <span class="badge b-slate">${fmtInt(s.ents)} enti committenti</span>
+    `;
+    document.getElementById('dr-ext-links').innerHTML = `
+      <a class="ext-link" href="https://dati.anticorruzione.it/opendata" target="_blank" rel="noopener">Portale Open Data ANAC &nearr;</a>
+    `;
+
+    const entsHtml = s.topE && s.topE.length ? `<table class="bench-tbl">
+      <thead><tr><th>Ente pubblico committente</th><th>Tipologia / Regione</th><th class="num">Contratti</th><th class="num">Importo</th></tr></thead>
+      <tbody>${s.topE.map(x => `<tr><td><strong>${escHtml(x[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(x[0])}</span></td><td>${escHtml(x[2])}<br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(x[3])}</span></td><td class="num">${x[4]}</td><td class="num"><strong>${fmtEur(x[5])}</strong></td></tr>`).join('')}</tbody>
+    </table>` : '';
+
+    document.getElementById('dr-body').innerHTML = `
+      <div class="section-intro" style="margin-bottom:0;">
+        <strong>Scheda Operatore Economico (dati ufficiali ANAC BDNCP — licenza CC BY 4.0):</strong> riepilogo puramente statistico dei contratti pubblici aggiudicati nel periodo osservato. <em>Nota: la procedura di gara o affidamento è scelta esclusivamente dalla stazione appaltante pubblica e può rispondere a requisiti tecnici, d'urgenza o di mercato pienamente legittimi.</em>
+      </div>
+      <div class="diag-grid">
+        <div class="diag-card"><div class="diag-title">Totale aggiudicato (&ge; € 5k)</div><div class="diag-val">${fmtEur(s.eur)}</div><div class="diag-sub">${fmtInt(s.cnt)} contratti in ${fmtInt(s.ents)} enti pubblici</div></div>
+        <div class="diag-card"><div class="diag-title">Quota affidamenti diretti / negoziati</div><div class="diag-val">${s.dPct}% (${fmtEur(s.dEur)})</div><div class="diag-sub">Esclusi Accordi Quadro e Convenzioni Consip</div></div>
+        <div class="diag-card"><div class="diag-title">Gare competitive con 1 offerente</div><div class="diag-val">${fmtInt(s.sbC)} gare · ${fmtEur(s.sbE)}</div><div class="diag-sub">Procedure competitive &ge; € 40k</div></div>
+        <div class="diag-card"><div class="diag-title">Somma urgenza &amp; Varianti</div><div class="diag-val">Urgenza: ${fmtEur(s.uE)}</div><div class="diag-sub">CIG con varianti registrate: <strong>${fmtInt(s.vC)}</strong></div></div>
+      </div>
+      <div>
+        <div class="card-title" style="margin-bottom:6px;">Principali enti pubblici committenti</div>
+        ${entsHtml}
+      </div>
+    `;
+    document.getElementById('drawer-backdrop').classList.add('open');
+  }
+
+  function getActiveSector() {
+    const list = SECTORS_DATA.sectors || [];
+    return list.find(s => s.id === state.anacSectorId) || list[0] || null;
+  }
+
+  function getFilteredSectorRows(sec, subOverride) {
+    if (!sec) return [];
+    const sub = subOverride || state.anacSectorSub || 'cigs';
+    const rg = state.anacReg;
+    const q = normTxt(state.anacSearch.trim());
+    const filterAndRank = (arr, getP, getS, getReg) => {
+      const regOk = rg ? arr.filter(x => getReg(x) === rg) : arr;
+      if (!q) return regOk;
+      return regOk
+        .map((item, idx) => ({ item, idx, r: textMatchRank(getP(item), q, getS(item)) }))
+        .filter(x => x.r < 99)
+        .sort((a, b) => a.r - b.r || a.idx - b.idx)
+        .map(x => x.item);
+    };
+    if (sub === 'cigs') return applyAnacSort('sec_cigs', filterAndRank((sec.cigsTop || []).filter(c => inAnacRange(c.yr)), c => `${c.sa} ${c.w} ${c.ogg}`, c => `${c.cig} ${c.tag} ${c.r} ${c.t}`, c => c.r));
+    if (sub === 'splits') return applyAnacSort('sec_splits', filterAndRank((sec.splits || []).filter(s => inAnacRange(s.yr)), s => `${s.sa} ${s.w}`, s => `${s.cfSa} ${s.cfW} ${s.ogg} ${s.cig} ${s.r}`, s => s.r));
+    if (sub === 'ents') return applyAnacSort('sec_ents', filterAndRank(sec.ents || [], e => e.n, e => `${e.cf} ${e.t} ${e.r}`, e => e.r));
+    if (sub === 'sups') {
+      const regOk = rg ? (sec.sups || []).filter(s => (s.regs && s.regs.includes(rg)) || s.r === rg) : (sec.sups || []);
+      const filtered = !q ? regOk : regOk
+        .map((item, idx) => ({ item, idx, r: textMatchRank(item.n, q, `${item.cf} ${item.topE || ''} ${(item.regs || []).join(' ')} ${item.r || ''}`) }))
+        .filter(x => x.r < 99)
+        .sort((a, b) => a.r - b.r || a.idx - b.idx)
+        .map(x => x.item);
+      return applyAnacSort('sec_sups', filtered);
+    }
+    return applyAnacSort('sec_regs', filterAndRank(sec.regs || [], r => r.r, () => '', r => r.r));
+  }
+
+  function renderSectorsView(slot) {
+    const list = (SECTORS_DATA.sectors || []).map(projectSectorForRange);
+    if (!list.length) {
+      slot.innerHTML = '<div class="empty-state">Dati dei settori tematici non disponibili.</div>';
+      return;
+    }
+    const rawSec = getActiveSector();
+    const sec = projectSectorForRange(rawSec);
+    const sub = state.anacSectorSub || 'cigs';
+    const rows = getFilteredSectorRows(sec);
+    const rng = anacRangeLabel();
+
+    const cardsHtml = `<div class="sector-grid">${list.map(s => `
+      <div class="sector-card ${s.id === sec.id ? 'active' : ''}" data-sec-id="${escHtml(s.id)}">
+        <div class="sector-card-title">${escHtml(s.name)}</div>
+        <div class="sector-card-eur">${fmtEur(s.eur)}</div>
+        <div class="sector-card-meta">
+          <span><strong>${fmtInt(s.cigs)}</strong> CIG</span>
+          <span>Senza gara: <strong>${s.dirPct}%</strong></span>
+          <span>RF1: <strong style="color:${s.spCnt ? 'var(--danger)' : 'inherit'};">${fmtInt(s.spCnt)}</strong></span>
+        </div>
+      </div>`).join('')}</div>`;
+
+    const subTabsHtml = `
+      <div class="seg-control" id="sector-sub-ctrl" style="margin-bottom:12px;">
+        <button class="seg-btn ${sub === 'cigs' ? 'active' : ''}" data-ss="cigs">Appalti &amp; Anomalie (${getFilteredSectorRows(sec, 'cigs').length})</button>
+        <button class="seg-btn ${sub === 'splits' ? 'active' : ''}" data-ss="splits">Diretti ripetuti RF1 (${getFilteredSectorRows(sec, 'splits').length})</button>
+        <button class="seg-btn ${sub === 'ents' ? 'active' : ''}" data-ss="ents">Principali Enti (${getFilteredSectorRows(sec, 'ents').length})</button>
+        <button class="seg-btn ${sub === 'sups' ? 'active' : ''}" data-ss="sups">Imprese / Cooperative (${getFilteredSectorRows(sec, 'sups').length})</button>
+        <button class="seg-btn ${sub === 'regs' ? 'active' : ''}" data-ss="regs">Per Regione (${getFilteredSectorRows(sec, 'regs').length})</button>
+      </div>`;
+
+    let tblHtml = '';
+    if (!rows.length) {
+      tblHtml = '<div class="empty-state">Nessun record trovato in questo settore con i filtri correnti (prova a rimuovere il filtro Regione o ricerca).</div>';
+    } else if (sub === 'cigs') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sec_cigs', 'tag', 'Segnale')}${thS('sec_cigs', 'sa', 'Ente Appaltante')}${thS('sec_cigs', 'r', 'Regione')}${thS('sec_cigs', 'w', 'Impresa / Cooperativa')}
+          ${thS('sec_cigs', 'yr', 'Anno', 'num')}${thS('sec_cigs', 'imp', 'Importo', 'num')}${thS('sec_cigs', 'ogg', 'Oggetto &amp; CIG ANAC')}
+        </tr></thead>
+        <tbody>${rows.map(c => {
+          const bCls = c.tag.includes('1-Offerente') || c.tag.includes('1 offerente') ? 'b-red' : (c.tag.includes('Urgenza') ? 'b-amber' : (c.tag.includes('soglia') ? 'b-purple' : 'b-slate'));
+          return `<tr data-cid="${escHtml(c.cid || '')}">
+            <td><span class="badge ${bCls}">${escHtml(c.tag)}</span></td>
+            <td><strong>${escHtml(c.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(c.t)}</span></td>
+            <td>${escHtml(c.r)}</td>
+            <td>${escHtml(c.w)}</td>
+            <td class="num">${c.yr}</td>
+            <td class="num"><strong>${fmtEur(c.imp)}</strong></td>
+            <td style="max-width:280px;font-size:11.5px;">${escHtml(c.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="color:var(--navy-700);font-weight:700;">[${escHtml(c.cig)} &nearr;]</a></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+    } else if (sub === 'splits') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sec_splits', 'sa', 'Ente Pubblico')}${thS('sec_splits', 'r', 'Regione')}${thS('sec_splits', 'w', 'Impresa / Cooperativa (P.IVA)')}
+          ${thS('sec_splits', 'yr', 'Anno', 'num')}${thS('sec_splits', 'ng', 'Procedure', 'num')}${thS('sec_splits', 'tot', 'Totale Sforato', 'num')}${thS('sec_splits', 'max', 'Max Singolo', 'num')}${thS('sec_splits', 'ogg', 'Oggetto &amp; CIG')}
+        </tr></thead>
+        <tbody>${rows.map(s => `<tr data-cid="${escHtml(s.cid || '')}">
+          <td><strong>${escHtml(s.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.t)}</span></td>
+          <td>${escHtml(s.r)}</td>
+          <td><strong>${escHtml(s.w)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.cfW)}</span></td>
+          <td class="num">${s.yr}</td>
+          <td class="num"><strong style="color:var(--danger);">${s.ng}×</strong>${s.near ? `<br/><span style="font-size:10px;color:var(--subtle);">${s.near}× &ge;80%</span>` : ''}${s.span >= 0 ? `<br/><span style="font-size:10px;color:var(--subtle);">in ${s.span} gg</span>` : ''}</td>
+          <td class="num"><strong style="color:var(--danger);">${fmtEur(s.tot)}</strong></td>
+          <td class="num">${fmtEur(s.max)}</td>
+          <td style="max-width:260px;font-size:11.5px;">${escHtml(s.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(s.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="color:var(--navy-700);font-weight:700;">[${escHtml(s.cig)} &nearr;]</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (sub === 'ents') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sec_ents', 'n', 'Ente Pubblico')}${thS('sec_ents', 't', 'Tipologia')}${thS('sec_ents', 'r', 'Regione')}
+          ${thS('sec_ents', 'cnt', 'N° CIG nel settore', 'num')}${thS('sec_ents', 'eur', 'Spesa 2019–26', 'num')}${thS('sec_ents', 'dPct', '% Senza gara', 'num')}${thS('sec_ents', 'sbC', 'Gare 1-Offerente', 'num')}
+        </tr></thead>
+        <tbody>${rows.map(e => `<tr data-cid="${escHtml(e.cid || '')}">
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num">${fmtInt(e.cnt)}</td>
+          <td class="num"><strong>${fmtEur(e.eur)}</strong></td>
+          <td class="num">${e.dPct >= 60 ? `<strong style="color:var(--danger);">${e.dPct}%</strong>` : e.dPct + '%'}</td>
+          <td class="num">${e.sbC ? `<strong>${e.sbC}</strong> (${e.sbP}%)` : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (sub === 'sups') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sec_sups', 'n', 'Impresa / Cooperativa (P.IVA)')}${thS('sec_sups', 'topE', 'Principale Ente &amp; Regioni')}${thS('sec_sups', 'cnt', 'Contratti', 'num')}${thS('sec_sups', 'ents', 'Enti', 'num')}
+          ${thS('sec_sups', 'eur', 'Totale Vinto', 'num')}${thS('sec_sups', 'dPct', '% Senza gara', 'num')}${thS('sec_sups', 'sbC', 'Vinte 1-Offerente', 'num')}
+        </tr></thead>
+        <tbody>${rows.map(s => `<tr>
+          <td><strong>${escHtml(s.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.cf)}</span></td>
+          <td style="font-size:11.5px;"><strong>${escHtml(s.topE || '—')}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml((s.regs && s.regs.length ? s.regs.join(', ') : (s.r || '')))}</span></td>
+          <td class="num">${fmtInt(s.cnt)}</td>
+          <td class="num">${fmtInt(s.ents)}</td>
+          <td class="num"><strong>${fmtEur(s.eur)}</strong></td>
+          <td class="num">${s.dPct >= 70 ? `<strong style="color:var(--danger);">${s.dPct}%</strong>` : s.dPct + '%'}</td>
+          <td class="num">${s.sbC ? `<strong style="color:var(--danger);">${fmtInt(s.sbC)}</strong>` : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('sec_regs', 'r', 'Regione / Sezione')}${thS('sec_regs', 'cnt', 'Appalti (CIG)', 'num')}${thS('sec_regs', 'eur', 'Spesa 2019–26', 'num')}
+          ${thS('sec_regs', 'dPct', '% Senza gara (escl. AQ)', 'num')}${thS('sec_regs', 'sbPct', '% Gare a 1 Offerente', 'num')}
+        </tr></thead>
+        <tbody>${rows.map(r => `<tr>
+          <td><strong>${escHtml(r.r)}</strong></td>
+          <td class="num">${fmtInt(r.cnt)}</td>
+          <td class="num"><strong>${fmtEur(r.eur)}</strong></td>
+          <td class="num">${r.dPct >= 50 ? `<strong style="color:var(--danger);">${r.dPct}%</strong>` : r.dPct + '%'}</td>
+          <td class="num">${r.sbPct >= 50 ? `<strong style="color:var(--danger);">${r.sbPct}%</strong>` : r.sbPct + '%'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `${cardsHtml}
+      <div class="sector-detail-box">
+        <div class="sector-detail-head">
+          <div>
+            <h3>${escHtml(sec.name)}</h3>
+            <p>${escHtml(sec.desc)}</p>
+          </div>
+        </div>
+        <div class="sector-kpis">
+          <div class="sector-kpi"><div class="sector-kpi-l">Spesa ${rng} (&ge; € 5k)</div><div class="sector-kpi-v">${fmtEur(sec.eur)}</div><div class="sector-kpi-s">${fmtInt(sec.cigs)} appalti CIG</div></div>
+          <div class="sector-kpi"><div class="sector-kpi-l">Senza gara (escl. AQ)</div><div class="sector-kpi-v" style="color:${sec.dirPct >= 30 ? 'var(--danger)' : 'var(--navy-900)'};">${sec.dirPct}%</div><div class="sector-kpi-s">${fmtEur(sec.dirEur)} (${fmtInt(sec.dirCnt)} CIG)</div></div>
+          <div class="sector-kpi"><div class="sector-kpi-l">Gare 1-Offerente (RF2)</div><div class="sector-kpi-v">${fmtInt(sec.sbCnt)} <span style="font-size:12px;color:var(--subtle);">(${sec.sbPct}%)</span></div><div class="sector-kpi-s">Valore: ${fmtEur(sec.sbEur)}</div></div>
+          <div class="sector-kpi"><div class="sector-kpi-l">Diretti ripetuti (RF1)</div><div class="sector-kpi-v" style="color:var(--danger);">${fmtInt(sec.spCnt)}</div><div class="sector-kpi-s">Valore sforato: ${fmtEur(sec.spEur)}</div></div>
+          <div class="sector-kpi"><div class="sector-kpi-l">Somma Urgenza &amp; Varianti</div><div class="sector-kpi-v">${fmtEur(sec.urgEur)}</div><div class="sector-kpi-s">${fmtInt(sec.urgCnt)} urgenze · ${fmtInt(sec.varCnt)} varianti</div></div>
+        </div>
+        ${subTabsHtml}
+        ${tblHtml}
+      </div>`;
+
+    slot.querySelectorAll('.sector-card[data-sec-id]').forEach(c => {
+      c.onclick = () => { state.anacSectorId = c.dataset.secId; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('#sector-sub-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacSectorSub = b.dataset.ss; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('tr[data-cid]').forEach(tr => {
+      if (tr.dataset.cid) tr.onclick = () => openDrawerById(tr.dataset.cid);
+    });
+    bindAnacSortHeaders(slot);
+  }
+
+  function renderAppaltiTab() {
+    populateAnacRegDropdown();
+    renderAnacKPIs();
+    const sv = state.anacSubView;
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors') ? 'none' : '';
+    document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
+    document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
+    const spWrap = document.getElementById('anac-f-split-wrap');
+    if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
+    const chipsEl = document.getElementById('anac-active-chips');
+    if (sv === 'sectors') {
+      if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
+    } else {
+      renderAnacTaxonomyUI();
+    }
+
+    // Sync active highlight on the 6 Red Flag mini-cards
+    document.querySelectorAll('#rf-legend-grid .rf-card-mini').forEach(c => {
+      c.classList.toggle('active', sv === 'entities' && state.anacRfFilter === c.dataset.rfPick);
+    });
+
+    // Dynamic plain-Italian sub-view hint
+    const hints = {
+      entities: '<strong>Vista Appalti Enti (1.500):</strong> classifica i 1.500 enti pubblici italiani (Comuni, ASL, Regioni, Ricostruzione, Ministeri, Partecipate) per punteggio degli indicatori statistici ANAC. <strong>Clicca una riga</strong> per aprire la scheda con Top 3 fornitori, affidamenti diretti ripetuti e tempi/debiti PCC.',
+      macro: `<strong>Vista Bilanci &amp; Debiti ASL, Regioni, Province e Ministeri (${fmtInt((PUBFIN.macro || []).length)} enti):</strong> unisce i flussi di cassa SIOPE 2025 (Banca d'Italia), i ritardi e debiti fornitori PCC (MEF-RGS: <strong>${fmtEur((PUBFIN.meta || {}).macroDeb25Tot || 0)}</strong> scaduti, di cui <strong>${fmtEur((PUBFIN.meta || {}).sanitaDeb25Tot || 0)}</strong> nella sola Sanità/ASL) e gli appalti ANAC. <strong>Clicca una riga</strong> per la scheda completa.`,
+      splits: `<strong>Vista Affidamenti Diretti Ripetuti (RF1 — filtrati):</strong> esclude automaticamente <strong>${fmtInt((RADAR.meta || {}).aqExcludedCigs || 0)}</strong> ordini discendenti da Accordi Quadro/Convenzioni ANAC, corregge <strong>${fmtInt((RADAR.meta || {}).multilotFixedCigs || 0)}</strong> duplicazioni multi-lotto BDNCP e richiede <strong>&ge; 3 procedure distinte</strong> nello stesso anno allo stesso fornitore. <strong>Alta priorità</strong> = affidamenti schiacciati a ridosso soglia (&ge; 80% di € 140k/150k) o raffiche ravvicinate, esclusi farmaci/carburanti/utenze. Usa i menu sopra per filtrare solo <strong>Comuni</strong>, solo <strong>Lavori</strong> o <strong>Alta priorità</strong>.`,
+      sectors: `<strong>Vista Settori &amp; Materie (12 ambiti civici su ${fmtInt((SECTORS_DATA.meta || {}).classifiedCigs || 0)} appalti ANAC):</strong> clicca un settore qui sotto (es. <em>Psicologia &amp; Salute Mentale</em>, <em>Sanità</em>, <em>Sociale</em>, <em>Edilizia</em>, <em>Rifiuti</em>, <em>Informatica</em>) per vedere spesa totale, quota senza gara, gare a 1 offerente, affidamenti diretti ripetuti RF1, principali enti/cooperative e singoli CIG verificabili. Puoi filtrare anche per <strong>Regione</strong> o <strong>parola chiave</strong>.`,
+      suppliers: '<strong>Vista Imprese / P.IVA (solo persone giuridiche):</strong> riepilogo statistico dei contratti pubblici aggiudicati in tutta Italia da società e cooperative (fonti ANAC BDNCP CC BY 4.0; ditte individuali e persone fisiche escluse per tutela GDPR). <strong>Clicca una riga</strong> per i principali enti committenti.',
+      cases: `<strong>Vista Singoli Bandi con Indicatori Atipici (${fmtInt((RADAR.cases || []).length)} CIG · ${anacRangeLabel()}):</strong> raccoglie i singoli appalti più macroscopici (1-offerente con ribasso &le; 1%, somma urgenza o bandi lampo &le; 10 gg) con copertura bilanciata su tutte le Regioni e sulla Sanità/ASL. <strong>Clicca CIG ↗</strong> per verificare l'atto su ANAC.`
+    };
+    const hintEl = document.getElementById('anac-subview-hint');
+    if (hintEl) hintEl.innerHTML = hints[sv] || '';
+
+    const slot = document.getElementById('anac-table-slot');
+    if (sv === 'sectors') {
+      renderSectorsView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+
+    const rows = getFilteredAnacData();
+    renderAnacVisuals(rows);
+    const total = rows.length;
+    const perPage = 40;
+    const pages = Math.max(1, Math.ceil(total / perPage));
+    if (state.anacPage > pages) state.anacPage = 1;
+    const start = (state.anacPage - 1) * perPage;
+    const slice = rows.slice(start, start + perPage);
+
+    let tblHtml = '';
+    if (sv === 'entities') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('entities', 'n', 'Ente Pubblico')}${thS('entities', 't', 'Tipologia')}${thS('entities', 'r', 'Regione')}
+          ${thS('entities', 'sc', 'Score', 'num')}${thS('entities', 'eur', 'Tot. Appalti', 'num')}${thS('entities', 'dPct', 'Senza gara', 'num')}
+          ${thS('entities', 'sbC', '1-Offerente', 'num')}${thS('entities', 'spE', 'Frazionam.', 'num')}${thS('entities', 'uE', 'Somma Urg.', 'num')}${thS('entities', 'mask', 'Red Flag attivi')}
+        </tr></thead>
+        <tbody>${slice.map((e, i) => `<tr data-aidx="${start + i}">
+          <td><strong>${escHtml(e.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(e.cf)}${e.p ? ' · ' + escHtml(e.p) : ''}</span></td>
+          <td><span class="badge b-slate">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num"><strong style="color:${e.sc >= 6 ? 'var(--danger)' : (e.sc >= 3 ? 'var(--orange)' : 'var(--navy-700)')};">${e.sc}</strong></td>
+          <td class="num">${fmtEur(e.eur)}<br/><span style="font-size:10.5px;color:var(--subtle);">${fmtInt(e.cnt)} CIG</span></td>
+          <td class="num">${e.dPct >= 75 ? `<strong style="color:var(--danger);">${e.dPct}%</strong>` : e.dPct + '%'}</td>
+          <td class="num">${e.sbC ? `<strong>${e.sbC}</strong> (${e.sbP}%)` : '—'}</td>
+          <td class="num">${e.spC ? `<strong style="color:var(--danger);">${e.spC} (${fmtEur(e.spE)})</strong>` : '—'}</td>
+          <td class="num">${e.uE ? `<strong style="color:var(--warn);">${fmtEur(e.uE)}</strong>` : '—'}</td>
+          <td>${rfBadgesHtml(e.mask) || '<span style="color:#94a3b8;">—</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (sv === 'macro') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('macro', 'n', 'Ente Pubblico (ASL / Regione / Provincia / Ministero)')}${thS('macro', 't', 'Tipologia')}${thS('macro', 'r', 'Regione')}
+          ${thS('macro', 'risk', 'Rischio', 'num', 'Punteggio di rischio combinato su ritardi PCC, debiti scaduti, fido SIOPE, opacità e red flag ANAC')}
+          ${thS('macro', 'totU', 'Spesa SIOPE 2025', 'num', "Uscite totali SIOPE 2025 (Banca d'Italia)")}
+          ${thS('macro', 'tmr25', 'Ritardo PCC', 'num', 'Tempo Medio di Ritardo 2025 (MEF-RGS PCC): giorni oltre la scadenza di legge')}
+          ${thS('macro', 'deb25', 'Debito Scaduto PCC', 'num', 'Debito commerciale scaduto ai fornitori al 31/12/2025 (MEF-RGS PCC)')}
+          ${thS('macro', 'l1', 'Fido L1 / Opac.', 'num', 'Anticipazioni tesoreria scoperte (L1) o Opacità SIOPE n.a.c. %')}
+          ${thS('macro', 'anacMask', 'Appalti ANAC', '', 'Red flag appalti ANAC BDNCP 2019-2026')}
+        </tr></thead>
+        <tbody>${slice.map((x, i) => {
+          const tmrH = x.tmr25 == null ? '—' : (x.tmr25 >= 15 ? `<strong style="color:var(--danger);">+${x.tmr25.toFixed(0)} gg</strong>` : (x.tmr25 > 0 ? `<span style="color:var(--warn);">+${x.tmr25.toFixed(0)} gg</span>` : `<span style="color:var(--ok);">${x.tmr25.toFixed(0)} gg</span>`));
+          const debH = (x.deb25 == null || x.deb25 <= 0) ? '—' : (x.deb25 >= 10000000 ? `<strong style="color:var(--danger);">${fmtEur(x.deb25)}</strong>` : fmtEur(x.deb25));
+          return `<tr data-midx="${start + i}">
+            <td><strong>${escHtml(x.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(x.cf)}${x.p ? ' · ' + escHtml(x.p) : ''}</span></td>
+            <td><span class="badge b-slate">${escHtml(x.t)}</span></td>
+            <td>${escHtml(x.r)}</td>
+            <td class="num"><strong style="color:${x.risk >= 5 ? 'var(--danger)' : (x.risk >= 3 ? 'var(--orange)' : 'var(--navy-700)')};">${x.risk}</strong></td>
+            <td class="num">${x.totU > 0 ? fmtEur(x.totU) : '—'}</td>
+            <td class="num">${tmrH}</td>
+            <td class="num">${debH}</td>
+            <td class="num">${x.l1 > 0 ? `<strong style="color:var(--danger);">${fmtEur(x.l1)}</strong>` : (x.nacPct > 0 ? x.nacPct.toFixed(1) + '%' : '—')}</td>
+            <td>${x.anacMask ? rfBadgesHtml(x.anacMask) : '<span style="color:#94a3b8;">—</span>'}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+    } else if (sv === 'splits') {
+      const tierBadge = (s) => {
+        const spanTxt = (s.span != null && s.span >= 0) ? ` · in ${s.span} gg` : '';
+        const nearTxt = s.near ? ` · ${s.near}× &ge;80% soglia` : '';
+        if (s.tier === 'H') return `<span class="badge b-red">ALTA</span><br/><span style="font-size:10.5px;color:var(--subtle);">${nearTxt.replace(/^ · /, '')}${spanTxt}</span>`;
+        if (s.tier === 'R') return `<span class="badge b-amber">Ricorrente</span><br/><span style="font-size:10.5px;color:var(--subtle);">Farmaci/Carb./Utenze${spanTxt}</span>`;
+        return `<span class="badge b-slate">MEDIA</span><br/><span style="font-size:10.5px;color:var(--subtle);">${s.ng || s.cnt} proc. distinte${spanTxt}</span>`;
+      };
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('splits', 'tier', 'Priorità &amp; Timing')}${thS('splits', 'sa', 'Ente Pubblico')}${thS('splits', 'r', 'Tipologia / Regione')}${thS('splits', 'w', 'Impresa Fornitrice (P.IVA)')}
+          ${thS('splits', 'yr', 'Anno', 'num')}${thS('splits', 'og', 'Settore')}${thS('splits', 'cnt', 'N° Affid.', 'num')}${thS('splits', 'tot', 'Totale Sforato', 'num')}${thS('splits', 'max', 'Max Singolo', 'num')}${thS('splits', 'ogg', 'Esempio Oggetto &amp; CIG')}
+        </tr></thead>
+        <tbody>${slice.map(s => `<tr data-cid="${escHtml(s.cid || '')}">
+          <td>${tierBadge(s)}</td>
+          <td><strong>${escHtml(s.sa)}</strong></td>
+          <td><span class="badge b-slate">${escHtml(s.t)}</span><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.r)}</span></td>
+          <td><strong>${escHtml(s.w)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.cfW)}</span></td>
+          <td class="num">${s.yr}</td>
+          <td>${escHtml(s.og)}</td>
+          <td class="num"><strong style="color:var(--danger);">${s.cnt}×</strong>${s.ng && s.ng !== s.cnt ? `<br/><span style="font-size:10px;color:var(--subtle);">${s.ng} gare</span>` : ''}</td>
+          <td class="num"><strong style="color:var(--danger);">${fmtEur(s.tot)}</strong></td>
+          <td class="num">${fmtEur(s.max)}</td>
+          <td style="max-width:250px; font-size:11.5px;">${escHtml(s.ogg)} <a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(s.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="color:var(--navy-700); font-weight:700;">[${escHtml(s.cig)} &nearr;]</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (sv === 'suppliers') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('suppliers', 'n', 'Impresa / Operatore Economico (P.IVA)')}${thS('suppliers', 'cnt', 'Appalti', 'num')}${thS('suppliers', 'ents', 'Enti Clienti', 'num')}
+          ${thS('suppliers', 'eur', 'Totale Vinto', 'num')}${thS('suppliers', 'dPct', '% Senza gara', 'num')}${thS('suppliers', 'sp', 'Fraz. RF1', 'num')}
+          ${thS('suppliers', 'sbC', '1-Offerente', 'num')}${thS('suppliers', 'uE', 'Somma Urg.', 'num')}${thS('suppliers', 'topE', 'Principale Ente Cliente')}
+        </tr></thead>
+        <tbody>${slice.map((s, i) => `<tr data-sidx="${start + i}">
+          <td><strong>${escHtml(s.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s.cf)}</span></td>
+          <td class="num">${fmtInt(s.cnt)}</td>
+          <td class="num">${fmtInt(s.ents)}</td>
+          <td class="num"><strong>${fmtEur(s.eur)}</strong></td>
+          <td class="num">${s.dPct >= 75 ? `<strong style="color:var(--danger);">${s.dPct}%</strong>` : s.dPct + '%'}</td>
+          <td class="num">${s.sp ? `<strong style="color:var(--danger);">${s.sp}</strong>` : '—'}</td>
+          <td class="num">${s.sbC ? `<strong>${s.sbC}</strong> (${fmtEur(s.sbE)})` : '—'}</td>
+          <td class="num">${s.uE ? fmtEur(s.uE) : '—'}</td>
+          <td style="font-size:11.5px;">${s.topE[0] ? `<strong>${escHtml(s.topE[0][1])}</strong> (${fmtEur(s.topE[0][5])})` : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      const catLbl = { SINGLE_BID_ZERO_RIB: '1-Offerente & Ribasso ≤1%', SOMMA_URGENZA: 'Somma / Estrema Urgenza', BANDO_LAMPO: 'Bando Lampo ≤10gg' };
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('cases', 'cat', 'Categoria')}${thS('cases', 'yr', 'Anno', 'num')}${thS('cases', 'sa', 'Ente Appaltante')}${thS('cases', 'r', 'Regione')}${thS('cases', 'w', 'Impresa Vincitrice')}
+          ${thS('cases', 'imp', 'Importo', 'num')}${thS('cases', 'ogg', 'Motivo &amp; Oggetto')}${thS('cases', 'cig', 'CIG ANAC')}
+        </tr></thead>
+        <tbody>${slice.map(c => `<tr data-cid="${escHtml(c.cid || '')}">
+          <td><span class="badge ${c.cat === 'SOMMA_URGENZA' ? 'b-amber' : (c.cat === 'BANDO_LAMPO' ? 'b-purple' : 'b-red')}">${catLbl[c.cat] || c.cat}</span></td>
+          <td class="num">${c.yr || '—'}</td>
+          <td><strong>${escHtml(c.sa)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(c.t)}</span></td>
+          <td>${escHtml(c.r)}</td>
+          <td>${escHtml(c.w)}</td>
+          <td class="num"><strong style="color:var(--danger);">${fmtEur(c.imp)}</strong></td>
+          <td style="max-width:300px; font-size:11.5px;"><strong>${escHtml(c.why)}</strong><br/><span style="color:var(--muted);">${escHtml(c.ogg)}</span></td>
+          <td><a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();">${escHtml(c.cig)} &nearr;</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = (total ? tblHtml : '<div class="empty-state">Nessun risultato con i filtri correnti.</div>') + `
+      <div class="pager">
+        <div>Mostrati <strong>${fmtInt(total ? start + 1 : 0)}–${fmtInt(Math.min(start + perPage, total))}</strong> di <strong>${fmtInt(total)}</strong> record</div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn btn-outline btn-sm" id="anac-prev" ${state.anacPage <= 1 ? 'disabled' : ''}>&larr; Prec</button>
+          <span>Pagina <strong>${state.anacPage}</strong> / ${pages}</span>
+          <button class="btn btn-outline btn-sm" id="anac-next" ${state.anacPage >= pages ? 'disabled' : ''}>Succ &rarr;</button>
+        </div>
+      </div>`;
+
+    bindAnacSortHeaders(slot);
+
+    document.getElementById('anac-prev').onclick = () => { if (state.anacPage > 1) { state.anacPage--; renderAppaltiTab(); } };
+    document.getElementById('anac-next').onclick = () => { if (state.anacPage < pages) { state.anacPage++; renderAppaltiTab(); } };
+    slot.querySelectorAll('tr[data-aidx]').forEach(tr => { tr.onclick = () => openAnacEntityDrawer(rows[Number(tr.dataset.aidx)]); });
+    slot.querySelectorAll('tr[data-midx]').forEach(tr => { tr.onclick = () => openMacroEntityDrawer(rows[Number(tr.dataset.midx)]); });
+    slot.querySelectorAll('tr[data-sidx]').forEach(tr => { tr.onclick = () => openAnacSupplierDrawer(rows[Number(tr.dataset.sidx)]); });
+    slot.querySelectorAll('tr[data-cid]').forEach(tr => { if (tr.dataset.cid) tr.onclick = () => openDrawerById(tr.dataset.cid); });
+  }
+
+  function openMacroEntityDrawer(x) {
+    // If also present in ANAC_RADAR.entities, reuse full ANAC+PCC drawer and enrich!
+    const anacEnt = RADAR.entities.find(e => e.cf === x.cf);
+    state.currentDrawerMuni = null;
+    ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    document.getElementById('dr-title').textContent = x.n;
+    document.getElementById('dr-meta').textContent = `${x.t} · ${x.r}${x.p ? ' (' + x.p + ')' : ''} · CF: ${x.cf}`;
+    document.getElementById('dr-badges').innerHTML = `
+      <span class="badge ${x.risk >= 5 ? 'b-red' : 'b-slate'}">Rischio composito: ${x.risk}</span>
+      ${x.tmr25 != null && x.tmr25 >= 15 ? `<span class="badge b-red">Ritardo PCC: +${x.tmr25.toFixed(0)} gg</span>` : ''}
+      ${x.anacMask ? rfBadgesHtml(x.anacMask) : ''}
+    `;
+    const q = encodeURIComponent(`"${x.n}" "Corte dei Conti" OR "debiti" OR "appalti"`);
+    document.getElementById('dr-ext-links').innerHTML = `
+      <a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/appalti/?cf=${encodeURIComponent(x.cf)}" target="_blank" rel="noopener">Portale ANAC BDNCP &nearr;</a>
+      <a class="ext-link" href="https://soldipubblici.gov.it/it/ricerca" target="_blank" rel="noopener">SoldiPubblici SIOPE &nearr;</a>
+      <a class="ext-link" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Cerca Corte dei Conti &nearr;</a>
+    `;
+
+    const anacBlock = anacEnt ? `<div>
+      <div class="card-title" style="margin-bottom:6px;">Appalti ANAC BDNCP 2025–2026 (${fmtInt(anacEnt.cnt)} CIG · ${fmtEur(anacEnt.eur)})</div>
+      <table class="bench-tbl">
+        <thead><tr><th>Top 3 Fornitori (CF / P.IVA)</th><th class="num">Contratti</th><th class="num">Importo</th><th class="num">Quota ente</th></tr></thead>
+        <tbody>${(anacEnt.top3 || []).map(s => `<tr><td><strong>${escHtml(s[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s[0])}</span></td><td class="num">${s[2]}</td><td class="num"><strong>${fmtEur(s[3])}</strong></td><td class="num">${s[4]}%</td></tr>`).join('')}</tbody>
+      </table>
+    </div>` : '';
+
+    document.getElementById('dr-body').innerHTML = `
+      <div class="section-intro" style="margin-bottom:0;">
+        <strong>Scheda Ente Pubblico (SIOPE 2025 + MEF-RGS PCC + ANAC):</strong> combina i flussi di cassa SIOPE di Banca d'Italia con i tempi di pagamento e i debiti scaduti verso i fornitori certificati dal MEF (PCC) e gli appalti ANAC.
+      </div>
+      <div class="diag-grid">
+        <div class="diag-card ${x.deb25 >= 10000000 ? 'alert' : 'ok'}">
+          <div class="diag-title">Debito fornitori scaduto 31/12/2025 (PCC)</div>
+          <div class="diag-val">${x.deb25 != null ? fmtEur(x.deb25) : 'n/d'}</div>
+          <div class="diag-sub">Al 31/12/2024: ${x.deb24 != null ? fmtEur(x.deb24) : 'n/d'} (${x.debNote === 2 ? 'calcolato PCC' : 'comunicato ente'})</div>
+          <div class="diag-explain">Totale fatture commerciali scadute e non pagate dall'ente ai fornitori a fine 2025.</div>
+        </div>
+        <div class="diag-card ${x.tmr25 >= 15 ? 'alert' : 'ok'}">
+          <div class="diag-title">Tempi pagamento fornitori (PCC 2025)</div>
+          <div class="diag-val">${x.tmr25 != null ? `TMR ${x.tmr25 >= 0 ? '+' : ''}${x.tmr25.toFixed(1)} gg` : 'n/d'}</div>
+          <div class="diag-sub">TMP: ${x.tmp25 != null ? x.tmp25.toFixed(1) + ' gg' : 'n/d'} · Pagato: ${x.pct25 != null ? x.pct25.toFixed(1) + '%' : 'n/d'} · 2024: ${x.tmr24 != null ? (x.tmr24 >= 0 ? '+' : '') + x.tmr24.toFixed(0) + ' gg' : 'n/d'}</div>
+          <div class="diag-explain">Giorni medi di ritardo (+) o anticipo (-) rispetto alla scadenza di legge delle fatture.</div>
+        </div>
+        <div class="diag-card ${x.l1 > 0 ? 'alert' : 'ok'}">
+          <div class="diag-title">Flussi di cassa SIOPE 2025 (Banca d'Italia)</div>
+          <div class="diag-val">${x.totU > 0 ? 'Uscite ' + fmtEur(x.totU) : 'Dati SIOPE non applicabili'}</div>
+          <div class="diag-sub">Entrate: ${fmtEur(x.totE)} · Anticipazioni L1 scoperte: ${fmtEur(x.l1)}</div>
+          <div class="diag-explain">Volume reale di incassi e pagamenti transitati in tesoreria nell'intero 2025.</div>
+        </div>
+        <div class="diag-card ${x.nacPct >= 20 ? 'purple' : 'ok'}">
+          <div class="diag-title">Opacità SIOPE &amp; Contenziosi 2025</div>
+          <div class="diag-val">n.a.c. ${x.nacPct.toFixed(1)}% · Contenz. ${fmtEur(x.cont)}</div>
+          <div class="diag-sub">Score ANAC RF1–RF6: ${x.anacSc}</div>
+          <div class="diag-explain">Quota di spesa corrente in codici generici "n.a.c." e pagamenti per cause/risarcimenti.</div>
+        </div>
+      </div>
+      ${anacBlock}
+    `;
+    document.getElementById('drawer-backdrop').classList.add('open');
+  }
+
+  function buildAnacExportSpec() {
+    const sv = state.anacSubView;
+    const rows = getFilteredAnacData();
+    const fDesc = [
+      `Sezione: ${sv}`,
+      `Periodo: ${anacRangeLabel()}`,
+      state.anacSelectedCfs.size
+        ? `Enti specifici: ${state.anacSelectedCfs.size}`
+        : (state.anacSubtypes.size ? `Tipologie: ${Array.from(state.anacSubtypes).map(id => SUBTYPE_LABEL_MAP[id] || id).join(', ')}` : 'Tutti gli enti pubblici'),
+      state.anacReg ? `Regione: ${state.anacReg}` : 'Tutta Italia',
+      state.anacSearch ? `Ricerca: "${state.anacSearch}"` : null
+    ].filter(Boolean).join(' | ');
+
+    if (sv === 'entities') {
+      return {
+        title: 'Radar Appalti Italia — Enti Pubblici con Red Flag ANAC (2025–2026)',
+        filtersDesc: fDesc, filename: 'Radar_Appalti_Enti_ANAC',
+        headers: ['Ente Pubblico', 'Tipo', 'Regione', 'Sc.', 'Tot. Appalti', 'Senza gara', '1-Off.', 'Frazionam.', 'Red Flag'],
+        widths: [3100, 1500, 1300, 600, 1700, 1000, 1100, 1800, 2900],
+        rows: rows.map(e => [e.n, e.t, e.r, String(e.sc), fmtEur(e.eur), e.dPct + '%', `${e.sbC} (${e.sbP}%)`, e.spC ? `${e.spC} (${fmtEur(e.spE)})` : '—', rfLabelsText(e.mask)])
+      };
+    }
+    if (sv === 'macro') {
+      return {
+        title: 'Osservatorio Spesa Pubblica — Bilanci SIOPE & Debiti PCC (ASL, Regioni, Province, Ministeri)',
+        filtersDesc: fDesc, filename: 'Bilanci_Debiti_ASL_Regioni_Enti',
+        headers: ['Ente Pubblico', 'Tipologia', 'Regione', 'Rischio', 'Spesa SIOPE 2025', 'Ritardo PCC', 'Debito Scaduto PCC', 'Fido L1 / Opac.', 'Appalti ANAC'],
+        widths: [3100, 1600, 1300, 700, 1800, 1100, 2000, 1500, 1900],
+        rows: rows.map(x => [
+          `${x.n} (${x.cf})`, x.t, x.r, String(x.risk),
+          x.totU > 0 ? fmtEur(x.totU) : '—',
+          x.tmr25 != null ? `${x.tmr25 >= 0 ? '+' : ''}${x.tmr25.toFixed(0)} gg` : '—',
+          x.deb25 != null ? fmtEur(x.deb25) : '—',
+          x.l1 > 0 ? fmtEur(x.l1) : (x.nacPct > 0 ? x.nacPct.toFixed(1) + '%' : '—'),
+          x.anacMask ? rfLabelsText(x.anacMask) : '—'
+        ])
+      };
+    }
+    if (sv === 'sectors') {
+      const sec = getActiveSector();
+      const sub = state.anacSectorSub || 'cigs';
+      const srows = getFilteredSectorRows(sec);
+      const secName = sec ? sec.name : 'Settore';
+      const fd = `Settore: ${secName} | Vista: ${sub}` + (state.anacReg ? ` | Regione: ${state.anacReg}` : '') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (sub === 'splits') {
+        return {
+          title: `Settore ${secName} — Affidamenti Diretti Ripetuti RF1 (ANAC 2025–2026)`,
+          filtersDesc: fd, filename: `Settore_${sec ? sec.id : 'ANAC'}_DirettiRipetuti`,
+          headers: ['Ente Pubblico', 'Regione', 'Fornitore', 'Anno', 'Proc.', 'Totale', 'Max', 'Oggetto / CIG'],
+          widths: [2600, 1200, 2600, 700, 700, 1500, 1300, 4400],
+          rows: srows.map(s => [s.sa, s.r, `${s.w} (${s.cfW})`, String(s.yr), `${s.ng}x`, fmtEur(s.tot), fmtEur(s.max), `${s.ogg} [${s.cig}]`])
+        };
+      }
+      if (sub === 'ents') {
+        return {
+          title: `Settore ${secName} — Principali Enti Appaltanti (ANAC 2025–2026)`,
+          filtersDesc: fd, filename: `Settore_${sec ? sec.id : 'ANAC'}_Enti`,
+          headers: ['Ente Pubblico', 'Tipologia', 'Regione', 'CIG', 'Spesa 2025–26', '% Senza gara', '1-Offerente'],
+          widths: [3600, 2100, 1600, 900, 2200, 1400, 1800],
+          rows: srows.map(e => [`${e.n} (${e.cf})`, e.t, e.r, fmtInt(e.cnt), fmtEur(e.eur), e.dPct + '%', e.sbC ? `${e.sbC} (${e.sbP}%)` : '—'])
+        };
+      }
+      if (sub === 'sups') {
+        return {
+          title: `Settore ${secName} — Principali Imprese / Cooperative (ANAC 2025–2026)`,
+          filtersDesc: fd, filename: `Settore_${sec ? sec.id : 'ANAC'}_Imprese`,
+          headers: ['Impresa / Cooperativa (P.IVA)', 'Principale Ente / Regioni', 'Contratti', 'Totale Vinto', '% Senza gara', '1-Offerente'],
+          widths: [3800, 3200, 1000, 2000, 1300, 1300],
+          rows: srows.map(s => [`${s.n} (${s.cf})`, `${s.topE || '—'} (${(s.regs || [s.r]).filter(Boolean).join(', ')})`, fmtInt(s.cnt), fmtEur(s.eur), s.dPct + '%', fmtInt(s.sbC)])
+        };
+      }
+      if (sub === 'regs') {
+        return {
+          title: `Settore ${secName} — Spesa per Regione (ANAC 2025–2026)`,
+          filtersDesc: fd, filename: `Settore_${sec ? sec.id : 'ANAC'}_Regioni`,
+          headers: ['Regione', 'N° CIG', 'Spesa 2025–26', '% Senza gara', '% 1-Offerente'],
+          widths: [3400, 1400, 2600, 1800, 1800],
+          rows: srows.map(r => [r.r, fmtInt(r.cnt), fmtEur(r.eur), r.dPct + '%', r.sbPct + '%'])
+        };
+      }
+      return {
+        title: `Settore ${secName} — Appalti & Anomalie (ANAC 2025–2026)`,
+        filtersDesc: fd, filename: `Settore_${sec ? sec.id : 'ANAC'}_Appalti`,
+        headers: ['Segnale', 'Ente Appaltante', 'Regione', 'Fornitore', 'Importo', 'Oggetto / CIG'],
+        widths: [1800, 2600, 1200, 2300, 1500, 4600],
+        rows: srows.map(c => [c.tag, c.sa, c.r, c.w, fmtEur(c.imp), `${c.ogg} [${c.cig}]`])
+      };
+    }
+    if (sv === 'splits') {
+      return {
+        title: 'Radar Appalti Italia — Affidamenti Diretti Ripetuti RF1 (ANAC 2025–2026, depurati)',
+        filtersDesc: fDesc + ` | Filtro RF1: ${state.anacSplitTier}`, filename: 'Radar_Appalti_Diretti_Ripetuti_RF1',
+        headers: ['Priorità', 'Ente Pubblico', 'Regione', 'Fornitore (P.IVA)', 'Anno', 'N°', 'Totale', 'Max Singolo', 'Oggetto / CIG'],
+        widths: [1100, 2400, 1100, 2400, 700, 650, 1500, 1350, 3800],
+        rows: rows.map(s => [s.tier === 'H' ? `ALTA (${s.near || 0}x>=80%)` : (s.tier === 'R' ? 'Ricorrente' : 'MEDIA'), `${s.sa} (${s.t})`, s.r, `${s.w} (${s.cfW})`, String(s.yr), `${s.cnt}x`, fmtEur(s.tot), fmtEur(s.max), `${s.ogg} [${s.cig}]`])
+      };
+    }
+    if (sv === 'suppliers') {
+      return {
+        title: 'Radar Appalti Italia — Imprese / P.IVA Aggiudicatarie (ANAC 2025–2026)',
+        filtersDesc: fDesc, filename: 'Radar_Appalti_Imprese_ANAC',
+        headers: ['Impresa (P.IVA)', 'Appalti', 'Enti', 'Totale Vinto', '% Dir.', 'Fraz.', '1-Off.', 'Top Ente Cliente'],
+        widths: [3500, 900, 800, 1800, 950, 850, 1600, 4600],
+        rows: rows.map(s => [`${s.n} (${s.cf})`, fmtInt(s.cnt), fmtInt(s.ents), fmtEur(s.eur), s.dPct + '%', String(s.sp), `${s.sbC} (${fmtEur(s.sbE)})`, s.topE[0] ? `${s.topE[0][1]} (${fmtEur(s.topE[0][5])})` : '—'])
+      };
+    }
+    return {
+      title: 'Radar Appalti Italia — Singoli Bandi con Indicatori Atipici CIG (ANAC 2025–2026)',
+      filtersDesc: fDesc, filename: 'Radar_Appalti_CIG_Atipici',
+      headers: ['Categoria', 'Ente Appaltante', 'Regione', 'Fornitore', 'Importo', 'CIG', 'Motivo & Oggetto'],
+      widths: [1800, 2500, 1200, 2200, 1500, 1300, 4500],
+      rows: rows.map(c => [c.cat, `${c.sa} (${c.t})`, c.r, c.w, fmtEur(c.imp), c.cig, `${c.why} — ${c.ogg}`])
+    };
+  }
+
+  function exportAnacDocx() {
+    const sp = buildAnacExportSpec();
+    window.DocxExport.downloadProcurementReport({ ...sp, dateStr: new Date().toLocaleDateString('it-IT'), filename: sp.filename + '.docx' });
+    showToast('Report Radar Appalti Word (.docx) scaricato!');
+  }
+
+  function exportAnacPdf() {
+    const { jsPDF } = window.jspdf;
+    const sp = buildAnacExportSpec();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 58, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15); doc.setFont('helvetica', 'bold');
+    doc.text(sp.title, 36, 30);
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+    doc.text(`Generato il ${new Date().toLocaleDateString('it-IT')} | ${sp.filtersDesc}`, 36, 46);
+    doc.autoTable({
+      startY: 72, head: [sp.headers], body: sp.rows.slice(0, 120), theme: 'striped',
+      headStyles: { fillColor: [11, 31, 58], fontSize: 7.5 },
+      bodyStyles: { fontSize: 7.2 }, margin: { left: 32, right: 32 }
+    });
+    doc.save(sp.filename + '.pdf');
+    showToast('Report Radar Appalti PDF scaricato!');
+  }
+
+  // =========================================================================
+  // 10. Exports: DOCX, PDF (with 2017-2025 History!) & CSV
+  // =========================================================================
+  function buildCurrentExportPayload() {
+    const rows = (state.activeTab === 'explorer'
+      ? getSortedExplorerRows()
+      : getGeoFilteredComuni().map(m => ({ m, sev: computeSev(m) })).filter(x => x.sev.score > 0).sort((a, b) => b.sev.score - a.sev.score || b.sev.yv.l1 - a.sev.yv.l1));
+    const activeNames = [...state.selectedProxies].map(id => PROXY_MAP[id].short).join(', ');
+    const filters = [
+      `Anno fiscale: ${state.year} (serie 2017–2025)`,
+      `Ambito: ${state.geoProvince ? 'Provincia di ' + state.geoProvince : (state.geoRegion || 'Tutta Italia (7.896 comuni)')}`,
+      `Proxy attivi: ${activeNames}`,
+      state.expFascia ? `Fascia: ${state.expFascia}` : null,
+      state.expVerdict ? `Filtro verifica: ${state.expVerdict}` : null,
+      state.expMinPop ? `Popolazione ≥ ${fmtInt(state.expMinPop)}` : null,
+      state.expSearch ? `Ricerca: "${state.expSearch}"` : null
+    ].filter(Boolean).join(' | ');
+
+    const totL1 = rows.reduce((s, x) => s + x.sev.yv.l1, 0);
+    const opCnt = rows.filter(x => x.sev.yv.op).length;
+    const recCnt = rows.filter(x => x.m.recAny >= 4).length;
+
+    return {
+      title: `Osservatorio Spesa Pubblica Italia — Report ${state.year}`,
+      subtitle: `Generato il ${new Date().toLocaleDateString('it-IT')} · Serie storica SIOPE 2017–2025 (Banca d'Italia), ANAC BDNCP, BDAP-MOP, Lean 4`,
+      filtersDesc: filters,
+      kpis: [
+        { label: `Comuni estratti (${state.year})`, value: fmtInt(rows.length), note: 'Ordinati per gravità / metrica attiva' },
+        { label: `Anticipazioni non restituite (${state.year})`, value: fmtEurExact(totL1), note: `${fmtInt(rows.filter(x => x.sev.yv.l1 > 0).length)} comuni con residuo > € 1.000` },
+        { label: `Comuni con opacità SIOPE (${state.year})`, value: fmtInt(opCnt), note: 'U103 n.a.c. ≥ 20% U1 o buchi core a € 0' },
+        { label: 'Recidivi cronici (≥ 4/9 anni)', value: fmtInt(recCnt), note: 'Anomalie gravi ripetute su serie 2017–2025' }
+      ],
+      rows: rows.map(({ m, sev }) => ({
+        ente: m.ente, prov: m.sigla || m.prov, reg: m.reg, pop: m.pop,
+        sevScore: sev.score, recAny: m.recAny,
+        l1: sev.yv.l1, intPct: sev.yv.intPct, nacPct: sev.yv.nacPct,
+        cont25: sev.yv.cont, anacAnomImp: sev.yv.anacAnomImp,
+        flagsLabel: [
+          m.l2b ? `[${m.l2b.cat.toUpperCase()}]` : '',
+          ...sev.matched.map(p => p.short)
+        ].filter(Boolean).join(', ')
+      }))
+    };
+  }
+
+  function exportCurrentDocx() {
+    const payload = buildCurrentExportPayload();
+    window.DocxExport.downloadSearchReport({
+      ...payload,
+      maxRows: 120,
+      filename: `Report_Bilanci_Comuni_${state.year}.docx`
+    });
+    showToast(`Report Word (.docx) anno ${state.year} scaricato!`);
+  }
+
+  function exportCurrentPdf() {
+    const { jsPDF } = window.jspdf;
+    const payload = buildCurrentExportPayload();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 64, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.text(payload.title, 36, 30);
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(payload.subtitle, 36, 48);
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(9);
+    const filterLines = doc.splitTextToSize('Filtri: ' + payload.filtersDesc, 760);
+    doc.text(filterLines, 36, 84);
+
+    doc.autoTable({
+      startY: 88 + filterLines.length * 12,
+      head: [['Indicatore', 'Valore', 'Dettaglio']],
+      body: payload.kpis.map(k => [k.label, k.value, k.note]),
+      theme: 'grid',
+      headStyles: { fillColor: [29, 78, 137], fontSize: 8.5 },
+      bodyStyles: { fontSize: 8.5 },
+      margin: { left: 36, right: 36 }
+    });
+
+    const cap = Math.min(payload.rows.length, 150);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Comuni estratti (primi ${cap} su ${fmtInt(payload.rows.length)})`, 36, doc.lastAutoTable.finalY + 22);
+
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 30,
+      head: [['Comune', 'Regione', 'Abitanti', 'Grav.', 'Recid.', 'Anticip. non rest.', 'Int. %', 'Opac. %', 'Contenziosi', 'Proxy / Note']],
+      body: payload.rows.slice(0, cap).map(r => [
+        `${r.ente} (${r.prov})`, r.reg, fmtInt(r.pop), String(r.sevScore), `${r.recAny}/9`,
+        r.l1 > 0 ? fmtEur(r.l1) : '-', r.intPct.toFixed(1) + '%', r.nacPct.toFixed(1) + '%',
+        r.cont25 > 0 ? fmtEur(r.cont25) : '-', r.flagsLabel || '-'
+      ]),
+      theme: 'striped',
+      headStyles: { fillColor: [11, 31, 58], fontSize: 7.8 },
+      bodyStyles: { fontSize: 7.3 },
+      columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'center' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' }, 8: { halign: 'right' } },
+      margin: { left: 36, right: 36 }
+    });
+
+    doc.save(`Report_Bilanci_Comuni_${state.year}.pdf`);
+    showToast(`Report PDF anno ${state.year} scaricato!`);
+  }
+
+  function exportMunicipalityPdf(m) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 72, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(17);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Scheda Audit: ${m.ente} (${m.prov})`, 36, 32);
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${m.reg} | Abitanti: ${fmtInt(m.pop)} | CF: ${m.cf || '-'} | Recidiva 2017-25: ${m.recAny}/9 anni`, 36, 52);
+
+    let y = 92;
+    doc.setTextColor(15, 23, 42);
+    if (m.l2b) {
+      doc.setFillColor(248, 250, 252);
+      const lines = doc.splitTextToSize(`${m.l2b.badge}: ${m.l2b.summary}`, 510);
+      doc.rect(36, y - 12, 523, lines.length * 12 + 16, 'F');
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.text(lines, 44, y);
+      y += lines.length * 12 + 22;
+    }
+
+    if (m.shockText) {
+      doc.setFillColor(240, 249, 255);
+      const sl = doc.splitTextToSize(`Salto improvviso 2024–2025: ${m.shockText}`, 510);
+      doc.rect(36, y - 12, 523, sl.length * 12 + 14, 'F');
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text(sl, 44, y);
+      y += sl.length * 12 + 20;
+    }
+    const userNote = state.watchlist[m.id]?.note || '';
+    if (userNote) {
+      doc.setFillColor(255, 251, 235);
+      const nl = doc.splitTextToSize(`Note operative: ${userNote}`, 510);
+      doc.rect(36, y - 12, 523, nl.length * 12 + 14, 'F');
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(nl, 44, y);
+      y += nl.length * 12 + 20;
+    }
+
+    const pccTmrTxt = m.tmr25 != null ? `TMR ${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg (TMP ${m.tmp25.toFixed(1)} gg)` : 'n/d';
+    const pccDebTxt = m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d';
+
+    doc.autoTable({
+      startY: y,
+      head: [['Indicatore (2025 / PCC / Livello 2A)', 'Valore', 'Dettaglio']],
+      body: [
+        ['Entrate / Uscite totali 2025', `${fmtEur(m.totE)} / ${fmtEur(m.totU)}`, `Saldo cassa: ${fmtEur(m.saldo)}`],
+        ['Anticipazioni tesoreria (art. 222)', m.l1 > 0 ? fmtEurExact(m.l1) + ' NON rest.' : 'Regolari', `Recidiva L1: ${m.recL1}/9 anni`],
+        ['Tempi pagamento fornitori (PCC 2025)', pccTmrTxt, `Pagato ${m.pagPct25 != null ? m.pagPct25.toFixed(1) + '%' : 'n/d'} | 2024: ${m.tmr24 != null ? (m.tmr24 >= 0 ? '+' : '') + m.tmr24.toFixed(0) + ' gg' : 'n/d'}`],
+        ['Debito fornitori scaduto 31/12/25', pccDebTxt, `31/12/2024: ${m.deb24 != null ? fmtEur(m.deb24) : 'n/d'} (${m.debNote === 2 ? 'calcolato PCC' : 'comunicato ente'})`],
+        ['Interessi passivi (art. 204 proxy)', `${m.intPct.toFixed(2)}% E. corr.`, `Pagati: ${fmtEur(m.interessi)} (Recidiva: ${m.recL4}/9)`],
+        ['Partite di giro (E9 vs U7)', `Scarto ${m.pgPct.toFixed(1)}%`, `E9: ${fmtEur(m.ePg)} | U7: ${fmtEur(m.uPg)}`],
+        ['Opacità contabile U103 n.a.c.', `${m.nacPct.toFixed(1)}% U1 (${fmtEur(m.nac)})`, `Recidiva opacità: ${m.recOp}/9 anni`],
+        ['Contenziosi e risarcimenti', `2025: ${fmtEur(m.cont25)} (€ ${m.contPc.toFixed(1)}/ab.)`, `2026: ${fmtEur(m.cont26)} | Recidiva: ${m.recCont}/9`],
+        ['ANAC BDNCP (12 mesi)', `${fmtInt(m.anacCnt)} CIG (${fmtEur(m.anacImp)})`, m.anacF ? `ANOMALIA: ${fmtEur(m.anacAnomImp)}` : `Servizi legali: ${fmtEur(m.anacLeg)}`],
+        ['BDAP-MOP Opere Pubbliche', `${fmtInt(m.bdapCnt)} opere (${fmtInt(m.bdapOpen)} aperte)`, `Finanziamenti pubblici: ${fmtEur(m.bdapFin)}`]
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [11, 31, 58], fontSize: 8.5 },
+      bodyStyles: { fontSize: 7.8 },
+      margin: { left: 36, right: 36 }
+    });
+
+    const spendRows = buildSpendRowsForExport(m);
+    if (spendRows.length) {
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      doc.text(`Dove vanno i soldi — Spesa SIOPE 2025 vs pari (${m.fa}):`, 36, doc.lastAutoTable.finalY + 18);
+      doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 24,
+        head: [['Categoria spesa', 'Totale 2025', '€/ab.', 'vs Italia', 'vs Regione']],
+        body: spendRows,
+        theme: 'striped',
+        headStyles: { fillColor: [15, 118, 110], fontSize: 7.5 },
+        bodyStyles: { fontSize: 7.4 },
+        margin: { left: 36, right: 36 }
+      });
+    }
+    const revRows = buildRevRowsForExport(m);
+    if (revRows.length) {
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      doc.text(`Da dove arrivano i soldi — Entrate SIOPE 2025 (Autonomia: ${m.autonPct.toFixed(1)}% | Dicembre: ${m.decPct.toFixed(1)}%):`, 36, doc.lastAutoTable.finalY + 18);
+      doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 24,
+        head: [['Fonte di entrata', 'Totale 2025', '€/ab.', 'vs Italia', 'vs Regione']],
+        body: revRows,
+        theme: 'striped',
+        headStyles: { fillColor: [29, 78, 137], fontSize: 7.5 },
+        bodyStyles: { fontSize: 7.4 },
+        margin: { left: 36, right: 36 }
+      });
+    }
+
+    const hRows = buildHistoryRows(m);
+    doc.setFontSize(10.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Serie storica SIOPE 2017–2025 (9 anni chiusi):', 36, doc.lastAutoTable.finalY + 20);
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 26,
+      head: [['Anno', 'Entrate', 'Uscite', 'Anticip. scoperte', 'Int. %', 'Opac. %', 'Contenziosi', 'Patrocinio']],
+      body: hRows.map(r => r.has ? [
+        String(r.y), fmtEur(r.totE), fmtEur(r.totU), r.l1 > 0 ? fmtEur(r.l1) : '€ 0',
+        r.intPct.toFixed(1) + '%', r.nacPct.toFixed(1) + '%',
+        r.cont > 0 ? fmtEur(r.cont) : '€ 0', r.pat > 0 ? fmtEur(r.pat) : '€ 0'
+      ] : [String(r.y), 'n/d', 'n/d', '-', '-', '-', '-', '-']),
+      theme: 'striped',
+      headStyles: { fillColor: [29, 78, 137], fontSize: 7.5 },
+      bodyStyles: { fontSize: 7.5 },
+      margin: { left: 36, right: 36 }
+    });
+
+    if (m.lean && m.lean.length) {
+      let ly = doc.lastAutoTable.finalY + 18;
+      if (ly > 740) { doc.addPage(); ly = 40; }
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Certificati formali Lean 4 (v4.24.0, zero sorry):', 36, ly);
+      ly += 13;
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(7.5);
+      for (const th of m.lean) {
+        const ls = doc.splitTextToSize(`theorem ${th.name} : ${th.stmt}`, 520);
+        doc.text(ls, 36, ly);
+        ly += ls.length * 9 + 5;
+      }
+    }
+
+    const safe = m.ente.replace(/[^a-zA-Z0-9]+/g, '_');
+    doc.save(`Scheda_Audit_${safe}_2017_2025.pdf`);
+    showToast(`Scheda PDF storica di ${m.ente} scaricata!`);
+  }
+
+  function exportCurrentCsv() {
+    const rows = getSortedExplorerRows();
+    const header = ['Anno', 'Comune', 'Provincia', 'Regione', 'CF', 'ISTAT', 'Popolazione', 'Gravita', 'Recidiva_Anni_Su_9', 'Recidiva_L1_Anni', 'Anticipazioni_Non_Rest_EUR', 'PCC_TMP_2025_gg', 'PCC_TMR_2025_gg', 'PCC_Debito_Scaduto_2025_EUR', 'Shock_2024_2025', 'Interessi_Pct', 'Opacita_NAC_Pct', 'Contenziosi_EUR', 'Patrocinio_EUR', 'Anomalia_ANAC_EUR', 'Lean4_Teoremi', 'Esito_L2B'];
+    const lines = [header.join(';')];
+    for (const { m, sev } of rows) {
+      lines.push([
+        state.year, `"${m.ente.replace(/"/g, '""')}"`, `"${m.prov}"`, `"${m.reg}"`, m.cf, m.ist, m.pop,
+        sev.score, m.recAny, m.recL1, sev.yv.l1,
+        m.tmp25 != null ? m.tmp25 : '', m.tmr25 != null ? m.tmr25 : '', m.deb25 != null ? m.deb25 : '',
+        m.shockText ? `"${m.shockText.replace(/"/g, '""')}"` : '',
+        sev.yv.intPct, sev.yv.nacPct,
+        sev.yv.cont, sev.yv.pat, sev.yv.anacAnomImp, m.lean.length,
+        m.l2b ? `"${m.l2b.badge}"` : ''
+      ].join(';'));
+    }
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Bilanci_Comuni_${state.year}.csv`;
+    a.click();
+    showToast(`CSV anno ${state.year} scaricato (${fmtInt(rows.length)} comuni)!`);
+  }
+
+  // =========================================================================
+  // 11. Global Search, Presets & Event Wiring
+  // =========================================================================
+  function syncMapModeButtons() {
+    document.querySelectorAll('#map-mode-ctrl .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === state.mapMode);
+    });
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    const repNavBtn = document.getElementById('btn-nav-reports');
+    if (repNavBtn) repNavBtn.classList.toggle('active', tab === 'reports');
+    document.querySelectorAll('.view-section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+    const pp = document.querySelector('.proxy-panel');
+    if (pp) pp.style.display = (tab === 'overview' || tab === 'explorer') ? '' : 'none';
+    if (tab === 'overview') { renderMap(); renderRegionChart(); renderOverviewVisuals(); }
+    if (tab === 'explorer') renderExplorerTable();
+    if (tab === 'appalti') renderAppaltiTab();
+    if (tab === 'workspace') renderWorkspace();
+    if (tab === 'dossiers') renderDossiers();
+    if (tab === 'reports') renderReportsStudio();
+  }
+
+  function refreshAll() {
+    renderYearPills();
+    renderProxyPills();
+    renderKPIs();
+    renderTopList();
+    updateWorkspaceBadge();
+    if (state.activeTab === 'overview') {
+      renderMap();
+      renderRegionChart();
+      renderOverviewVisuals();
+    } else if (state.activeTab === 'explorer') {
+      renderExplorerTable();
+    } else if (state.activeTab === 'appalti') {
+      renderAppaltiTab();
+    } else if (state.activeTab === 'workspace') {
+      renderWorkspace();
+    } else if (state.activeTab === 'dossiers') {
+      renderDossiers();
+    }
+  }
+
+  function initEvents() {
+    document.querySelectorAll('.nav-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+    document.getElementById('btn-timelapse').onclick = toggleTimelapse;
+    document.getElementById('btn-go-explorer').onclick = () => {
+      state.expVerdict = 'flagged';
+      document.getElementById('exp-verdict').value = 'flagged';
+      switchTab('explorer');
+    };
+
+    const gSearch = document.getElementById('global-search');
+    const gDrop = document.getElementById('global-dropdown');
+    let lastSearchHits = [];
+    gSearch.addEventListener('input', () => {
+      const q = normTxt(gSearch.value.trim());
+      if (q.length < 2) { lastSearchHits = []; gDrop.classList.remove('open'); return; }
+      const scored = [];
+      for (const m of COMUNI) {
+        const rank = comuneMatchRank(m, q);
+        if (rank < 99) scored.push({ m, rank });
+      }
+      scored.sort((a, b) => a.rank - b.rank || (a.rank <= 3 ? b.m.pop - a.m.pop : 0));
+      const hits = scored.slice(0, 20).map(x => x.m);
+      lastSearchHits = hits;
+      if (!hits.length) {
+        gDrop.innerHTML = '<div class="search-item"><span>Nessun comune trovato</span></div>';
+      } else {
+        gDrop.innerHTML = hits.map(m => {
+          const s = computeSev(m);
+          return `<div class="search-item" data-id="${m.id}">
+            <div><strong>${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</strong><br/><span>${escHtml(m.reg)} · ${fmtInt(m.pop)} ab. · Recid. ${m.recAny}/9a</span></div>
+            <span class="badge ${s.score > 0 ? 'b-red' : 'b-green'}">${s.score > 0 ? 'Grav. ' + s.score : 'Regolare'}</span>
+          </div>`;
+        }).join('');
+        gDrop.querySelectorAll('.search-item[data-id]').forEach(el => {
+          el.onclick = () => { openDrawerById(el.dataset.id); gDrop.classList.remove('open'); gSearch.value = ''; };
+        });
+      }
+      gDrop.classList.add('open');
+    });
+    gSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && lastSearchHits.length) {
+        openDrawerById(lastSearchHits[0].id);
+        gDrop.classList.remove('open');
+        gSearch.value = '';
+      }
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.global-search-wrap')) gDrop.classList.remove('open'); });
+
+    document.getElementById('btn-proxy-all').onclick = () => { state.selectedProxies = new Set(PROXIES.map(p => p.id)); refreshAll(); };
+    document.getElementById('btn-proxy-default').onclick = () => { state.selectedProxies = new Set(['l1', 'l4', 'op', 'cont', 'anac']); refreshAll(); };
+    document.getElementById('btn-reset-all').onclick = () => {
+      stopTimelapse();
+      state.year = 2025;
+      state.mapMetric = 'proxy';
+      const msel = document.getElementById('map-metric-sel');
+      if (msel) msel.value = 'proxy';
+      state.selectedProxies = new Set(['l1', 'l4', 'op', 'cont', 'anac']);
+      state.geoRegion = ''; state.geoProvince = '';
+      state.expSearch = ''; state.expFascia = ''; state.expVerdict = ''; state.expMinPop = 0;
+      state.expSortCol = 'sev'; state.expSortDir = 'desc'; state.expPage = 1;
+      document.getElementById('exp-search').value = '';
+      document.getElementById('exp-fascia').value = '';
+      document.getElementById('exp-verdict').value = '';
+      document.getElementById('exp-min-pop').value = '';
+      syncGeoDropdowns(); resetMapView(); refreshAll();
+    };
+
+    document.getElementById('map-metric-sel').onchange = (e) => {
+      state.mapMetric = e.target.value;
+      renderTopList();
+      renderMap();
+    };
+    document.querySelectorAll('#map-mode-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.mapMode = b.dataset.mode; syncMapModeButtons(); renderMap(); };
+    });
+    document.getElementById('chk-only-flagged').onchange = (e) => { state.onlyFlaggedHighlight = e.target.checked; renderMap(); };
+    document.getElementById('zoom-in').onclick = () => { state.zoom = Math.min(12, state.zoom * 1.4); renderMap(); };
+    document.getElementById('zoom-out').onclick = () => { state.zoom = Math.max(1, state.zoom / 1.4); renderMap(); };
+    document.getElementById('zoom-reset').onclick = () => {
+      if (state.geoRegion || state.geoProvince) clearGeoFilter();
+      else { resetMapView(); renderMap(); }
+    };
+    window.addEventListener('resize', () => { if (state.activeTab === 'overview') renderMap(); });
+
+    document.getElementById('exp-search').oninput = (e) => { state.expSearch = e.target.value; state.expManualSort = false; state.expPage = 1; renderExplorerTable(); };
+    document.getElementById('exp-reg').onchange = (e) => { state.geoRegion = e.target.value; state.geoProvince = ''; state.expPage = 1; updateProvDropdown(); refreshAll(); };
+    document.getElementById('exp-prov').onchange = (e) => { state.geoProvince = e.target.value; state.expPage = 1; refreshAll(); };
+    document.getElementById('exp-fascia').onchange = (e) => { state.expFascia = e.target.value; state.expPage = 1; renderExplorerTable(); };
+    document.getElementById('exp-verdict').onchange = (e) => { state.expVerdict = e.target.value; state.expPage = 1; renderExplorerTable(); };
+    document.getElementById('exp-min-pop').oninput = (e) => { state.expMinPop = Number(e.target.value) || 0; state.expPage = 1; renderExplorerTable(); };
+
+    document.querySelectorAll('table.data-tbl th[data-sort]').forEach(th => {
+      th.onclick = () => {
+        const col = th.dataset.sort;
+        state.expManualSort = true;
+        if (state.expSortCol === col) state.expSortDir = state.expSortDir === 'desc' ? 'asc' : 'desc';
+        else { state.expSortCol = col; state.expSortDir = col === 'ente' || col === 'reg' ? 'asc' : 'desc'; }
+        state.expPage = 1;
+        renderExplorerTable();
+      };
+    });
+
+    document.querySelectorAll('#preset-bar .preset-chip').forEach(btn => {
+      btn.onclick = () => {
+        const pr = btn.dataset.preset;
+        state.expSearch = ''; state.expFascia = ''; state.expMinPop = 0; state.expVerdict = 'flagged'; state.expPage = 1;
+        if (pr === 'top_risk') { state.selectedProxies = new Set(PROXIES.map(p => p.id)); state.expSortCol = 'sev'; }
+        else if (pr === 'pcc') { state.year = 2025; state.selectedProxies = new Set(['pcc']); state.expSortCol = 'tmr25'; }
+        else if (pr === 'shock') { state.year = 2025; state.selectedProxies = new Set(['shock']); state.expSortCol = 'shockScore'; }
+        else if (pr === 'dec') { state.year = 2025; state.selectedProxies = new Set(['dec']); state.expSortCol = 'sev'; }
+        else if (pr === 'recidiva') { state.selectedProxies = new Set(['rec']); state.expSortCol = 'recAny'; }
+        else if (pr === 'l1') { state.selectedProxies = new Set(['l1']); state.expSortCol = 'l1'; }
+        else if (pr === 'l4') { state.selectedProxies = new Set(['l4']); state.expSortCol = 'intPct'; }
+        else if (pr === 'opacity') { state.selectedProxies = new Set(['op']); state.expSortCol = 'nacPct'; }
+        else if (pr === 'all3zero') { state.selectedProxies = new Set(['op']); state.expVerdict = 'all3zero'; state.expSortCol = 'nacPct'; }
+        else if (pr === 'anac_rf') { state.year = 2025; state.selectedProxies = new Set(['anac_rf']); state.expSortCol = 'sev'; }
+        else if (pr === 'osl') { state.year = 2025; state.selectedProxies = new Set(['osl']); state.expSortCol = 'sev'; }
+        else if (pr === 'anac') { state.year = 2025; state.selectedProxies = new Set(['anac']); state.expSortCol = 'anacAnomImp'; }
+        else if (pr === 'contenziosi') { state.selectedProxies = new Set(['cont']); state.expMinPop = 10000; state.expSortCol = 'cont25'; }
+        else if (pr === 'sommersi') { state.selectedProxies = new Set(PROXIES.map(p => p.id)); state.expVerdict = 'sommerso'; state.expSortCol = 'sev'; }
+        else if (pr === 'confermati') { state.selectedProxies = new Set(PROXIES.map(p => p.id)); state.expVerdict = 'confermato'; state.expSortCol = 'sev'; }
+        state.expSortDir = 'desc';
+        document.getElementById('exp-search').value = '';
+        document.getElementById('exp-fascia').value = '';
+        document.getElementById('exp-verdict').value = state.expVerdict;
+        document.getElementById('exp-min-pop').value = state.expMinPop || '';
+        refreshAll();
+      };
+    });
+
+    // Comparison autocomplete & presets
+    const cmpSearch = document.getElementById('cmp-add-search');
+    const cmpDrop = document.getElementById('cmp-add-dropdown');
+    cmpSearch.addEventListener('input', () => {
+      const q = normTxt(cmpSearch.value.trim());
+      if (q.length < 2) { cmpDrop.classList.remove('open'); return; }
+      const scored = [];
+      for (const m of COMUNI) {
+        const rank = comuneMatchRank(m, q);
+        if (rank < 99) scored.push({ m, rank });
+      }
+      scored.sort((a, b) => a.rank - b.rank || (a.rank <= 3 ? b.m.pop - a.m.pop : 0));
+      const hits = scored.slice(0, 12).map(x => x.m);
+      cmpDrop.innerHTML = hits.length
+        ? hits.map(m => `<div class="search-item" data-id="${m.id}"><div><strong>${escHtml(m.ente)} (${escHtml(m.sigla || m.prov)})</strong><br/><span>${escHtml(m.reg)} · ${fmtInt(m.pop)} ab.</span></div><span class="badge b-slate">${isCompared(m.id) ? 'Già nel confronto' : '+ Aggiungi'}</span></div>`).join('')
+        : '<div class="search-item"><span>Nessun comune trovato</span></div>';
+      cmpDrop.querySelectorAll('.search-item[data-id]').forEach(el => {
+        el.onclick = () => {
+          if (!isCompared(el.dataset.id)) toggleCompare(el.dataset.id);
+          cmpDrop.classList.remove('open');
+          cmpSearch.value = '';
+        };
+      });
+      cmpDrop.classList.add('open');
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.cmp-search-wrap')) cmpDrop.classList.remove('open'); });
+
+    function findIdsByNames(names) {
+      return names.map(nm => {
+        const target = normTxt(nm);
+        const exact = COMUNI.find(m => normTxt(m.ente) === target) || COMUNI.find(m => normTxt(m.ente).startsWith(target));
+        return exact ? exact.id : null;
+      }).filter(Boolean);
+    }
+    document.querySelectorAll('[data-cmp-preset]').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.cmpPreset;
+        const map = {
+          sicilia_cap: ['PALERMO', 'CATANIA', 'AGRIGENTO', 'SIRACUSA'],
+          top_pcc: ['MAZARA DEL VALLO', 'NOTO', 'MODICA', 'CAPACCIO PAESTUM'],
+          grandi: ['ROMA CAPITALE', 'MILANO', 'NAPOLI', 'TORINO'],
+          lazio_nord: ['PRIVERNO', 'PALOMBARA SABINA', 'CIVITA CASTELLANA', 'JENNE']
+        };
+        state.compareIds = findIdsByNames(map[k] || []);
+        saveLocalJson('obc_compare_v1', state.compareIds);
+        renderWorkspace();
+      };
+    });
+    const _bCmpDocx = document.getElementById('btn-cmp-docx');
+    if (_bCmpDocx) _bCmpDocx.onclick = exportComparisonDocx;
+    const _bCmpPdf = document.getElementById('btn-cmp-pdf');
+    if (_bCmpPdf) _bCmpPdf.onclick = exportComparisonPdf;
+    document.getElementById('btn-cmp-clear').onclick = () => {
+      state.compareIds = [];
+      saveLocalJson('obc_compare_v1', []);
+      renderWorkspace();
+    };
+    const _bWlDocx = document.getElementById('btn-wl-docx');
+    if (_bWlDocx) _bWlDocx.onclick = exportWatchlistDocx;
+    const _bWlPdf = document.getElementById('btn-wl-pdf');
+    if (_bWlPdf) _bWlPdf.onclick = exportWatchlistPdf;
+    document.getElementById('btn-wl-export-json').onclick = () => {
+      const title = (document.getElementById('wl-dossier-title')?.value || 'Dossier Indagine Bilanci Comunali').trim();
+      const payload = {
+        app: 'OsservatorioSpesaPubblicaItalia',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        title,
+        watchlist: state.watchlist,
+        compareIds: state.compareIds
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${title.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 40)}_Watchlist.json`;
+      a.click();
+      showToast(`Watchlist esportata in .JSON (${Object.keys(state.watchlist).length} comuni, ${state.compareIds.length} in confronto)!`);
+    };
+    document.getElementById('btn-wl-import-json').onclick = () => {
+      document.getElementById('wl-import-file').click();
+    };
+    document.getElementById('wl-import-file').onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(String(reader.result || '{}'));
+          if (!obj || (typeof obj.watchlist !== 'object' && !Array.isArray(obj.compareIds))) {
+            throw new Error('Formato non valido');
+          }
+          const validIdSet = new Set(COMUNI.map(m => m.id));
+          if (obj.watchlist && typeof obj.watchlist === 'object') {
+            const cleanWl = {};
+            for (const [k, v] of Object.entries(obj.watchlist)) {
+              if (validIdSet.has(k)) cleanWl[k] = { note: String(v?.note || ''), addedAt: v?.addedAt || Date.now() };
+            }
+            state.watchlist = { ...state.watchlist, ...cleanWl };
+            saveLocalJson('obc_watchlist_v1', state.watchlist);
+          }
+          if (Array.isArray(obj.compareIds)) {
+            const cleanCmp = obj.compareIds.filter(id => validIdSet.has(id)).slice(0, 4);
+            if (cleanCmp.length) {
+              state.compareIds = cleanCmp;
+              saveLocalJson('obc_compare_v1', state.compareIds);
+            }
+          }
+          if (obj.title && document.getElementById('wl-dossier-title')) {
+            document.getElementById('wl-dossier-title').value = String(obj.title);
+          }
+          renderWorkspace();
+          showToast(`Importati ${Object.keys(state.watchlist).length} comuni nella Watchlist!`);
+        } catch (err) {
+          showToast('File JSON non valido o danneggiato.');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file, 'utf-8');
+    };
+    document.getElementById('btn-wl-clear').onclick = () => {
+      state.watchlist = {};
+      saveLocalJson('obc_watchlist_v1', {});
+      renderWorkspace();
+      showToast('Watchlist svuotata');
+    };
+
+    document.querySelectorAll('#dossier-filter-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => {
+        state.dossierCat = b.dataset.cat;
+        document.querySelectorAll('#dossier-filter-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderDossiers();
+      };
+    });
+
+    document.getElementById('dr-close').onclick = closeDrawer;
+    document.getElementById('drawer-backdrop').onclick = (e) => { if (e.target.id === 'drawer-backdrop') closeDrawer(); };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+    document.getElementById('dr-btn-star').onclick = () => { if (state.currentDrawerMuni) toggleWatchlist(state.currentDrawerMuni.id); };
+    document.getElementById('dr-btn-cmp').onclick = () => { if (state.currentDrawerMuni) toggleCompare(state.currentDrawerMuni.id); };
+    document.getElementById('dr-btn-docx').onclick = () => {
+      if (!state.currentDrawerMuni) return;
+      const m = state.currentDrawerMuni;
+      const pccSummary = m.pcc ? {
+        tempi: m.tmr25 != null ? `TMR ${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg (TMP ${m.tmp25.toFixed(1)} gg)` : 'n/d',
+        tempiDet: `Pagato ${m.pagPct25 != null ? m.pagPct25.toFixed(1) + '%' : 'n/d'} | 2024: ${m.tmr24 != null ? (m.tmr24 >= 0 ? '+' : '') + m.tmr24.toFixed(0) + ' gg' : 'n/d'}`,
+        debito: m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d',
+        debitoDet: `Al 31/12/2024: ${m.deb24 != null ? fmtEur(m.deb24) : 'n/d'} (${m.debNote === 2 ? 'calcolato PCC' : 'comunicato ente'})`
+      } : null;
+      window.DocxExport.downloadMunicipalityCard(
+        {
+          ...m,
+          istat: m.ist,
+          leanTheorems: m.lean,
+          historyRows: buildHistoryRows(m).filter(r => r.has),
+          pccSummary,
+          spendRows: buildSpendRowsForExport(m),
+          revRows: buildRevRowsForExport(m),
+          autonText: `Autonomia finanziaria: ${m.autonPct.toFixed(1)}%`,
+          decSummary: buildDecSummary(m),
+          shockText: m.shockText || '',
+          userNote: state.watchlist[m.id]?.note || ''
+        },
+        { dateStr: new Date().toLocaleDateString('it-IT') }
+      );
+      showToast(`Scheda Word (.docx) completa di ${m.ente} scaricata!`);
+    };
+    document.getElementById('dr-btn-pdf').onclick = () => {
+      if (state.currentDrawerMuni) exportMunicipalityPdf(state.currentDrawerMuni);
+    };
+
+    const _bExDocx = document.getElementById('btn-export-docx');
+    if (_bExDocx) _bExDocx.onclick = exportCurrentDocx;
+    const _bExPdf = document.getElementById('btn-export-pdf');
+    if (_bExPdf) _bExPdf.onclick = exportCurrentPdf;
+    const _bExpDocx = document.getElementById('btn-exp-docx');
+    if (_bExpDocx) _bExpDocx.onclick = exportCurrentDocx;
+    const _bExpPdf = document.getElementById('btn-exp-pdf');
+    if (_bExpPdf) _bExpPdf.onclick = exportCurrentPdf;
+    const _bExpCsv = document.getElementById('btn-exp-csv');
+    if (_bExpCsv) _bExpCsv.onclick = exportCurrentCsv;
+
+    // Quick-Start 30-second orientation banner toggle & step jumps
+    const qsEl = document.getElementById('quickstart-banner');
+    if (qsEl && loadLocalJson('obc_qs_hidden_v1', false)) {
+      qsEl.style.display = 'none';
+    }
+    const toggleQs = (forceShow) => {
+      if (!qsEl) return;
+      const show = forceShow !== undefined ? forceShow : (qsEl.style.display === 'none');
+      qsEl.style.display = show ? '' : 'none';
+      saveLocalJson('obc_qs_hidden_v1', !show);
+    };
+    const btnTQs = document.getElementById('btn-toggle-qs');
+    const btnCQs = document.getElementById('btn-close-qs');
+    if (btnTQs) btnTQs.onclick = () => toggleQs();
+    if (btnCQs) btnCQs.onclick = () => toggleQs(false);
+    document.querySelectorAll('.qs-step[data-jump]').forEach(el => {
+      el.onclick = () => {
+        switchTab(el.dataset.jump);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    });
+
+    // Radar Appalti (ANAC) tab events + clickable 6 Red Flag cards
+    document.querySelectorAll('#rf-legend-grid .rf-card-mini').forEach(card => {
+      card.onclick = () => {
+        const pick = card.dataset.rfPick;
+        state.anacSubView = 'entities';
+        state.anacRfFilter = (state.anacRfFilter === pick) ? '' : pick;
+        state.anacPage = 1;
+        document.getElementById('anac-rf').value = state.anacRfFilter;
+        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.sv === 'entities'));
+        renderAppaltiTab();
+      };
+    });
+    document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => {
+        state.anacSubView = b.dataset.sv;
+        state.anacPage = 1;
+        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        renderAppaltiTab();
+      };
+    });
+    document.getElementById('anac-search').oninput = (e) => { state.anacSearch = e.target.value; state.anacPage = 1; renderAppaltiTab(); };
+    // Hierarchical Taxonomy + Specific Entities picker events
+    const taxBtn = document.getElementById('anac-tax-btn');
+    const taxPanel = document.getElementById('anac-tax-panel');
+    if (taxBtn && taxPanel) {
+      taxBtn.onclick = (e) => {
+        e.stopPropagation();
+        taxPanel.classList.toggle('open');
+        if (taxPanel.classList.contains('open')) renderAnacTaxonomyUI();
+      };
+      document.getElementById('tax-close-btn').onclick = () => taxPanel.classList.remove('open');
+      document.getElementById('tax-expand-all').onclick = () => {
+        ANAC_TAXONOMY.forEach(g => state.anacTaxExpanded.add(g.id));
+        renderAnacTaxonomyUI();
+      };
+      document.getElementById('tax-collapse-all').onclick = () => {
+        state.anacTaxExpanded.clear();
+        renderAnacTaxonomyUI();
+      };
+      document.getElementById('tax-clear-all').onclick = () => {
+        state.anacSubtypes.clear();
+        state.anacSelectedCfs.clear();
+        state.anacTaxEntSearch = '';
+        const es = document.getElementById('tax-ent-search');
+        if (es) es.value = '';
+        state.anacPage = 1;
+        renderAppaltiTab();
+      };
+      const entSearch = document.getElementById('tax-ent-search');
+      if (entSearch) {
+        entSearch.oninput = (e) => { state.anacTaxEntSearch = e.target.value; renderAnacTaxonomyUI(); };
+      }
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#anac-f-type-wrap')) taxPanel.classList.remove('open');
+      });
+    }
+    document.getElementById('anac-reg').onchange = (e) => { state.anacReg = e.target.value; state.anacPage = 1; renderAppaltiTab(); };
+    document.getElementById('anac-rf').onchange = (e) => { state.anacRfFilter = e.target.value; state.anacPage = 1; renderAppaltiTab(); };
+    const spSel = document.getElementById('anac-split-tier');
+    if (spSel) spSel.onchange = (e) => { state.anacSplitTier = e.target.value; state.anacPage = 1; renderAppaltiTab(); };
+    // ANAC Year Range picker (From -> To + quick presets)
+    const yrFromSel = document.getElementById('anac-yr-from');
+    const yrToSel = document.getElementById('anac-yr-to');
+    function syncAnacRangeUI() {
+      if (yrFromSel) yrFromSel.value = String(state.anacYrFrom);
+      if (yrToSel) yrToSel.value = String(state.anacYrTo);
+      const curKey = `${state.anacYrFrom}-${state.anacYrTo}`;
+      document.querySelectorAll('#anac-range-bar .preset-chip[data-yr-preset]').forEach(b => {
+        b.classList.toggle('active', b.dataset.yrPreset === curKey);
+      });
+    }
+    if (yrFromSel && yrToSel) {
+      yrFromSel.onchange = () => {
+        state.anacYrFrom = Number(yrFromSel.value);
+        if (state.anacYrFrom > state.anacYrTo) state.anacYrTo = state.anacYrFrom;
+        state.anacPage = 1; syncAnacRangeUI(); renderAppaltiTab();
+      };
+      yrToSel.onchange = () => {
+        state.anacYrTo = Number(yrToSel.value);
+        if (state.anacYrTo < state.anacYrFrom) state.anacYrFrom = state.anacYrTo;
+        state.anacPage = 1; syncAnacRangeUI(); renderAppaltiTab();
+      };
+      document.querySelectorAll('#anac-range-bar .preset-chip[data-yr-preset]').forEach(b => {
+        b.onclick = () => {
+          const [a, z] = b.dataset.yrPreset.split('-').map(Number);
+          state.anacYrFrom = a; state.anacYrTo = z;
+          state.anacPage = 1; syncAnacRangeUI(); renderAppaltiTab();
+        };
+      });
+    }
+    const _bAnDocx = document.getElementById('btn-anac-docx');
+    if (_bAnDocx) _bAnDocx.onclick = exportAnacDocx;
+    const _bAnPdf = document.getElementById('btn-anac-pdf');
+    if (_bAnPdf) _bAnPdf.onclick = exportAnacPdf;
+
+    // Editorial visuals controls & 2x Retina PNG download wiring
+    const btnMapPng = document.getElementById('btn-dl-map-png');
+    if (btnMapPng) btnMapPng.onclick = downloadMapPng;
+    const ovPccSel = document.getElementById('ov-pcc-mode');
+    if (ovPccSel) ovPccSel.onchange = () => renderOverviewVisuals();
+    const anacYrSel = document.getElementById('anac-yr-metric');
+    if (anacYrSel) anacYrSel.onchange = () => renderAnacVisuals(state.anacSubView === 'sectors' ? [] : getFilteredAnacData());
+    const expDistSel = document.getElementById('exp-dist-mode');
+    if (expDistSel) expDistSel.onchange = () => renderExplorerVisuals(getSortedExplorerRows());
+    const expTopSel = document.getElementById('exp-top-metric');
+    if (expTopSel) expTopSel.onchange = () => renderExplorerVisuals(getSortedExplorerRows());
+
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-dl-chart], #btn-dl-dr-hist, #btn-dl-dr-spend, #btn-dl-cmp-spend, #btn-dl-cmp-hist');
+      if (!btn) return;
+      const key = btn.dataset.dlChart || btn.id;
+      const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+      const rng = anacRangeLabel();
+      if (key === 'region') {
+        downloadEditorialPng(document.getElementById('region-chart'), {
+          kicker: `BILANCI COMUNALI SIOPE · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
+          title: 'Incidenza regionale dei comuni con proxy attivi',
+          subtitle: `${state.selectedProxies.size} proxy selezionati · Percentuale di comuni segnalati per regione`,
+          source: 'Fonte: Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP',
+          filename: `Osservatorio_Incidenza_Regionale_${state.year}`
+        });
+      } else if (key === 'ovTrend') {
+        downloadEditorialPng(document.getElementById('ov-trend-chart'), {
+          kicker: 'SERIE STORICA 2017–2026* · BANCA D\'ITALIA SIOPE',
+          title: document.getElementById('ov-trend-title')?.textContent || 'Trend pluriennale bilanci comunali',
+          subtitle: document.getElementById('ov-trend-sub')?.textContent || scope,
+          source: 'Fonte: Banca d\'Italia SIOPE (2017–2025 chiusi, 2026* in corso)',
+          filename: `Osservatorio_Trend_Comuni_${scope.replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'ovPcc') {
+        downloadEditorialPng(document.getElementById('ov-pcc-chart'), {
+          kicker: 'PIATTAFORMA CREDITI COMMERCIALI · MEF-RGS',
+          title: document.getElementById('ov-pcc-title')?.textContent || 'Debito scaduto ai fornitori PCC',
+          subtitle: document.getElementById('ov-pcc-sub')?.textContent || scope,
+          source: 'Fonte: MEF-RGS Piattaforma Crediti Commerciali (PCC)',
+          filename: `Osservatorio_Debiti_PCC_${scope.replace(/\s+/g, '_')}_${state.year}`
+        });
+      } else if (key === 'anacYr') {
+        downloadEditorialPng(document.getElementById('anac-yr-chart'), {
+          kicker: `RADAR APPALTI ITALIA · ANAC BDNCP (${rng})`,
+          title: document.getElementById('anac-yr-title')?.textContent || 'Volume appalti & diretti ripetuti (RF1)',
+          subtitle: `Serie storica 2019–2026 (5,44M CIG ≥ € 5k) · Periodo evidenziato: ${rng}`,
+          source: 'Fonte: ANAC BDNCP Open Data (2019–2026, esclusi Accordi Quadro da RF1 e % senza gara)',
+          filename: `Osservatorio_Trend_Appalti_${rng}`
+        });
+      } else if (key === 'anacBubble') {
+        downloadEditorialPng(document.getElementById('anac-bubble-chart'), {
+          kicker: `MAPPA DI RISCHIO · 12 SETTORI CIVICI (${rng})`,
+          title: 'Senza gara vs Offerente unico nei 12 settori pubblici',
+          subtitle: document.getElementById('anac-bubble-sub')?.textContent || `Periodo ${rng}`,
+          source: 'Fonte: ANAC BDNCP Open Data (CPV europeo + oggetto pulito)',
+          filename: `Osservatorio_Mappa_Rischio_Settori_${rng}`
+        });
+      } else if (key === 'anacTop') {
+        downloadEditorialPng(document.getElementById('anac-top-chart'), {
+          kicker: `RADAR APPALTI ITALIA · ${rng}`,
+          title: document.getElementById('anac-top-title')?.textContent || 'Top 10 selezione corrente',
+          subtitle: document.getElementById('anac-top-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data · MEF-RGS PCC · Banca d\'Italia SIOPE',
+          filename: `Osservatorio_Top10_${state.anacSubView}_${rng}`
+        });
+      } else if (key === 'expDist') {
+        downloadEditorialPng(document.getElementById('exp-dist-chart'), {
+          kicker: `ESPLORATORE COMUNI · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
+          title: document.getElementById('exp-dist-title')?.textContent || 'Distribuzione comuni filtrati',
+          subtitle: document.getElementById('exp-dist-sub')?.textContent || scope,
+          source: 'Fonte: Banca d\'Italia SIOPE (2017–2026*) · MEF-RGS PCC · ANAC BDNCP',
+          filename: `Osservatorio_Comuni_Distribuzione_${scope.replace(/\s+/g, '_')}_${state.year}`
+        });
+      } else if (key === 'expTop') {
+        downloadEditorialPng(document.getElementById('exp-top-chart'), {
+          kicker: `ESPLORATORE COMUNI · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
+          title: document.getElementById('exp-top-title')?.textContent || 'Top 10 comuni nella selezione',
+          subtitle: document.getElementById('exp-top-sub')?.textContent || scope,
+          source: 'Fonte: Banca d\'Italia SIOPE (2017–2026*) · MEF-RGS PCC · ANAC BDNCP',
+          filename: `Osservatorio_Comuni_Top10_${scope.replace(/\s+/g, '_')}_${state.year}`
+        });
+      } else if (key === 'btn-dl-dr-hist') {
+        const m = state.currentDrawerMuni;
+        downloadEditorialPng(document.getElementById('dr-hist-chart'), {
+          kicker: 'SCHEDA COMUNE · SERIE STORICA 2017–2026*',
+          title: m ? `${m.ente} (${m.sigla || m.prov}) — Andamento storico` : 'Andamento storico comune',
+          subtitle: m ? `${m.reg} · ${fmtInt(m.pop)} abitanti · Metrica: ${state.drawerHistMetric}` : '',
+          source: 'Fonte: Banca d\'Italia SIOPE (2017–2026*)',
+          filename: `Osservatorio_Storico_${(m ? m.ente : 'Comune').replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'btn-dl-dr-spend') {
+        const m = state.currentDrawerMuni;
+        downloadEditorialPng(document.getElementById('dr-spend-chart'), {
+          kicker: 'SCHEDA COMUNE · BILANCIO SIOPE 2025',
+          title: m ? `${m.ente} (${m.sigla || m.prov}) — Composizione bilancio 2025` : 'Composizione bilancio',
+          subtitle: m ? `${m.reg} · ${fmtInt(m.pop)} abitanti · Confronto vs mediana nazionale e regionale` : '',
+          source: 'Fonte: Banca d\'Italia SIOPE 2025',
+          filename: `Osservatorio_Bilancio_${(m ? m.ente : 'Comune').replace(/\s+/g, '_')}`
+        });
+      } else if (key === 'btn-dl-cmp-spend') {
+        downloadEditorialPng(document.getElementById('cmp-spend-chart'), {
+          kicker: 'CONFRONTO AFFIANCATO COMUNI · SIOPE 2025',
+          title: 'Scomposizione spesa pro-capite (€/abitante)',
+          subtitle: 'Confronto tra i comuni selezionati nelle 9 categorie di spesa SIOPE 2025',
+          source: 'Fonte: Banca d\'Italia SIOPE 2025',
+          filename: 'Osservatorio_Confronto_Spesa_2025'
+        });
+      } else if (key === 'btn-dl-cmp-hist') {
+        downloadEditorialPng(document.getElementById('cmp-hist-chart'), {
+          kicker: 'CONFRONTO AFFIANCATO COMUNI · 2017–2026*',
+          title: `Trend pluriennale a confronto (${state.cmpHistMetric})`,
+          subtitle: 'Confronto serie storica SIOPE tra i comuni selezionati',
+          source: 'Fonte: Banca d\'Italia SIOPE (2017–2026*)',
+          filename: `Osservatorio_Confronto_Storico_${state.cmpHistMetric}`
+        });
+      }
+    });
+
+    initReportStudioEvents();
+  }
+
+  // =========================================================================
+  // 12. Report Studio ("I tuoi Report") — Composable Custom Dossiers
+  // =========================================================================
+  const REPORT_STORE_KEY = 'osp_custom_reports_v1';
+  const DEFAULT_REPORT_FOOTER = 'Nota metodologica: i dati provengono da fonti pubbliche ufficiali (Banca d\'Italia SIOPE 2017–2026*, MEF-RGS PCC, ANAC BDNCP 2019–2026, ISTAT, Corte dei Conti). Gli indicatori e i red flag segnalano anomalie statistiche di rischio e non costituiscono di per sé prova di illecito: ogni evidenza va riscontrata sugli atti amministrativi e sulle determine ufficiali dell\'ente.';
+  let customReports = loadLocalJson(REPORT_STORE_KEY, []);
+  if (!Array.isArray(customReports)) customReports = [];
+  let activeReportId = customReports[0]?.id || '';
+  let pendingReportPkg = null;
+
+  function genRepId(prefix = 'rep') {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function saveCustomReports() {
+    try {
+      localStorage.setItem(REPORT_STORE_KEY, JSON.stringify(customReports));
+    } catch (err) {
+      showToast('Spazio browser quasi pieno: esporta un backup .JSON o rimuovi qualche immagine dai report.');
+      return false;
+    }
+    updateReportsBadge();
+    return true;
+  }
+
+  function updateReportsBadge() {
+    const badge = document.getElementById('reports-nav-badge');
+    if (!badge) return;
+    const totalBlocks = customReports.reduce((s, r) => s + (r.blocks?.length || 0), 0);
+    badge.textContent = customReports.length ? `${customReports.length} · ${totalBlocks}` : '0';
+  }
+
+  let repToastTimer = null;
+  function showReportToast(msg, repId) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.innerHTML = `${escHtml(msg)} <button type="button" class="toast-action-btn" id="toast-go-rep">Apri Report &rarr;</button>`;
+    el.classList.add('show');
+    const b = document.getElementById('toast-go-rep');
+    if (b) {
+      b.onclick = () => {
+        if (repId) activeReportId = repId;
+        el.classList.remove('show');
+        switchTab('reports');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    }
+    clearTimeout(repToastTimer);
+    repToastTimer = setTimeout(() => el.classList.remove('show'), 4800);
+  }
+
+  function createCustomReport(title) {
+    const now = new Date();
+    const rep = {
+      id: genRepId('rep'),
+      title: (title || '').trim() || `Report Indagine ${now.toLocaleDateString('it-IT')}`,
+      subtitle: 'Dossier analitico personalizzato — Osservatorio Spesa Pubblica Italia',
+      author: '',
+      dateStr: now.toLocaleDateString('it-IT'),
+      orientation: 'portrait',
+      summary: '',
+      footerNote: DEFAULT_REPORT_FOOTER,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      blocks: []
+    };
+    customReports.unshift(rep);
+    activeReportId = rep.id;
+    saveCustomReports();
+    return rep;
+  }
+
+  function getActiveReport() {
+    if (!customReports.length) return null;
+    let rep = customReports.find(r => r.id === activeReportId);
+    if (!rep) {
+      rep = customReports[0];
+      activeReportId = rep.id;
+    }
+    return rep;
+  }
+
+  function getChartCaptureSpec(key) {
+    const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const yr = state.year === 2026 ? '2026*' : String(state.year);
+    const rng = anacRangeLabel();
+    if (key === 'region') {
+      return {
+        canvas: document.getElementById('region-chart'),
+        badge: 'Grafico · Comuni',
+        kicker: `BILANCI COMUNALI SIOPE · ANNO ${yr}`,
+        title: `Incidenza regionale dei comuni con proxy attivi (${yr})`,
+        subtitle: `${state.selectedProxies.size} proxy selezionati · Ambito: ${scope}`,
+        source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP'
+      };
+    }
+    if (key === 'ovTrend') {
+      return {
+        canvas: document.getElementById('ov-trend-chart'),
+        badge: 'Grafico · Serie Storica',
+        kicker: 'SERIE STORICA 2017–2026* · BANCA D\'ITALIA SIOPE',
+        title: document.getElementById('ov-trend-title')?.textContent || 'Andamento anticipazioni & opacità 2017–2026*',
+        subtitle: document.getElementById('ov-trend-sub')?.textContent || scope,
+        source: 'Banca d\'Italia SIOPE (2017–2026*)'
+      };
+    }
+    if (key === 'ovPcc') {
+      return {
+        canvas: document.getElementById('ov-pcc-chart'),
+        badge: 'Grafico · Debiti PCC',
+        kicker: 'PIATTAFORMA CREDITI COMMERCIALI · MEF-RGS',
+        title: document.getElementById('ov-pcc-title')?.textContent || 'Debito commerciale scaduto ai fornitori PCC',
+        subtitle: document.getElementById('ov-pcc-sub')?.textContent || scope,
+        source: 'MEF-RGS Piattaforma Crediti Commerciali (PCC)'
+      };
+    }
+    if (key === 'expDist') {
+      return {
+        canvas: document.getElementById('exp-dist-chart'),
+        badge: 'Grafico · Esploratore',
+        kicker: `ESPLORATORE COMUNI · ANNO ${yr}`,
+        title: document.getElementById('exp-dist-title')?.textContent || 'Distribuzione comuni filtrati',
+        subtitle: document.getElementById('exp-dist-sub')?.textContent || scope,
+        source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP'
+      };
+    }
+    if (key === 'expTop') {
+      return {
+        canvas: document.getElementById('exp-top-chart'),
+        badge: 'Grafico · Esploratore',
+        kicker: `ESPLORATORE COMUNI · ANNO ${yr}`,
+        title: document.getElementById('exp-top-title')?.textContent || 'Top 10 comuni nella selezione',
+        subtitle: document.getElementById('exp-top-sub')?.textContent || scope,
+        source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP'
+      };
+    }
+    if (key === 'anacYr') {
+      return {
+        canvas: document.getElementById('anac-yr-chart'),
+        badge: 'Grafico · Radar Appalti',
+        kicker: `RADAR APPALTI ITALIA · ANAC BDNCP (${rng})`,
+        title: document.getElementById('anac-yr-title')?.textContent || 'Volume appalti & diretti ripetuti (RF1)',
+        subtitle: `Serie storica 2019–2026 · Periodo evidenziato: ${rng}` + (state.anacReg ? ` · Regione: ${state.anacReg}` : ''),
+        source: 'ANAC BDNCP Open Data (2019–2026)'
+      };
+    }
+    if (key === 'anacBubble') {
+      return {
+        canvas: document.getElementById('anac-bubble-chart'),
+        badge: 'Grafico · 12 Settori',
+        kicker: `MAPPA DI RISCHIO · 12 SETTORI CIVICI (${rng})`,
+        title: `Senza gara vs Offerente unico nei 12 settori (${rng})`,
+        subtitle: document.getElementById('anac-bubble-sub')?.textContent || `Periodo ${rng}`,
+        source: 'ANAC BDNCP Open Data (CPV europeo + oggetto pulito)'
+      };
+    }
+    if (key === 'anacTop') {
+      return {
+        canvas: document.getElementById('anac-top-chart'),
+        badge: 'Grafico · Radar Appalti',
+        kicker: `RADAR APPALTI ITALIA · ${rng}`,
+        title: document.getElementById('anac-top-title')?.textContent || 'Top 10 nella selezione corrente',
+        subtitle: document.getElementById('anac-top-sub')?.textContent || `Periodo ${rng}`,
+        source: 'ANAC BDNCP Open Data · MEF-RGS PCC · SIOPE'
+      };
+    }
+    if (key === 'drHist') {
+      const m = state.currentDrawerMuni;
+      return {
+        canvas: document.getElementById('dr-hist-chart'),
+        badge: 'Grafico · Scheda Comune',
+        kicker: 'SCHEDA COMUNE · SERIE STORICA 2017–2026*',
+        title: m ? `${m.ente} (${m.sigla || m.prov}) — Andamento storico` : 'Andamento storico comune',
+        subtitle: m ? `${m.reg} · ${fmtInt(m.pop)} ab. · Metrica: ${state.drawerHistMetric}` : '',
+        source: 'Banca d\'Italia SIOPE (2017–2026*)'
+      };
+    }
+    if (key === 'drSpend') {
+      const m = state.currentDrawerMuni;
+      return {
+        canvas: document.getElementById('dr-spend-chart'),
+        badge: 'Grafico · Scheda Comune',
+        kicker: 'SCHEDA COMUNE · COMPOSIZIONE BILANCIO',
+        title: m ? `${m.ente} (${m.sigla || m.prov}) — Composizione spesa` : 'Composizione bilancio',
+        subtitle: m ? `${m.reg} · ${fmtInt(m.pop)} ab. · Confronto vs mediana pari` : '',
+        source: 'Banca d\'Italia SIOPE 2025'
+      };
+    }
+    if (key === 'cmpSpend') {
+      return {
+        canvas: document.getElementById('cmp-spend-chart'),
+        badge: 'Grafico · Confronto',
+        kicker: 'CONFRONTO AFFIANCATO COMUNI · SIOPE 2025',
+        title: 'Confronto spesa pro-capite (€/abitante)',
+        subtitle: 'Scomposizione per 9 categorie SIOPE sui comuni confrontati',
+        source: 'Banca d\'Italia SIOPE 2025'
+      };
+    }
+    if (key === 'cmpHist') {
+      return {
+        canvas: document.getElementById('cmp-hist-chart'),
+        badge: 'Grafico · Confronto',
+        kicker: 'CONFRONTO AFFIANCATO COMUNI · 2017–2026*',
+        title: `Trend pluriennale a confronto (${state.cmpHistMetric})`,
+        subtitle: 'Confronto serie storica SIOPE tra i comuni selezionati',
+        source: 'Banca d\'Italia SIOPE (2017–2026*)'
+      };
+    }
+    return null;
+  }
+
+  function captureChartPackage(key) {
+    const spec = getChartCaptureSpec(key);
+    if (!spec || !spec.canvas) { showToast('Grafico non disponibile in questo momento.'); return null; }
+    const img = captureEditorialImage(spec.canvas, {
+      kicker: spec.kicker,
+      title: spec.title,
+      subtitle: spec.subtitle,
+      source: 'Fonte: ' + spec.source
+    });
+    if (!img) { showToast('Impossibile catturare il grafico.'); return null; }
+    return {
+      kind: 'chart',
+      badge: spec.badge,
+      title: spec.title,
+      filtersDesc: spec.subtitle,
+      source: spec.source,
+      note: '',
+      imageDataUrl: img.dataUrl,
+      imgAspect: img.aspect,
+      kpis: [], headers: [], rows: [], maxRows: 20
+    };
+  }
+
+  function captureMapPackage() {
+    const mapOpts = getMapPngOpts();
+    const img = captureEditorialImage(document.getElementById('map-canvas'), mapOpts);
+    if (!img) { showToast('Mappa non ancora caricata.'); return null; }
+    const pool = getGeoFilteredComuni();
+    const flagged = pool.map(m => ({ m, sev: computeSev(m) })).filter(x => x.sev.score > 0)
+      .sort((a, b) => b.sev.score - a.sev.score || b.sev.yv.l1 - a.sev.yv.l1);
+    const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const yr = state.year === 2026 ? '2026*' : String(state.year);
+    const l1Tot = pool.reduce((s, m) => s + (computeSev(m).yv.l1 || 0), 0);
+    const debTot = pool.reduce((s, m) => s + ((state.year === 2026 ? m.deb26 : (state.year === 2024 ? m.deb24 : m.deb25)) || 0), 0);
+    return {
+      kind: 'map',
+      badge: 'Mappa & Quadro Territoriale',
+      title: `Mappa di gravità ${yr} — ${scope}`,
+      filtersDesc: `${scope} · Anno ${yr} · Vista: ${state.mapMode} · ${state.selectedProxies.size} proxy attivi`,
+      source: 'Banca d\'Italia SIOPE (2017–2026*) · MEF-RGS PCC · ANAC BDNCP · ISTAT',
+      note: '',
+      imageDataUrl: img.dataUrl,
+      imgAspect: img.aspect,
+      kpis: [
+        { label: 'Comuni nel perimetro', value: fmtInt(pool.length) },
+        { label: 'Comuni segnalati', value: `${fmtInt(flagged.length)} (${(flagged.length / Math.max(pool.length, 1) * 100).toFixed(1)}%)` },
+        { label: 'Fido scoperto (L1)', value: fmtEur(l1Tot) },
+        { label: 'Debito scaduto PCC', value: fmtEur(debTot) }
+      ],
+      headers: ['Comune', 'Regione', 'Abitanti', 'Grav.', 'Fido scoperto', 'Debito PCC', 'Spesa opaca'],
+      rows: flagged.slice(0, 20).map(({ m, sev }) => {
+        const deb = state.year === 2026 ? m.deb26 : (state.year === 2024 ? m.deb24 : m.deb25);
+        return [`${m.ente} (${m.sigla || m.prov})`, m.reg, fmtInt(m.pop), String(sev.score), sev.yv.l1 > 0 ? fmtEur(sev.yv.l1) : '—', deb > 0 ? fmtEur(deb) : '—', sev.yv.nacPct.toFixed(1) + '%'];
+      }),
+      maxRows: 10
+    };
+  }
+
+  function captureExplorerPackage() {
+    const rows = getSortedExplorerRows();
+    const scope = state.geoProvince ? `Provincia di ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
+    const yr = state.year === 2026 ? '2026*' : String(state.year);
+    const parts = [
+      `Ambito: ${scope}`,
+      `Anno: ${yr}`,
+      state.expSearch ? `Ricerca: "${state.expSearch}"` : null,
+      state.expFascia ? `Fascia: ${state.expFascia}` : null,
+      state.expVerdict ? `Verifica: ${state.expVerdict}` : null,
+      state.expMinPop ? `Pop. ≥ ${fmtInt(state.expMinPop)}` : null,
+      `Ordinamento: ${state.expSortCol} (${state.expSortDir})`
+    ].filter(Boolean);
+    const l1Tot = rows.reduce((s, r) => s + (r.sev.yv.l1 || 0), 0);
+    const debTot = rows.reduce((s, r) => s + ((state.year === 2026 ? r.m.deb26 : (state.year === 2024 ? r.m.deb24 : r.m.deb25)) || 0), 0);
+    const contTot = rows.reduce((s, r) => s + (r.sev.yv.cont || 0), 0);
+    return {
+      kind: 'table',
+      badge: 'Tabella · Comuni Filtrati',
+      title: `Estrazione Comuni (${yr}) — ${scope}` + (state.expSearch ? ` · "${state.expSearch}"` : ''),
+      filtersDesc: `${parts.join(' · ')} (${fmtInt(rows.length)} comuni trovati)`,
+      source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP · Lean 4',
+      note: '',
+      imageDataUrl: null,
+      imgAspect: null,
+      kpis: [
+        { label: 'Comuni filtrati', value: fmtInt(rows.length) },
+        { label: 'Anticipazioni L1', value: fmtEur(l1Tot) },
+        { label: 'Debito scaduto PCC', value: fmtEur(debTot) },
+        { label: 'Contenziosi', value: fmtEur(contTot) }
+      ],
+      headers: ['Comune', 'Regione', 'Abitanti', 'Grav.', 'Recid.', 'Fido L1', 'Ritardo PCC', 'Debito PCC', 'Opacità'],
+      rows: rows.slice(0, 60).map(({ m, sev }) => {
+        const tmr = state.year === 2026 ? m.tmr26 : (state.year === 2024 ? m.tmr24 : m.tmr25);
+        const deb = state.year === 2026 ? m.deb26 : (state.year === 2024 ? m.deb24 : m.deb25);
+        return [
+          `${m.ente} (${m.sigla || m.prov})`, m.reg, fmtInt(m.pop), String(sev.score), `${m.recAny}/9`,
+          sev.yv.l1 > 0 ? fmtEur(sev.yv.l1) : '—',
+          tmr != null ? `${tmr >= 0 ? '+' : ''}${tmr.toFixed(0)} gg` : '—',
+          deb > 0 ? fmtEur(deb) : '—',
+          sev.yv.nacPct.toFixed(1) + '%'
+        ];
+      }),
+      maxRows: 25
+    };
+  }
+
+  function captureAnacPackage() {
+    const spec = buildAnacExportSpec();
+    const rng = anacRangeLabel();
+    const svLabels = {
+      entities: 'Radar Appalti · Enti Pubblici',
+      macro: 'Bilanci & Debiti ASL/Regioni/Enti',
+      splits: 'Radar Appalti · Diretti Ripetuti RF1',
+      sectors: 'Settori & Materie · ANAC',
+      suppliers: 'Radar Appalti · Imprese / P.IVA',
+      cases: 'Radar Appalti · Singoli Bandi CIG'
+    };
+    const kpis = [];
+    if (state.anacSubView === 'sectors') {
+      const sec = projectSectorForRange(getActiveSector());
+      if (sec) {
+        kpis.push({ label: `Spesa ${rng}`, value: fmtEur(sec.eur) });
+        kpis.push({ label: 'Appalti CIG', value: fmtInt(sec.cigs) });
+        kpis.push({ label: '% Senza gara (escl. AQ)', value: `${sec.dirPct}%` });
+        kpis.push({ label: 'Diretti ripetuti RF1', value: fmtInt(sec.spCnt) });
+      }
+    } else {
+      kpis.push({ label: 'Periodo ANAC', value: rng });
+      kpis.push({ label: 'Record filtrati', value: fmtInt(spec.rows.length) });
+      if (state.anacReg) kpis.push({ label: 'Regione', value: state.anacReg });
+    }
+    const cleanTitle = (spec.title || 'Radar Appalti Italia').replace(/2025–2026/g, rng);
+    return {
+      kind: 'table',
+      badge: svLabels[state.anacSubView] || 'Radar Appalti',
+      title: cleanTitle,
+      filtersDesc: `${spec.filtersDesc} (${fmtInt(spec.rows.length)} record totali)`,
+      source: 'ANAC BDNCP Open Data (2019–2026) · MEF-RGS PCC · Banca d\'Italia SIOPE',
+      note: '',
+      imageDataUrl: null,
+      imgAspect: null,
+      kpis,
+      headers: spec.headers,
+      rows: spec.rows.slice(0, 60),
+      maxRows: 25
+    };
+  }
+
+  function captureMunicipalityPackage(m) {
+    if (!m) return null;
+    const sev = computeSev(m);
+    const histCanvas = document.getElementById('dr-hist-chart');
+    const img = histCanvas ? captureEditorialImage(histCanvas, {
+      kicker: 'SCHEDA COMUNE · SERIE STORICA 2017–2026*',
+      title: `${m.ente} (${m.sigla || m.prov}) — Andamento storico`,
+      subtitle: `${m.reg} · ${fmtInt(m.pop)} abitanti · Recidiva ${m.recAny}/9 anni`,
+      source: 'Fonte: Banca d\'Italia SIOPE (2017–2026*)'
+    }) : null;
+    const tmrTxt = m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg` : 'n/d';
+    const debTxt = m.deb25 != null ? fmtEur(m.deb25) : 'n/d';
+    const noteParts = [];
+    if (m.l2b) noteParts.push(`Verifica Livello 2B (${m.l2b.badge}): ${m.l2b.summary}`);
+    if (m.shockText) noteParts.push(`Salto 2024–25: ${m.shockText}`);
+    if (state.watchlist[m.id]?.note) noteParts.push(`Nota personale: ${state.watchlist[m.id].note}`);
+    return {
+      kind: 'municipality',
+      badge: 'Scheda Comune',
+      title: `Scheda Comune: ${m.ente} (${m.sigla || m.prov}) — ${m.reg}`,
+      filtersDesc: `CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Popolazione: ${fmtInt(m.pop)} ab. · Gravità ${state.year}: ${sev.score} · Recidiva: ${m.recAny}/9 anni`,
+      source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP · BDAP-MOP · Corte dei Conti',
+      note: noteParts.join('\n'),
+      imageDataUrl: img ? img.dataUrl : null,
+      imgAspect: img ? img.aspect : null,
+      kpis: [
+        { label: 'Popolazione', value: fmtInt(m.pop) },
+        { label: 'Fido scoperto L1', value: m.l1 > 0 ? fmtEur(m.l1) : '€ 0' },
+        { label: 'Debito scaduto PCC', value: debTxt },
+        { label: 'Ritardo PCC', value: tmrTxt }
+      ],
+      headers: ['Indicatore', 'Valore', 'Dettaglio'],
+      rows: [
+        ['Entrate / Uscite totali 2025', `${fmtEur(m.totE)} / ${fmtEur(m.totU)}`, `Saldo cassa: ${fmtEur(m.saldo)}`],
+        ['Anticipazioni tesoreria (art. 222)', m.l1 > 0 ? fmtEur(m.l1) : 'Regolari', `Recidiva L1: ${m.recL1}/9 anni`],
+        ['Tempi pagamento fornitori (PCC 2025)', tmrTxt, `Pagato ${m.pagPct25 != null ? m.pagPct25.toFixed(1) + '%' : 'n/d'}`],
+        ['Debito fornitori scaduto 31/12/25', debTxt, `2024: ${m.deb24 != null ? fmtEur(m.deb24) : 'n/d'}`],
+        ['Interessi passivi (art. 204)', `${m.intPct.toFixed(2)}% E. corr.`, `Pagati: ${fmtEur(m.interessi)}`],
+        ['Opacità contabile U103 n.a.c.', `${m.nacPct.toFixed(1)}% U1`, `${fmtEur(m.nac)} · Recidiva: ${m.recOp}/9`],
+        ['Contenziosi & risarcimenti', fmtEur(m.cont25), `€ ${m.contPc.toFixed(1)}/ab. · 2026: ${fmtEur(m.cont26)}`],
+        ['Appalti ANAC & Opere BDAP', `${fmtInt(m.anacCnt)} CIG (${fmtEur(m.anacImp)})`, `BDAP: ${fmtInt(m.bdapCnt)} opere (${fmtInt(m.bdapOpen)} aperte)`]
+      ],
+      maxRows: 12
+    };
+  }
+
+  function captureComparePackage() {
+    const ms = state.compareIds.map(id => COMUNI_BY_ID.get(id)).filter(Boolean);
+    if (ms.length < 2) { showToast('Seleziona almeno 2 comuni nel Confronto prima di aggiungerlo al Report.'); return null; }
+    const spendCanvas = document.getElementById('cmp-spend-chart');
+    const img = spendCanvas ? captureEditorialImage(spendCanvas, {
+      kicker: 'CONFRONTO AFFIANCATO COMUNI · SIOPE 2025',
+      title: `Confronto: ${ms.map(m => m.ente).join(' vs ')}`,
+      subtitle: 'Scomposizione spesa pro-capite (€/abitante) nelle 9 categorie SIOPE',
+      source: 'Fonte: Banca d\'Italia SIOPE 2025'
+    }) : null;
+    return {
+      kind: 'compare',
+      badge: 'Confronto Comuni',
+      title: `Confronto affiancato: ${ms.map(m => m.ente).join(' · ')}`,
+      filtersDesc: `${ms.length} comuni messi a confronto su bilanci SIOPE 2025, debiti PCC e recidiva 2017–2025`,
+      source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP',
+      note: '',
+      imageDataUrl: img ? img.dataUrl : null,
+      imgAspect: img ? img.aspect : null,
+      kpis: ms.map(m => ({ label: m.ente, value: `${fmtInt(m.pop)} ab. · Recid. ${m.recAny}/9` })),
+      headers: ['Indicatore', ...ms.map(m => `${m.ente} (${m.sigla})`)],
+      rows: [
+        ['Popolazione', ...ms.map(m => fmtInt(m.pop))],
+        ['Recidiva (2017–2025)', ...ms.map(m => `${m.recAny}/9 anni`)],
+        ['Anticipazioni non rest. (L1)', ...ms.map(m => m.l1 > 0 ? fmtEur(m.l1) : '€ 0')],
+        ['Ritardo fornitori PCC (TMR)', ...ms.map(m => m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(0)} gg` : '—')],
+        ['Debito scaduto PCC', ...ms.map(m => m.deb25 != null ? fmtEur(m.deb25) : '—')],
+        ['Opacità SIOPE (% n.a.c.)', ...ms.map(m => m.nacPct.toFixed(1) + '%')],
+        ['Contenziosi 2025', ...ms.map(m => fmtEur(m.cont25))],
+        ['Autonomia finanziaria', ...ms.map(m => m.autonPct.toFixed(1) + '%')]
+      ],
+      maxRows: 12
+    };
+  }
+
+  function captureWatchlistPackage() {
+    const ids = Object.keys(state.watchlist);
+    const items = ids.map(id => ({ m: COMUNI_BY_ID.get(id), note: state.watchlist[id]?.note || '' })).filter(x => x.m);
+    if (!items.length) { showToast('La Watchlist è vuota: aggiungi prima qualche comune con ★.'); return null; }
+    const title = (document.getElementById('wl-dossier-title')?.value || 'Selezione Watchlist Comuni').trim();
+    return {
+      kind: 'table',
+      badge: 'Watchlist & Note',
+      title,
+      filtersDesc: `${items.length} comuni salvati nella Watchlist con note operative`,
+      source: 'Banca d\'Italia SIOPE · MEF-RGS PCC · ANAC BDNCP',
+      note: '',
+      imageDataUrl: null,
+      imgAspect: null,
+      kpis: [{ label: 'Comuni in Watchlist', value: fmtInt(items.length) }],
+      headers: ['Comune', 'Regione', 'Abitanti', 'Recid.', 'Fido L1', 'Debito PCC', 'Nota operativa'],
+      rows: items.map(({ m, note }) => [
+        `${m.ente} (${m.sigla})`, m.reg, fmtInt(m.pop), `${m.recAny}/9`,
+        m.l1 > 0 ? fmtEur(m.l1) : '€ 0',
+        m.deb25 != null ? fmtEur(m.deb25) : '—',
+        note || '—'
+      ]),
+      maxRows: 50
+    };
+  }
+
+  function openReportPicker(pkg) {
+    if (!pkg) return;
+    pendingReportPkg = pkg;
+    const bd = document.getElementById('rep-modal-backdrop');
+    if (!bd) return;
+    document.getElementById('rep-modal-badge').textContent = (pkg.badge || 'PACCHETTO DATI').toUpperCase();
+    document.getElementById('rep-modal-title-in').value = pkg.title || '';
+    document.getElementById('rep-modal-note-in').value = pkg.note || '';
+    document.getElementById('rep-modal-new-name').value = '';
+
+    const prev = document.getElementById('rep-modal-preview');
+    const rowInfo = pkg.rows?.length ? ` · ${fmtInt(pkg.rows.length)} righe catturate` : '';
+    prev.innerHTML = (pkg.imageDataUrl ? `<img src="${pkg.imageDataUrl}" alt="Anteprima" />` : '') +
+      `<div><strong>${escHtml(pkg.badge || 'Pacchetto')}</strong>${rowInfo}<div style="margin-top:3px; color:#334155;">${escHtml(pkg.filtersDesc || '')}</div></div>`;
+
+    const listEl = document.getElementById('rep-picker-list');
+    if (!customReports.length) {
+      listEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); padding:8px 10px; background:#f8fafc; border-radius:7px;">Non hai ancora creato nessun report: dagli un nome qui sotto e clicca <strong>+ Crea e aggiungi</strong>.</div>`;
+    } else {
+      listEl.innerHTML = customReports.map(r => `
+        <button type="button" class="rep-picker-btn" data-pick-rep="${escHtml(r.id)}">
+          <div>
+            <strong>${escHtml(r.title)}</strong>
+            <div><span>${r.blocks.length} ${r.blocks.length === 1 ? 'blocco' : 'blocchi'} · Agg. ${escHtml(r.dateStr || '')}</span></div>
+          </div>
+          <span style="font-weight:800; color:#0f766e;">+ Aggiungi</span>
+        </button>`).join('');
+      listEl.querySelectorAll('[data-pick-rep]').forEach(btn => {
+        btn.onclick = () => addPendingPackageToReport(btn.dataset.pickRep);
+      });
+    }
+    bd.style.display = 'flex';
+  }
+
+  function closeReportPicker() {
+    const bd = document.getElementById('rep-modal-backdrop');
+    if (bd) bd.style.display = 'none';
+    pendingReportPkg = null;
+  }
+
+  function addPendingPackageToReport(repId) {
+    if (!pendingReportPkg) return;
+    const rep = customReports.find(r => r.id === repId);
+    if (!rep) return;
+    const customTitle = (document.getElementById('rep-modal-title-in')?.value || '').trim();
+    const customNote = (document.getElementById('rep-modal-note-in')?.value || '').trim();
+    const block = {
+      ...pendingReportPkg,
+      id: genRepId('blk'),
+      title: customTitle || pendingReportPkg.title || 'Sezione dati',
+      note: customNote
+    };
+    rep.blocks.push(block);
+    rep.updatedAt = new Date().toISOString();
+    rep.dateStr = new Date().toLocaleDateString('it-IT');
+    activeReportId = rep.id;
+    const ok = saveCustomReports();
+    closeReportPicker();
+    if (ok) {
+      if (state.activeTab === 'reports') renderReportsStudio();
+      showReportToast(`Aggiunto a "${rep.title}" (${rep.blocks.length} blocchi)!`, rep.id);
+    }
+  }
+
+  function exportCustomReportPdf(rep) {
+    if (!rep) return;
+    const { jsPDF } = window.jspdf;
+    const isLand = rep.orientation === 'landscape';
+    const doc = new jsPDF({ orientation: isLand ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 38;
+    const usableW = pageW - margin * 2;
+
+    // Header banner
+    doc.setFillColor(11, 31, 58);
+    doc.rect(0, 0, pageW, 64, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(doc.splitTextToSize(rep.title || 'Report Personalizzato', usableW)[0], margin, 29);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    const metaStr = [
+      rep.subtitle || '',
+      rep.author ? `Autore: ${rep.author}` : '',
+      rep.dateStr ? `Data: ${rep.dateStr}` : ''
+    ].filter(Boolean).join('  ·  ');
+    doc.text(doc.splitTextToSize(metaStr, usableW)[0] || 'Osservatorio Spesa Pubblica Italia', margin, 48);
+
+    let y = 84;
+    const ensureSpace = (needed) => {
+      if (y + needed > pageH - 46) {
+        doc.addPage();
+        y = 44;
+      }
+    };
+
+    if (rep.summary && rep.summary.trim()) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      const lines = doc.splitTextToSize(rep.summary.trim(), usableW - 18);
+      const boxH = lines.length * 13 + 22;
+      ensureSpace(boxH + 10);
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(30, 78, 121);
+      doc.rect(margin, y, usableW, boxH, 'F');
+      doc.rect(margin, y, 3.5, boxH, 'F');
+      doc.setTextColor(15, 41, 66);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('SINTESI INTRODUTTIVA', margin + 10, y + 13);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(30, 41, 59);
+      doc.setFontSize(9.5);
+      doc.text(lines, margin + 10, y + 26);
+      y += boxH + 14;
+    }
+
+    for (let bi = 0; bi < (rep.blocks || []).length; bi++) {
+      const b = rep.blocks[bi];
+      ensureSpace(64);
+      doc.setTextColor(15, 41, 66);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      const tLines = doc.splitTextToSize(`${bi + 1}. ${b.title || 'Sezione'}`, usableW);
+      doc.text(tLines, margin, y);
+      y += tLines.length * 15 + 2;
+
+      if (b.badge || b.filtersDesc) {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        const fLines = doc.splitTextToSize([b.badge ? `[${b.badge}]` : '', b.filtersDesc || ''].filter(Boolean).join(' · '), usableW);
+        doc.text(fLines, margin, y);
+        y += fLines.length * 11 + 6;
+      }
+
+      if (b.kpis && b.kpis.length) {
+        const kTxt = b.kpis.map(k => `${k.label}: ${k.value}`).join('   |   ');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        const kLines = doc.splitTextToSize(kTxt, usableW - 16);
+        const kh = kLines.length * 12 + 12;
+        ensureSpace(kh + 6);
+        doc.setFillColor(240, 249, 255);
+        doc.rect(margin, y, usableW, kh, 'F');
+        doc.setTextColor(12, 74, 110);
+        doc.text(kLines, margin + 8, y + 14);
+        y += kh + 8;
+      }
+
+      if (b.imageDataUrl) {
+        const aspect = b.imgAspect && b.imgAspect > 0.3 && b.imgAspect < 4 ? b.imgAspect : (1600 / 1040);
+        let imgW = Math.min(usableW, b.kind === 'map' ? 400 : usableW);
+        let imgH = imgW / aspect;
+        const maxH = isLand ? 330 : 380;
+        if (imgH > maxH) { imgH = maxH; imgW = imgH * aspect; }
+        ensureSpace(imgH + 14);
+        const fmt = b.imageDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+        const ix = margin + (usableW - imgW) / 2;
+        doc.addImage(b.imageDataUrl, fmt, ix, y, imgW, imgH);
+        y += imgH + 10;
+      }
+
+      if (b.headers && b.headers.length && b.rows && b.rows.length) {
+        ensureSpace(70);
+        const cap = Math.min(b.rows.length, b.maxRows || 25);
+        const bodyRows = b.rows.slice(0, cap).map(r => b.headers.map((_, idx) => String(r[idx] == null ? '' : r[idx])));
+        doc.autoTable({
+          startY: y,
+          head: [b.headers.map(String)],
+          body: bodyRows,
+          theme: 'striped',
+          headStyles: { fillColor: [15, 41, 66], fontSize: 7.5 },
+          bodyStyles: { fontSize: 7.2, cellPadding: 3.5 },
+          margin: { left: margin, right: margin }
+        });
+        y = doc.lastAutoTable.finalY + 10;
+      }
+
+      if (b.note && b.note.trim()) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        const nLines = doc.splitTextToSize(b.note.trim(), usableW - 18);
+        const nh = nLines.length * 12 + (b.kind === 'text' ? 6 : 18);
+        ensureSpace(nh + 8);
+        if (b.kind === 'text') {
+          doc.setTextColor(30, 41, 59);
+          doc.text(nLines, margin, y + 10);
+          y += nh + 8;
+        } else {
+          doc.setFillColor(255, 251, 235);
+          doc.rect(margin, y, usableW, nh, 'F');
+          doc.setTextColor(146, 64, 14);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.text('COMMENTO / ANALISI', margin + 9, y + 12);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(30, 41, 59);
+          doc.setFontSize(9);
+          doc.text(nLines, margin + 9, y + 24);
+          y += nh + 10;
+        }
+      }
+
+      if (b.source) {
+        ensureSpace(18);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Fonte: ${b.source}`, margin, y);
+        y += 16;
+      } else {
+        y += 8;
+      }
+    }
+
+    if (rep.footerNote && rep.footerNote.trim()) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8);
+      const fLines = doc.splitTextToSize(rep.footerNote.trim(), usableW);
+      ensureSpace(fLines.length * 11 + 24);
+      doc.setTextColor(15, 41, 66);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Nota metodologica e fonti', margin, y);
+      y += 12;
+      doc.setFont('helvetica', 'italic');
+      doc.setTextColor(71, 85, 105);
+      doc.text(fLines, margin, y);
+    }
+
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Osservatorio Spesa Pubblica Italia · ${rep.dateStr || ''}`, margin, pageH - 18);
+      doc.text(`Pagina ${p} di ${totalPages}`, pageW - margin, pageH - 18, { align: 'right' });
+    }
+
+    const safeTitle = (rep.title || 'Report_Osservatorio').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'Report_Osservatorio';
+    doc.save(`${safeTitle}.pdf`);
+    showToast(`Report PDF "${rep.title}" scaricato!`);
+  }
+
+  function openReportPrintPreview(rep) {
+    if (!rep) return;
+    const w = window.open('', '_blank');
+    if (!w) { showToast('Consenti i popup per aprire l\'anteprima di stampa.'); return; }
+    const blocksHtml = (rep.blocks || []).map((b, i) => {
+      const kpisHtml = (b.kpis && b.kpis.length)
+        ? `<div class="kpis">${b.kpis.map(k => `<div class="kpi"><span>${escHtml(k.label)}</span><strong>${escHtml(k.value)}</strong></div>`).join('')}</div>` : '';
+      const imgHtml = b.imageDataUrl ? `<div class="img-box"><img src="${b.imageDataUrl}" /></div>` : '';
+      const cap = Math.min((b.rows || []).length, b.maxRows || 25);
+      const tblHtml = (b.headers && b.headers.length && b.rows && b.rows.length)
+        ? `<table><thead><tr>${b.headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.slice(0, cap).map(r => `<tr>${b.headers.map((_, idx) => `<td>${escHtml(r[idx] == null ? '' : r[idx])}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+      const noteHtml = (b.note && b.note.trim())
+        ? (b.kind === 'text' ? `<p class="free-text">${escHtml(b.note).replace(/\n/g, '<br/>')}</p>` : `<div class="note"><strong>Commento / Analisi:</strong> ${escHtml(b.note).replace(/\n/g, '<br/>')}</div>`) : '';
+      return `<section class="blk">
+        <h2>${i + 1}. ${escHtml(b.title || 'Sezione')}</h2>
+        ${b.filtersDesc ? `<div class="meta">${escHtml(b.badge ? `[${b.badge}] ` : '')}${escHtml(b.filtersDesc)}</div>` : ''}
+        ${kpisHtml}${imgHtml}${tblHtml}${noteHtml}
+        ${b.source ? `<div class="src">Fonte: ${escHtml(b.source)}</div>` : ''}
+      </section>`;
+    }).join('');
+    w.document.write(`<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"/><title>${escHtml(rep.title)}</title>
+      <style>
+        body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;max-width:920px;margin:24px auto;padding:0 24px 48px;line-height:1.5;}
+        .bar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;}
+        .bar button{padding:7px 14px;border-radius:7px;border:1px solid #cbd5e1;background:#0b1f3a;color:#fff;font-weight:700;cursor:pointer;}
+        h1{margin:0 0 6px;color:#0b1f3a;font-size:24px;border-bottom:3px solid #0d9488;padding-bottom:8px;}
+        .sub{color:#475569;font-size:13px;margin-bottom:14px;}
+        .summary{background:#f1f5f9;border-left:4px solid #1e4e79;padding:12px 14px;margin:14px 0 22px;font-size:13.5px;}
+        .blk{margin-bottom:26px;page-break-inside:avoid;}
+        h2{font-size:17px;color:#1e3a8a;margin:0 0 4px;}
+        .meta{font-size:12px;color:#64748b;font-style:italic;margin-bottom:8px;}
+        .kpis{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px;}
+        .kpi{background:#f0f9ff;border:1px solid #bae6fd;border-radius:7px;padding:6px 10px;font-size:11.5px;}
+        .kpi strong{display:block;font-size:14px;color:#0b1f3a;}
+        .img-box{text-align:center;margin:10px 0;}
+        .img-box img{max-width:100%;max-height:460px;border:1px solid #e2e8f0;border-radius:6px;}
+        table{width:100%;border-collapse:collapse;font-size:11.5px;margin:8px 0;}
+        th{background:#0b1f3a;color:#fff;text-align:left;padding:6px 7px;}
+        td{padding:5px 7px;border-bottom:1px solid #e2e8f0;}
+        tr:nth-child(even) td{background:#f8fafc;}
+        .note{background:#fffbeb;border-left:4px solid #d97706;padding:9px 12px;margin-top:8px;font-size:12.5px;}
+        .free-text{font-size:13.5px;margin:8px 0;}
+        .src{font-size:11px;color:#64748b;font-style:italic;margin-top:6px;}
+        .foot{margin-top:28px;padding-top:12px;border-top:1px solid #cbd5e1;font-size:11.5px;color:#475569;font-style:italic;}
+        @media print{.bar{display:none;} body{margin:0;padding:12px;max-width:none;}}
+      </style></head><body>
+      <div class="bar"><button onclick="window.print()">Stampa / Salva PDF</button></div>
+      <h1>${escHtml(rep.title)}</h1>
+      <div class="sub">${escHtml([rep.subtitle, rep.author ? 'Autore: ' + rep.author : '', rep.dateStr ? 'Data: ' + rep.dateStr : ''].filter(Boolean).join(' · '))}</div>
+      ${rep.summary ? `<div class="summary">${escHtml(rep.summary).replace(/\n/g, '<br/>')}</div>` : ''}
+      ${blocksHtml}
+      ${rep.footerNote ? `<div class="foot">${escHtml(rep.footerNote)}</div>` : ''}
+      </body></html>`);
+    w.document.close();
+  }
+
+  function renderReportsStudio() {
+    updateReportsBadge();
+    const listEl = document.getElementById('rep-list');
+    const mainEl = document.getElementById('rep-main');
+    if (!listEl || !mainEl) return;
+
+    if (!customReports.length) {
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--muted); padding:10px 4px;">Nessun report ancora creato.</div>`;
+      mainEl.innerHTML = `
+        <div class="card rep-empty-state">
+          <h3>Componi i tuoi Report personalizzati</h3>
+          <p style="max-width:560px; margin:0 auto 18px; font-size:13.5px; line-height:1.6;">
+            In ogni sezione dell'Osservatorio (Mappa, Grafici, Comuni filtrati, Radar Appalti, Settori &amp; Materie, Scheda Comune, Confronto) trovi il pulsante <strong>+ Report</strong>.
+            Cattura il pacchetto di dati o il grafico con i tuoi filtri esatti, scegli un report esistente o creane uno nuovo, poi modifica titoli, commenti, ordine e scarica in <strong>Word (.DOCX)</strong> o <strong>PDF</strong>.
+          </p>
+          <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-empty-new">+ Crea il tuo primo Report</button>
+        </div>`;
+      const bn = document.getElementById('btn-rep-empty-new');
+      if (bn) bn.onclick = () => { createCustomReport('Nuovo Report di Indagine'); renderReportsStudio(); };
+      return;
+    }
+
+    const rep = getActiveReport();
+    listEl.innerHTML = customReports.map(r => `
+      <div class="rep-list-item ${r.id === rep.id ? 'active' : ''}" data-open-rep="${escHtml(r.id)}">
+        <div style="min-width:0;">
+          <div class="rep-list-title">${escHtml(r.title)}</div>
+          <div class="rep-list-meta">${r.blocks.length} ${r.blocks.length === 1 ? 'blocco' : 'blocchi'} · ${escHtml(r.dateStr || '')}</div>
+        </div>
+        <button type="button" class="rep-row-del" data-del-rep="${escHtml(r.id)}" title="Elimina report">&times;</button>
+      </div>`).join('');
+
+    listEl.querySelectorAll('[data-open-rep]').forEach(el => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-del-rep]')) return;
+        activeReportId = el.dataset.openRep;
+        renderReportsStudio();
+      };
+    });
+    listEl.querySelectorAll('[data-del-rep]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.delRep;
+        const target = customReports.find(r => r.id === id);
+        if (!target || !confirm(`Eliminare il report "${target.title}"?`)) return;
+        customReports = customReports.filter(r => r.id !== id);
+        if (activeReportId === id) activeReportId = customReports[0]?.id || '';
+        saveCustomReports();
+        renderReportsStudio();
+      };
+    });
+
+    const blocksHtml = rep.blocks.length ? rep.blocks.map((b, idx) => {
+      const kpisHtml = (b.kpis && b.kpis.length)
+        ? `<div class="rep-block-kpis">${b.kpis.map(k => `<div class="rep-block-kpi"><span>${escHtml(k.label)}</span><strong>${escHtml(k.value)}</strong></div>`).join('')}</div>` : '';
+      const imgHtml = b.imageDataUrl
+        ? `<div class="rep-block-img-wrap"><img src="${b.imageDataUrl}" alt="${escHtml(b.title)}" /><div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" data-blk-act="rm-img" data-blk="${idx}">Rimuovi immagine</button></div></div>` : '';
+      let tblHtml = '';
+      if (b.headers && b.headers.length && b.rows && b.rows.length) {
+        const cap = Math.min(b.rows.length, b.maxRows || 25);
+        tblHtml = `
+          <div class="rep-block-tbl-bar">
+            <span>Tabella dati: <strong>${fmtInt(b.rows.length)}</strong> righe catturate (esportate le prime <strong>${cap}</strong>) · Clicca <strong>&times;</strong> su una riga per rimuoverla.</span>
+            <label style="display:inline-flex; align-items:center; gap:5px;">Righe in export:
+              <select data-blk-max="${idx}" class="viz-mini-sel">
+                ${[10, 20, 25, 40, 60].map(n => `<option value="${n}" ${(b.maxRows || 25) === n ? 'selected' : ''}>Max ${n}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="rep-block-tbl-wrap">
+            <table>
+              <thead><tr><th style="width:24px;"></th>${b.headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+              <tbody>${b.rows.slice(0, cap).map((r, rIdx) => `<tr><td><button type="button" class="rep-row-del" data-blk-rmrow="${idx}:${rIdx}" title="Escludi questa riga">&times;</button></td>${b.headers.map((_, cIdx) => `<td>${escHtml(r[cIdx] == null ? '' : r[cIdx])}</td>`).join('')}</tr>`).join('')}</tbody>
+            </table>
+          </div>`;
+      }
+      return `
+        <article class="rep-block-card" data-blk-idx="${idx}">
+          <div class="rep-block-top">
+            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px;">
+              <span class="rep-block-num">${idx + 1}</span>
+              <span class="rep-block-badge">${escHtml(b.badge || 'Sezione')}</span>
+              <input type="text" data-blk-title="${idx}" value="${escHtml(b.title || '')}" style="flex:1; min-width:160px; border:1px solid var(--border-strong); border-radius:6px; padding:5px 8px; font-weight:700; font-size:13.5px; color:var(--navy-900);" />
+            </div>
+            <div class="rep-block-controls">
+              <button type="button" data-blk-act="up" data-blk="${idx}" ${idx === 0 ? 'disabled style="opacity:0.4;"' : ''} title="Sposta su">&uarr;</button>
+              <button type="button" data-blk-act="down" data-blk="${idx}" ${idx === rep.blocks.length - 1 ? 'disabled style="opacity:0.4;"' : ''} title="Sposta giù">&darr;</button>
+              <button type="button" data-blk-act="dup" data-blk="${idx}" title="Duplica blocco">Duplica</button>
+              <button type="button" class="del-btn" data-blk-act="del" data-blk="${idx}" title="Elimina blocco">Elimina</button>
+            </div>
+          </div>
+          ${b.filtersDesc ? `<div class="rep-block-filters"><strong>Filtri catturati:</strong> ${escHtml(b.filtersDesc)}</div>` : ''}
+          ${kpisHtml}
+          ${imgHtml}
+          ${tblHtml}
+          <div class="rep-field" style="margin-bottom:0;">
+            <label>${b.kind === 'text' ? 'Testo del paragrafo' : 'Commento / Didattica / Nota analitica (inclusa in Word & PDF)'}</label>
+            <textarea rows="${b.kind === 'text' ? 4 : 2}" data-blk-note="${idx}" placeholder="${b.kind === 'text' ? 'Scrivi qui il testo del paragrafo...' : 'Aggiungi un commento personalizzato sotto questo grafico o tabella...'}">${escHtml(b.note || '')}</textarea>
+          </div>
+        </article>`;
+    }).join('') : `
+      <div class="card" style="text-align:center; padding:30px 18px; color:var(--muted);">
+        Questo report non contiene ancora blocchi. Vai su <strong>Mappa &amp; Bilanci</strong>, <strong>Comuni</strong> o <strong>Radar Appalti</strong> e clicca <strong>+ Report</strong> su qualsiasi grafico o tabella filtrata, oppure aggiungi un paragrafo di testo libero qui sopra.
+      </div>`;
+
+    mainEl.innerHTML = `
+      <div class="card">
+        <div class="rep-editor-head">
+          <div>
+            <div class="viz-kicker">STUDIO EDITORIALE · REPORT COMPONIBILE</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">Personalizza intestazione, riordina i blocchi, scrivi commenti ed esporta in Word (.docx) o PDF con immagini e tabelle integrate.</div>
+          </div>
+          <div class="rep-export-bar">
+            <button type="button" class="btn btn-docx btn-sm" id="btn-rep-dl-docx">Scarica Report .DOCX</button>
+            <button type="button" class="btn btn-pdf btn-sm" id="btn-rep-dl-pdf">Scarica Report .PDF</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-print">Anteprima Stampa</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-dup-doc">Duplica report</button>
+          </div>
+        </div>
+
+        <div class="rep-field">
+          <label for="rep-ed-title">Titolo del Report</label>
+          <input type="text" id="rep-ed-title" class="rep-title-input" value="${escHtml(rep.title)}" />
+        </div>
+        <div class="rep-field">
+          <label for="rep-ed-sub">Sottotitolo / Oggetto</label>
+          <input type="text" id="rep-ed-sub" value="${escHtml(rep.subtitle || '')}" />
+        </div>
+        <div class="rep-meta-grid">
+          <div class="rep-field" style="margin-bottom:0;">
+            <label for="rep-ed-author">Autore / Gruppo / Ente</label>
+            <input type="text" id="rep-ed-author" value="${escHtml(rep.author || '')}" placeholder="Es. Redazione / Gruppo Sanità" />
+          </div>
+          <div class="rep-field" style="margin-bottom:0;">
+            <label for="rep-ed-orient">Orientamento pagine (.DOCX e .PDF)</label>
+            <select id="rep-ed-orient">
+              <option value="portrait" ${rep.orientation !== 'landscape' ? 'selected' : ''}>Verticale (A4 standard — consigliato)</option>
+              <option value="landscape" ${rep.orientation === 'landscape' ? 'selected' : ''}>Orizzontale (A4 largo — per tabelle ampie)</option>
+            </select>
+          </div>
+        </div>
+        <div class="rep-field" style="margin-top:10px;">
+          <label for="rep-ed-summary">Sintesi introduttiva / Executive Summary</label>
+          <textarea id="rep-ed-summary" rows="3" placeholder="Scrivi qui l'introduzione, gli obiettivi dell'indagine e i risultati principali...">${escHtml(rep.summary || '')}</textarea>
+        </div>
+      </div>
+
+      <div class="rep-blocks-head">
+        <strong style="font-size:14px; color:var(--navy-900);">Sezioni &amp; pacchetti nel report (${rep.blocks.length})</strong>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-rep-add-text">+ Aggiungi paragrafo di testo libero</button>
+      </div>
+
+      ${blocksHtml}
+
+      <div class="card">
+        <div class="rep-field" style="margin-bottom:0;">
+          <label for="rep-ed-footer">Nota metodologica e fonti finali</label>
+          <textarea id="rep-ed-footer" rows="3">${escHtml(rep.footerNote || '')}</textarea>
+        </div>
+      </div>
+    `;
+
+    // Bind live metadata editing
+    const bindMeta = (id, prop) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.oninput = el.onchange = () => {
+        rep[prop] = el.value;
+        rep.updatedAt = new Date().toISOString();
+        saveCustomReports();
+        if (prop === 'title') {
+          const item = listEl.querySelector(`[data-open-rep="${rep.id}"] .rep-list-title`);
+          if (item) item.textContent = rep.title || 'Senza titolo';
+        }
+      };
+    };
+    bindMeta('rep-ed-title', 'title');
+    bindMeta('rep-ed-sub', 'subtitle');
+    bindMeta('rep-ed-author', 'author');
+    bindMeta('rep-ed-orient', 'orientation');
+    bindMeta('rep-ed-summary', 'summary');
+    bindMeta('rep-ed-footer', 'footerNote');
+
+    document.getElementById('btn-rep-add-text').onclick = () => {
+      rep.blocks.push({
+        id: genRepId('blk'),
+        kind: 'text',
+        badge: 'Testo Libero',
+        title: 'Analisi e conclusioni',
+        filtersDesc: '',
+        source: '',
+        note: '',
+        imageDataUrl: null,
+        imgAspect: null,
+        kpis: [], headers: [], rows: [], maxRows: 20
+      });
+      rep.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      renderReportsStudio();
+    };
+
+    document.getElementById('btn-rep-dup-doc').onclick = () => {
+      const copy = JSON.parse(JSON.stringify(rep));
+      copy.id = genRepId('rep');
+      copy.title = `${rep.title} (Copia)`;
+      copy.updatedAt = new Date().toISOString();
+      customReports.unshift(copy);
+      activeReportId = copy.id;
+      saveCustomReports();
+      renderReportsStudio();
+      showToast('Report duplicato!');
+    };
+
+    document.getElementById('btn-rep-dl-docx').onclick = () => {
+      if (!rep.blocks.length && !rep.summary.trim()) {
+        showToast('Aggiungi almeno un blocco o una sintesi prima di scaricare il report.');
+        return;
+      }
+      window.DocxExport.downloadCustomReport(rep);
+      showToast(`Report Word (.docx) "${rep.title}" scaricato!`);
+    };
+    document.getElementById('btn-rep-dl-pdf').onclick = () => {
+      if (!rep.blocks.length && !rep.summary.trim()) {
+        showToast('Aggiungi almeno un blocco o una sintesi prima di scaricare il report.');
+        return;
+      }
+      exportCustomReportPdf(rep);
+    };
+    document.getElementById('btn-rep-print').onclick = () => openReportPrintPreview(rep);
+
+    // Block editing events
+    mainEl.querySelectorAll('[data-blk-title]').forEach(inp => {
+      inp.oninput = () => {
+        const i = Number(inp.dataset.blkTitle);
+        if (rep.blocks[i]) { rep.blocks[i].title = inp.value; saveCustomReports(); }
+      };
+    });
+    mainEl.querySelectorAll('[data-blk-note]').forEach(ta => {
+      ta.oninput = () => {
+        const i = Number(ta.dataset.blkNote);
+        if (rep.blocks[i]) { rep.blocks[i].note = ta.value; saveCustomReports(); }
+      };
+    });
+    mainEl.querySelectorAll('[data-blk-max]').forEach(sel => {
+      sel.onchange = () => {
+        const i = Number(sel.dataset.blkMax);
+        if (rep.blocks[i]) { rep.blocks[i].maxRows = Number(sel.value); saveCustomReports(); renderReportsStudio(); }
+      };
+    });
+    mainEl.querySelectorAll('[data-blk-rmrow]').forEach(btn => {
+      btn.onclick = () => {
+        const [bi, ri] = btn.dataset.blkRmrow.split(':').map(Number);
+        if (rep.blocks[bi] && rep.blocks[bi].rows) {
+          rep.blocks[bi].rows.splice(ri, 1);
+          saveCustomReports();
+          renderReportsStudio();
+        }
+      };
+    });
+    mainEl.querySelectorAll('[data-blk-act]').forEach(btn => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.blk);
+        const act = btn.dataset.blkAct;
+        if (act === 'up' && i > 0) {
+          [rep.blocks[i - 1], rep.blocks[i]] = [rep.blocks[i], rep.blocks[i - 1]];
+        } else if (act === 'down' && i < rep.blocks.length - 1) {
+          [rep.blocks[i + 1], rep.blocks[i]] = [rep.blocks[i], rep.blocks[i + 1]];
+        } else if (act === 'dup') {
+          const copy = JSON.parse(JSON.stringify(rep.blocks[i]));
+          copy.id = genRepId('blk');
+          copy.title = `${copy.title} (copia)`;
+          rep.blocks.splice(i + 1, 0, copy);
+        } else if (act === 'del') {
+          rep.blocks.splice(i, 1);
+        } else if (act === 'rm-img') {
+          rep.blocks[i].imageDataUrl = null;
+        }
+        rep.updatedAt = new Date().toISOString();
+        saveCustomReports();
+        renderReportsStudio();
+      };
+    });
+  }
+
+  function initReportStudioEvents() {
+    updateReportsBadge();
+    const navRepBtn = document.getElementById('btn-nav-reports');
+    if (navRepBtn) navRepBtn.onclick = () => { switchTab('reports'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+    const bNew = document.getElementById('btn-rep-new');
+    if (bNew) bNew.onclick = () => { createCustomReport(`Report Indagine #${customReports.length + 1}`); renderReportsStudio(); };
+
+    const bMap = document.getElementById('btn-rep-map');
+    if (bMap) bMap.onclick = () => openReportPicker(captureMapPackage());
+    const bExp = document.getElementById('btn-rep-explorer');
+    if (bExp) bExp.onclick = () => openReportPicker(captureExplorerPackage());
+    const bAnac = document.getElementById('btn-rep-anac');
+    if (bAnac) bAnac.onclick = () => openReportPicker(captureAnacPackage());
+    const bCmp = document.getElementById('btn-rep-compare');
+    if (bCmp) bCmp.onclick = () => openReportPicker(captureComparePackage());
+    const bWl = document.getElementById('btn-rep-watchlist');
+    if (bWl) bWl.onclick = () => openReportPicker(captureWatchlistPackage());
+    const bDr = document.getElementById('dr-btn-report');
+    if (bDr) bDr.onclick = () => openReportPicker(captureMunicipalityPackage(state.currentDrawerMuni));
+
+    // Delegated click for all [data-rep-chart] buttons
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-rep-chart]');
+      if (!btn) return;
+      openReportPicker(captureChartPackage(btn.dataset.repChart));
+    });
+
+    // Modal controls
+    const bd = document.getElementById('rep-modal-backdrop');
+    const bClose = document.getElementById('rep-modal-close');
+    if (bClose) bClose.onclick = closeReportPicker;
+    if (bd) bd.onclick = (e) => { if (e.target === bd) closeReportPicker(); };
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && bd && bd.style.display === 'flex') closeReportPicker();
+      const lbd = document.getElementById('legal-modal-backdrop');
+      if (e.key === 'Escape' && lbd && lbd.style.display === 'flex') lbd.style.display = 'none';
+    });
+
+    // Legal / GDPR / Open Data Licenses modal
+    const lbd = document.getElementById('legal-modal-backdrop');
+    const bLegalOpen = document.getElementById('btn-open-legal');
+    const bLegalClose = document.getElementById('legal-modal-close');
+    if (bLegalOpen && lbd) bLegalOpen.onclick = () => { lbd.style.display = 'flex'; };
+    if (bLegalClose && lbd) bLegalClose.onclick = () => { lbd.style.display = 'none'; };
+    if (lbd) lbd.onclick = (e) => { if (e.target === lbd) lbd.style.display = 'none'; };
+    const bCreate = document.getElementById('btn-rep-modal-create');
+    if (bCreate) {
+      bCreate.onclick = () => {
+        const name = (document.getElementById('rep-modal-new-name')?.value || '').trim() || `Report Indagine #${customReports.length + 1}`;
+        const rep = createCustomReport(name);
+        addPendingPackageToReport(rep.id);
+      };
+    }
+
+    // Export / Import all custom reports as JSON
+    const bExpJson = document.getElementById('btn-rep-export-json');
+    if (bExpJson) {
+      bExpJson.onclick = () => {
+        const payload = { app: 'OsservatorioSpesaPubblicaItalia_Reports', version: 1, exportedAt: new Date().toISOString(), reports: customReports };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `Osservatorio_Report_Studio_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        showToast(`Esportati ${customReports.length} report in .JSON!`);
+      };
+    }
+    const bImpJson = document.getElementById('btn-rep-import-json');
+    const impInput = document.getElementById('rep-import-file');
+    if (bImpJson && impInput) {
+      bImpJson.onclick = () => impInput.click();
+      impInput.onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            const arr = Array.isArray(data.reports) ? data.reports : (Array.isArray(data) ? data : null);
+            if (!arr) throw new Error('Formato non valido');
+            let added = 0;
+            for (const r of arr) {
+              if (r && r.title && Array.isArray(r.blocks)) {
+                customReports.unshift({ ...r, id: genRepId('rep') });
+                added += 1;
+              }
+            }
+            activeReportId = customReports[0]?.id || '';
+            saveCustomReports();
+            renderReportsStudio();
+            showToast(`Importati ${added} report!`);
+          } catch {
+            showToast('File .JSON non valido.');
+          }
+          impInput.value = '';
+        };
+        reader.readAsText(file, 'utf-8');
+      };
+    }
+  }
+
+  populateGeoDropdowns();
+  initEvents();
+  refreshAll();
+})();

@@ -1,0 +1,5 @@
+name = "BilanciComuni"
+defaultTargets = ["BilanciComuni"]
+
+[[lean_lib]]
+name = "BilanciComuni"

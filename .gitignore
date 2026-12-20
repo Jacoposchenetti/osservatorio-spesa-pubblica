@@ -1,0 +1,14 @@
+# Raw downloaded open-data archives & generated caches
+data/
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+
+# Lean 4 build artifacts
+lean/.lake/
+**/*.olean
+**/*.ilean
+**/*.c
+**/*.o
+**/*.trace
