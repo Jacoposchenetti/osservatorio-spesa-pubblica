@@ -4753,6 +4753,9 @@
 
     document.getElementById('dr-ext-links').innerHTML = `
       <a class="ext-link" href="https://dati.anticorruzione.it/opendata" target="_blank" rel="noopener">Portale Open Data ANAC &nearr;</a>
+      <a class="ext-link" href="https://www.registroimprese.it/" target="_blank" rel="noopener" title="Cerca P.IVA ${escHtml(piva)} sul Registro Imprese ufficiale">Registro Imprese &nearr;</a>
+      <a class="ext-link" href="https://www.inipec.gov.it/cerca-pec" target="_blank" rel="noopener" title="Cerca PEC aziendale su INI-PEC (MIMIT)">INI-PEC &nearr;</a>
+      <button type="button" class="btn btn-outline btn-sm" id="dr-btn-copy-piva" style="padding:2px 8px;font-size:11px;">Copia P.IVA</button>
       ${nSup ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-open-net" style="padding:2px 8px;font-size:11px;border-color:#0284c7;color:#0284c7;font-weight:700;">Esplora nel Grafo Relazioni &rarr;</button>` : ''}
     `;
 
@@ -4802,7 +4805,39 @@
         <div class="card-title" style="margin-bottom:6px;">Principali enti pubblici committenti</div>
         ${entsHtml}
       </div>
+      <div style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:9px; padding:11px 13px; margin-top:4px;" id="dr-ri-byok-box">
+        <div class="card-title" style="margin-bottom:6px; font-size:13px; flex-wrap:wrap; gap:6px;">
+          <span>Registro Imprese — Arricchimento On-Demand (BYOK · API locale)</span>
+          <span class="badge b-slate">Solo uso privato · 0 dati su server</span>
+        </div>
+        <div style="font-size:11.5px; color:#475569; line-height:1.45; margin-bottom:8px;">
+          Inserisci opzionalmente il tuo token <strong>Openapi.com Company</strong> (salvato solo nel <code>localStorage</code> del tuo browser): potrai interrogare in tempo reale sede, data di costituzione, dipendenti, fatturato o soci per la P.IVA <strong>${escHtml(piva)}</strong> pagando a consumo sul tuo wallet (oppure gratis in <em>Sandbox</em>). I risultati restano solo nella sessione locale.
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px;">
+          <input type="password" id="ri-byok-token" placeholder="Token Bearer Openapi.com (opzionale)" style="flex:1; min-width:210px; padding:5px 8px; font-size:12px; border:1px solid var(--border-strong); border-radius:6px; background:#fff;" />
+          <select id="ri-byok-env" style="padding:5px 8px; font-size:12px; border:1px solid var(--border-strong); border-radius:6px; background:#fff;">
+            <option value="prod">Produzione (company.openapi.com)</option>
+            <option value="sandbox">Sandbox gratis (test.company.openapi.com)</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" id="ri-byok-save">Salva chiave</button>
+          <button type="button" class="btn btn-outline btn-sm" id="ri-byok-clear" style="color:var(--danger); border-color:#fecaca;">Rimuovi</button>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+          <button type="button" class="btn btn-outline btn-sm" data-ri-ep="IT-start" title="Sede, stato attività, codice SDI">IT-start (~€ 0,05)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ri-ep="IT-advanced" title="Data costituzione, ATECO, PEC, dipendenti, fatturato, capitale">IT-advanced (~€ 0,50–2)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ri-ep="IT-shareholders" title="Elenco soci e quote">IT-shareholders (~€ 2,30)</button>
+        </div>
+        <div id="ri-byok-result" style="margin-top:8px;"></div>
+      </div>
     `;
+    const btnCopyPiva = document.getElementById('dr-btn-copy-piva');
+    if (btnCopyPiva) {
+      btnCopyPiva.onclick = () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(piva).then(() => showToast(`P.IVA ${piva} copiata negli appunti`)).catch(() => {});
+        else showToast(`P.IVA: ${piva}`);
+      };
+    }
+    wireRiByokPanel(piva, s);
     const btnNet = document.getElementById('dr-btn-open-net');
     if (btnNet) {
       btnNet.onclick = () => {
@@ -4816,6 +4851,160 @@
       };
     }
     document.getElementById('drawer-backdrop').classList.add('open');
+  }
+
+  function wireRiByokPanel(piva, supObj) {
+    const tokEl = document.getElementById('ri-byok-token');
+    const envEl = document.getElementById('ri-byok-env');
+    const resEl = document.getElementById('ri-byok-result');
+    if (!tokEl || !envEl || !resEl) return;
+
+    const savedTok = loadLocalJson('obc_openapi_key_v1', '') || '';
+    const savedEnv = loadLocalJson('obc_openapi_env_v1', 'prod') || 'prod';
+    tokEl.value = savedTok;
+    envEl.value = savedEnv;
+
+    const getCache = () => {
+      try { return JSON.parse(sessionStorage.getItem('obc_ri_cache_v1') || '{}'); } catch { return {}; }
+    };
+    const setCache = (k, val) => {
+      try {
+        const c = getCache();
+        c[k] = val;
+        sessionStorage.setItem('obc_ri_cache_v1', JSON.stringify(c));
+      } catch {}
+    };
+
+    const renderRiPayload = (ep, raw) => {
+      const rec = Array.isArray(raw?.data) ? (raw.data[0] || {}) : (raw?.data || raw || {});
+      if (ep === 'IT-shareholders') {
+        const list = Array.isArray(raw?.data) ? raw.data : (rec.shareholders || rec.soci || []);
+        if (!Array.isArray(list) || !list.length) {
+          resEl.innerHTML = `<div class="empty-state" style="padding:8px;">Nessun socio strutturato restituito da <code>${escHtml(ep)}</code>.</div>`;
+          return;
+        }
+        const rows = list.slice(0, 20).map(sh => {
+          const nm = sh.name || sh.companyName || [sh.surname, sh.firstName].filter(Boolean).join(' ') || sh.denominazione || '—';
+          const pct = sh.percentShare ?? sh.percentage ?? sh.quota ?? sh.sharePercentage;
+          const role = sh.role || sh.type || sh.ownershipType || 'Socio';
+          return `<tr><td><strong>${escHtml(String(nm))}</strong></td><td>${escHtml(String(role))}</td><td class="num">${pct != null ? Number(pct).toFixed(2) + '%' : '—'}</td></tr>`;
+        }).join('');
+        resEl.innerHTML = `<div style="font-size:11.5px; color:#0f766e; font-weight:700; margin-bottom:4px;">Assetto societario (${escHtml(ep)} · solo sessione locale)</div>
+          <div class="table-wrap"><table class="data-tbl" style="font-size:11.5px;"><thead><tr><th>Socio / Titolare</th><th>Tipo</th><th class="num">Quota %</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        return;
+      }
+
+      const addr = rec.address?.registeredOffice || rec.registeredOffice || {};
+      const addrStr = [addr.toponym, addr.streetName || addr.street, addr.streetNumber, addr.zipCode, addr.town, addr.province ? `(${addr.province})` : ''].filter(Boolean).join(' ') || 'n/d';
+      const status = rec.activityStatus || rec.status || 'n/d';
+      const legalForm = rec.detailedLegalForm?.description || rec.legalForm?.description || rec.legalForm || 'n/d';
+      const pec = rec.pec || rec.digitalDomicile || 'n/d';
+      const atecoObj = rec.atecoClassification?.ateco || rec.ateco || {};
+      const ateco = atecoObj.code ? `${atecoObj.code} — ${atecoObj.description || ''}` : 'n/d';
+      const startDt = rec.registrationDate || rec.startDate || rec.activityStartDate || (rec.creationTimestamp ? new Date(rec.creationTimestamp * 1000).toISOString().slice(0, 10) : null);
+      const bal = Array.isArray(rec.balanceSheets?.last) ? rec.balanceSheets.last[0] : (rec.balanceSheets?.last || rec.balanceSheets || {});
+      const rev = bal?.turnover ?? bal?.revenue ?? rec.turnover ?? rec.revenue ?? null;
+      const emp = bal?.employees ?? rec.employees ?? rec.numberOfEmployees ?? null;
+      const cap = rec.shareCapital ?? bal?.shareCapital ?? null;
+      const prof = bal?.netProfit ?? bal?.profit ?? rec.profit ?? null;
+
+      const flags = [];
+      if (status && /LIQUID|CESSAT|FALL|INATTIV|SCIOGL/i.test(String(status))) {
+        flags.push(`<span class="badge b-red">Stato anomalo: ${escHtml(String(status))}</span>`);
+      }
+      if (startDt && /^\d{4}/.test(String(startDt))) {
+        const yrs = (new Date().getFullYear()) - Number(String(startDt).slice(0, 4));
+        if (yrs >= 0 && yrs <= 3) flags.push(`<span class="badge b-amber">Impresa neocostituita (${escHtml(String(startDt))})</span>`);
+      }
+      if (emp != null && Number(emp) <= 2 && (supObj?.eur || 0) >= 500000) {
+        flags.push(`<span class="badge b-red">Micro-organico (${emp} dip.) vs ${fmtEur(supObj.eur)} ANAC</span>`);
+      }
+      if (rev != null && Number(rev) > 0 && (supObj?.eur || 0) > Number(rev) * 1.5) {
+        flags.push(`<span class="badge b-amber">Appalti ANAC &gt; 1,5&times; fatturato dichiarato</span>`);
+      }
+
+      resEl.innerHTML = `
+        <div style="background:#fff; border:1px solid var(--border); border-radius:7px; padding:9px 11px; font-size:11.5px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+            <strong style="color:var(--navy-900);">${escHtml(rec.companyName || supObj?.n || piva)} (${escHtml(ep)})</strong>
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">${flags.join(' ') || '<span class="badge b-green">Nessun alert camerale immediato</span>'}</div>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:6px; color:#334155;">
+            <div><strong>Stato:</strong> ${escHtml(String(status))}</div>
+            <div><strong>Forma:</strong> ${escHtml(String(legalForm))}</div>
+            <div><strong>Costituzione/Reg.:</strong> ${escHtml(String(startDt || 'n/d'))}</div>
+            <div><strong>PEC:</strong> ${escHtml(String(pec))}</div>
+            <div style="grid-column:span 2;"><strong>Sede legale:</strong> ${escHtml(addrStr)}</div>
+            <div style="grid-column:span 2;"><strong>ATECO:</strong> ${escHtml(ateco)}</div>
+            ${rev != null ? `<div><strong>Fatturato:</strong> ${fmtEur(Number(rev))}</div>` : ''}
+            ${prof != null ? `<div><strong>Utile:</strong> ${fmtEur(Number(prof))}</div>` : ''}
+            ${emp != null ? `<div><strong>Dipendenti:</strong> ${fmtInt(Number(emp))}</div>` : ''}
+            ${cap != null ? `<div><strong>Capitale soc.:</strong> ${fmtEur(Number(cap))}</div>` : ''}
+          </div>
+        </div>`;
+    };
+
+    const cNow = getCache();
+    for (const ep of ['IT-advanced', 'IT-start', 'IT-shareholders']) {
+      if (cNow[`${savedEnv}:${ep}:${piva}`]) {
+        renderRiPayload(ep, cNow[`${savedEnv}:${ep}:${piva}`]);
+        break;
+      }
+    }
+
+    document.getElementById('ri-byok-save').onclick = () => {
+      saveLocalJson('obc_openapi_key_v1', tokEl.value.trim());
+      saveLocalJson('obc_openapi_env_v1', envEl.value);
+      showToast('Chiave API salvata solo nel tuo browser (localStorage).');
+    };
+    document.getElementById('ri-byok-clear').onclick = () => {
+      tokEl.value = '';
+      saveLocalJson('obc_openapi_key_v1', '');
+      resEl.innerHTML = '';
+      showToast('Chiave API rimossa dal browser.');
+    };
+
+    document.querySelectorAll('#dr-ri-byok-box [data-ri-ep]').forEach(btn => {
+      btn.onclick = async () => {
+        const ep = btn.dataset.riEp;
+        const tok = tokEl.value.trim();
+        const env = envEl.value;
+        if (!tok) {
+          resEl.innerHTML = `<div style="color:var(--danger); font-size:11.5px;">Inserisci prima un token Bearer di <strong>Openapi.com</strong> (oppure usa lo script locale <code>tools/audit_registro_imprese_privato.py</code>).</div>`;
+          return;
+        }
+        saveLocalJson('obc_openapi_key_v1', tok);
+        saveLocalJson('obc_openapi_env_v1', env);
+        const cacheKey = `${env}:${ep}:${piva}`;
+        const cached = getCache()[cacheKey];
+        if (cached) {
+          renderRiPayload(ep, cached);
+          showToast(`Caricato da cache di sessione (${ep} · € 0).`);
+          return;
+        }
+        const host = env === 'sandbox' ? 'test.company.openapi.com' : 'company.openapi.com';
+        resEl.innerHTML = `<div style="font-size:11.5px; color:var(--muted);">Interrogazione <code>${escHtml(host)}/${escHtml(ep)}/${escHtml(piva)}</code> in corso...</div>`;
+        try {
+          const resp = await fetch(`https://${host}/${ep}/${encodeURIComponent(piva)}`, {
+            headers: { 'Authorization': `Bearer ${tok}`, 'Accept': 'application/json' }
+          });
+          if (!resp.ok) {
+            const txt = await resp.text().catch(() => '');
+            resEl.innerHTML = `<div style="color:var(--danger); font-size:11.5px;">Errore HTTP ${resp.status}: ${escHtml(txt.slice(0, 180) || 'verifica token, credito wallet o ambiente Sandbox/Produzione')}.</div>`;
+            return;
+          }
+          const json = await resp.json();
+          setCache(cacheKey, json);
+          renderRiPayload(ep, json);
+        } catch (err) {
+          resEl.innerHTML = `<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; font-size:11.5px; color:#92400e; line-height:1.45;">
+            <strong>Chiamata bloccata dal browser (CORS o rete):</strong> <code>${escHtml(String(err?.message || err))}</code>.<br/>
+            Se Openapi.com blocca le chiamate dirette dal browser, usa lo script privato da terminale (zero limiti CORS, con cache su disco):<br/>
+            <code style="display:inline-block; margin-top:4px; background:#fff; padding:2px 6px; border-radius:4px; color:#0f172a;">python tools/audit_registro_imprese_privato.py --piva ${escHtml(piva)} --mode ${ep.replace('IT-', '')} --env ${escHtml(env)}</code>
+          </div>`;
+        }
+      };
+    });
   }
 
   function getActiveSector() {
