@@ -236,6 +236,7 @@
               <button class="seg-btn active" data-esv="table">Tabella Comuni (7.896)</button>
               <button class="seg-btn" data-esv="peers">Gemelli Statistici (Z-score)</button>
               <button class="seg-btn" data-esv="elections">Ciclo Elettorale &amp; Commissariati</button>
+              <button class="seg-btn" data-esv="fiscal">Tasse vs Efficienza</button>
             </div>
             <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi i dati filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
             <button class="btn btn-outline btn-sm" id="btn-exp-csv">Esporta .CSV</button>
@@ -454,6 +455,10 @@
               <button class="seg-btn" data-sv="econ">Effetto Soglia &amp; Ritardi</button>
               <button class="seg-btn" data-sv="network">Grafo Relazioni</button>
               <button class="seg-btn" data-sv="pnrr">Subappalti &amp; PNRR</button>
+              <button class="seg-btn" data-sv="rigging">Concorrenza &amp; Offerenti</button>
+              <button class="seg-btn" data-sv="partecipate">Galassia Partecipate</button>
+              <button class="seg-btn" data-sv="forensics">Benford, Soglie &amp; CUP</button>
+              <button class="seg-btn" data-sv="eurna">Fondi UE &amp; Doppio Flusso</button>
             </div>
             <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
           </div>
@@ -717,6 +722,51 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE GENERATORE ISTANZA FOIA (D.LGS. 33/2013) ==================== -->
+  <div class="rep-modal-backdrop" id="foia-modal-backdrop" style="display:none;">
+    <div class="rep-modal" style="max-width:740px;" role="dialog" aria-modal="true" aria-labelledby="foia-modal-heading">
+      <div class="rep-modal-head">
+        <div>
+          <div class="viz-kicker">ACCESSO CIVICO GENERALIZZATO · ART. 5 CO. 2 D.LGS. 33/2013</div>
+          <h3 id="foia-modal-heading" style="margin:2px 0 0; font-size:17px; color:var(--navy-900);">Generatore Istanza FOIA con PEC Ufficiale (IndicePA)</h3>
+        </div>
+        <button type="button" class="drawer-close" id="foia-modal-close" title="Chiudi (Esc)" style="color:var(--navy-900); background:#f1f5f9;">&times;</button>
+      </div>
+      <div class="rep-modal-body" style="display:flex; flex-direction:column; gap:10px;">
+        <div id="foia-dest-box" style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:8px; padding:10px 12px; font-size:12.5px;"></div>
+        <div style="display:grid; grid-template-columns:220px 1fr; gap:10px; align-items:end;">
+          <div>
+            <label for="foia-tpl-sel" style="display:block; font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:4px;">Modello giuridico</label>
+            <select id="foia-tpl-sel" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; font-size:12.5px;">
+              <option value="appalti">Appalti, CIG, CUP &amp; Determine</option>
+              <option value="bilancio">Bilancio, Debiti PCC &amp; Contenziosi</option>
+              <option value="partecipate">Società Partecipate (TUSP)</option>
+            </select>
+          </div>
+          <div>
+            <label for="foia-subject" style="display:block; font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:4px;">Oggetto PEC</label>
+            <input type="text" id="foia-subject" style="width:100%; padding:7px 9px; border:1px solid var(--border-strong); border-radius:6px; font-size:12.5px;" />
+          </div>
+        </div>
+        <div>
+          <label for="foia-body" style="display:block; font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:4px;">Testo modificabile dell'istanza (compila solo [Nome Cognome] e [Tua Email/PEC] prima di inviare)</label>
+          <textarea id="foia-body" rows="13" style="width:100%; padding:10px 12px; border:1px solid var(--border-strong); border-radius:8px; font-family:ui-monospace,Consolas,monospace; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
+        </div>
+        <div style="font-size:11.5px; color:#475569; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; padding:8px 11px;">
+          <strong>Promemoria legale (D.Lgs. 33/2013):</strong> l'accesso civico generalizzato è <strong>gratuito</strong>, non richiede motivazione e l'ente ha <strong>30 giorni</strong> di legge per rispondere. Se invii dalla tua PEC personale non serve allegare il documento d'identità (altrimenti allega copia fronte/retro di un documento).
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:center; padding-top:4px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-docx btn-sm" id="foia-btn-docx">Scarica .DOCX</button>
+            <button type="button" class="btn btn-outline btn-sm" id="foia-btn-txt">Scarica .TXT</button>
+            <button type="button" class="btn btn-outline btn-sm" id="foia-btn-copy">Copia testo</button>
+          </div>
+          <a class="btn btn-outline btn-sm" id="foia-btn-mailto" href="#" style="border-color:#0f766e; color:#0f766e; font-weight:700;">Apri nel client Email / PEC &nearr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODALE AGGIUNGI A REPORT ==================== -->
   <div class="rep-modal-backdrop" id="rep-modal-backdrop" style="display:none;">
     <div class="rep-modal" role="dialog" aria-modal="true" aria-labelledby="rep-modal-heading">
@@ -764,6 +814,7 @@
       </div>
       <div class="drawer-actions">
         <button class="btn-add-rep btn-add-rep-lg" id="dr-btn-report" title="Aggiungi questa Scheda Comune (dati + grafici) a un tuo Report">+ Aggiungi a Report</button>
+        <button class="btn btn-outline btn-sm" id="dr-btn-foia" style="border-color:#0f766e; color:#0f766e; font-weight:700;" title="Prepara una bozza di Accesso Civico Generalizzato (FOIA, D.Lgs. 33/2013) con PEC ufficiale IndicePA">&#9993; Istanza FOIA</button>
         <button class="btn btn-outline btn-sm btn-star" id="dr-btn-star" title="Salva nella Watchlist">&#9734; Watchlist</button>
         <button class="btn btn-outline btn-sm btn-cmp" id="dr-btn-cmp" title="Aggiungi al Confronto affiancato">&#8644; Confronta</button>
         <button class="btn btn-docx btn-sm" id="dr-btn-docx">Scheda .DOCX</button>
@@ -794,6 +845,12 @@
   <script src="econometrics.js"></script>
   <script src="peers_elections.js"></script>
   <script src="pnrr_subappalti.js"></script>
+  <script src="bid_rigging.js"></script>
+  <script src="partecipate.js"></script>
+  <script src="forensics_cup.js"></script>
+  <script src="ipa_pec.js"></script>
+  <script src="eu_cohesion.js"></script>
+  <script src="fiscal_benchmark.js"></script>
   <script src="build_meta.js"></script>
   <script src="app.js"></script>
 </body>

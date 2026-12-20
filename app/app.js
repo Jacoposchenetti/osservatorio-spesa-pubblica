@@ -11,6 +11,13 @@
   const ECON_DATA = window.ANAC_ECONOMETRICS || { meta: {}, bunching: {}, overruns: {} };
   const PEERS_EL = window.PEERS_ELECTIONS || { meta: {}, elections: {}, cycle: [], clusters: [], peers: {}, topOutliers: [], commissariati: [] };
   const PNRR_SUB = window.ANAC_PNRR_SUB || { meta: {}, subappalti: {}, pnrr: {} };
+  const BID_RIG = window.ANAC_BID_RIGGING || { meta: {}, regions: [], cover: [], rotation: [], winrate: [], entities: [] };
+  const PART_DATA = window.MEF_PARTECIPATE || { meta: {}, regions: [], topPAs: [], losses: [], shells: [], anacLinked: [], compDict: [], byComune: {} };
+  const FOR_CUP = window.ANAC_FORENSICS_CUP || { meta: {}, regions: [], benfordEnts: [], surgicalEnts: [], fragCups: [] };
+  const IPA_PEC = window.IPA_PEC || { meta: {}, byCf: {}, byIpa: {} };
+  const EU_COH = window.EU_COHESION || { meta: {}, regions: [], themes: [], attuatori: [], stalled: [], doubleFlow: [] };
+  const FISCAL_BENCH = window.FISCAL_BENCH || { meta: {}, regions: [], topQuad: [], scatter: [], byId: {} };
+  let currentFoiaCtx = null;
   const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
   const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
   const REV_LABELS = EXTRAS.meta.revLabels || [];
@@ -412,6 +419,18 @@
     anacPnrrTbl: 'pnrr_ents',
     anacPnrrMode: 'reg',
     anacSubMode: 'reg',
+    anacRigTbl: 'rig_cover',
+    anacRigChart1Mode: 'reg',
+    anacRigChart2Mode: 'scatter',
+    anacPartTbl: 'part_pa',
+    anacPartC1Mode: 'reg',
+    anacPartC2Mode: 'ateco',
+    anacForTbl: 'for_cup',
+    anacForC1Mode: 'benf',
+    anacForC2Mode: 'both',
+    anacEuTbl: 'eu_double',
+    anacEuC1Mode: 'reg',
+    anacEuC2Mode: 'themes',
     anacPage: 1,
     compareIds: loadLocalJson('obc_compare_v1', []),
     watchlist: loadLocalJson('obc_watchlist_v1', {}), // { id: { note: '', addedAt: ts } }
@@ -916,6 +935,16 @@
   let elecCycleChart = null;
   let pnrrMainChart = null;
   let subMainChart = null;
+  let rigRegChart = null;
+  let rigScatterChart = null;
+  let partRegChart = null;
+  let partAtecoChart = null;
+  let forBenfChart = null;
+  let forSurgChart = null;
+  let euRegChart = null;
+  let euThemeChart = null;
+  let fiscalScatterChart = null;
+  let fiscalRegChart = null;
 
   // =========================================================================
   // Editorial 2x Retina PNG Exporter (charts + Italy map with header/footer)
@@ -1412,7 +1441,31 @@
       let metricUnit = '€ M';
       let titleTxt = 'Top 10 nella selezione corrente';
       let barClr = '#1e3a8a';
-      if (sv === 'pnrr') {
+      if (sv === 'eurna') {
+        const erows = getFilteredEuRows('eu_double').slice(0, 10);
+        titleTxt = 'Top 10 Doppio Flusso · Fondi UE OpenCoesione (€ M)';
+        metricUnit = '€ M';
+        barClr = '#0284c7';
+        items = erows.map(x => ({ lbl: x.n.slice(0, 24), val: +(x.euEur / 1e6).toFixed(1), full: `${x.n}: Fondi UE ${fmtEur(x.euEur)} + Appalti ANAC ${fmtEur(x.anacEur)}` }));
+      } else if (sv === 'forensics') {
+        const frows = getFilteredForRows('for_surg').slice(0, 10);
+        titleTxt = 'Top 10 Enti · Affidamenti in Soglia Chirurgica (97–100%)';
+        metricUnit = 'CIG';
+        barClr = '#dc2626';
+        items = frows.map(e => ({ lbl: e.sa.slice(0, 24), val: e.sCnt, full: `${e.sa}: ${e.sCnt} affidamenti in fascia 97–100% (${e.sPct}% dei diretti ≥40k, picco ${e.maxP}%)` }));
+      } else if (sv === 'partecipate') {
+        const prows = getFilteredPartRows('part_pa').slice(0, 10);
+        titleTxt = 'Top 10 Enti · Partecipate con Segnali TUSP / ANAC';
+        metricUnit = 'soc.';
+        barClr = '#7c3aed';
+        items = prows.map(e => ({ lbl: e.n.slice(0, 24), val: e.nL + e.nSh + e.nLq, full: `${e.n}: ${e.nP} partecipate (${e.nL} perdite ≥4/5a, ${e.nSh} scatole vuote, ${e.nLq} liq., ${e.nA} ANAC)` }));
+      } else if (sv === 'rigging') {
+        const rrows = getFilteredRigRows('rig_ents').slice(0, 10);
+        titleTxt = 'Top 10 Enti · Segnali Co-Partecipazione & Rotazione';
+        metricUnit = 'segn.';
+        barClr = '#b91c1c';
+        items = rrows.map(e => ({ lbl: e.sa.slice(0, 24), val: e.totSig, full: `${e.sa}: ${e.cv} coppie asimmetriche + ${e.rt} in rotazione (${e.n} gare comp.)` }));
+      } else if (sv === 'pnrr') {
         const prows = getFilteredPnrrRows('pnrr_ents').slice(0, 10);
         titleTxt = 'Top 10 Enti Attuatori PNRR (€ M)';
         metricUnit = '€ M';
@@ -2364,6 +2417,159 @@
     const scope = state.geoProvince ? `Prov. ${state.geoProvince}` : (state.geoRegion || 'Tutta Italia');
     const metricsMeta = PEERS_EL.meta?.metrics || [];
 
+    if (esv === 'fiscal') {
+      const FM = FISCAL_BENCH.meta || {};
+      const q = (state.search || '').trim().toLowerCase();
+      const rg = state.geoRegion;
+      const regRow = rg ? (FISCAL_BENCH.regions || []).find(x => x.r === rg) : null;
+      const kInc = regRow ? regRow.incMed : FM.natIncMed;
+      const kAdd = regRow ? regRow.addAvg : FM.natAddAvg;
+      const kTrib = regRow ? regRow.tribMed : FM.natTribMed;
+      const kEff = regRow ? regRow.effMed : FM.natEffMed;
+      const kQuad = regRow ? regRow.nQuad : FM.totQuadHighTaxCrit;
+
+      const fRows = applyAnacSort('exp_fiscal', (FISCAL_BENCH.topQuad || []).filter(x => {
+        if (rg && x.r !== rg) return false;
+        if (state.geoProvince && x.pr !== state.geoProvince) return false;
+        if (q && !(`${x.e} ${x.pr} ${x.r}`).toLowerCase().includes(q)) return false;
+        return true;
+      }));
+
+      slot.innerHTML = `
+        <div class="kpi-grid" style="margin-bottom:14px;">
+          <div class="kpi-card"><div class="kpi-label">Reddito IRPEF Mediano (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">€ ${fmtInt(kInc || 0)}</div><div class="kpi-sub">MEF Finanze (Anno d'imposta 2024 · ${fmtInt(FM.matchedComuni || 0)} comuni)</div></div>
+          <div class="kpi-card"><div class="kpi-label">Addizionale Comunale IRPEF</div><div class="kpi-val" style="color:#0284c7;">${(kAdd || 0).toFixed(2)}%</div><div class="kpi-sub">Aliquota effettiva media (tetto ordinario 0,80%)</div></div>
+          <div class="kpi-card"><div class="kpi-label">Tributi Propri Locali (Mediana)</div><div class="kpi-val" style="color:#0f766e;">€ ${fmtInt(kTrib || 0)}/ab.</div><div class="kpi-sub">IMU + TARI + Addizionale IRPEF (SIOPE 2025)</div></div>
+          <div class="kpi-card"><div class="kpi-label">Sforzo Fiscale Locale / Reddito</div><div class="kpi-val" style="color:var(--warn);">${(kEff || 0).toFixed(2)}%</div><div class="kpi-sub">Rapporto Tributi propri comunali / Reddito IRPEF dichiarato</div></div>
+          <div class="kpi-card"><div class="kpi-label">Quadrante "Alte Tasse &amp; Criticità"</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kQuad || 0)}</div><div class="kpi-sub">Comuni &ge; 2k ab. con tasse elevate e alta criticità spesa/PCC</div></div>
+        </div>
+
+        <div class="viz-grid-2" style="margin-bottom:14px;">
+          <div class="viz-card">
+            <div class="viz-head">
+              <div>
+                <div class="viz-kicker">MEF FINANZE IRPEF 2024 + SIOPE 2025 + PCC · COMUNI &ge; 10.000 AB.</div>
+                <div class="viz-title" id="fisc-scat-title">Pressione Fiscale Locale (%) vs Indice Criticità Spesa — ${escHtml(scope)}</div>
+                <div class="viz-sub" id="fisc-scat-sub">In alto a destra: comuni con alta pressione fiscale locale e forti ritardi PCC / opacità / contenziosi.</div>
+              </div>
+              <div class="viz-actions">
+                <button type="button" class="btn-png" data-dl-chart="fiscalScatter" title="Scarica infografica PNG">&#8595; PNG</button>
+                <button type="button" class="btn-add-rep" data-rep-chart="fiscalScatter" title="Aggiungi a un tuo Report">+ Report</button>
+              </div>
+            </div>
+            <div class="viz-canvas-wrap" style="height:265px;"><canvas id="fiscal-scatter-chart"></canvas></div>
+          </div>
+
+          <div class="viz-card">
+            <div class="viz-head">
+              <div>
+                <div class="viz-kicker">CONFRONTO TERRITORIALE · 20 REGIONI</div>
+                <div class="viz-title" id="fisc-reg-title">Sforzo Fiscale Locale (% reddito) vs Criticità Media per Regione</div>
+                <div class="viz-sub" id="fisc-reg-sub">Barre = Sforzo Fiscale mediano (%), Linea = Indice medio criticità bilancio/PCC (0–100).</div>
+              </div>
+              <div class="viz-actions">
+                <button type="button" class="btn-png" data-dl-chart="fiscalReg" title="Scarica infografica PNG">&#8595; PNG</button>
+                <button type="button" class="btn-add-rep" data-rep-chart="fiscalReg" title="Aggiungi a un tuo Report">+ Report</button>
+              </div>
+            </div>
+            <div class="viz-canvas-wrap" style="height:265px;"><canvas id="fiscal-reg-chart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="table-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('exp_fiscal', 'e', 'Comune (Quadrante Alte Tasse & Criticità)')}${thS('exp_fiscal', 'r', 'Regione')}${thS('exp_fiscal', 'pop', 'Abitanti', 'num')}
+            ${thS('exp_fiscal', 'inc', 'Reddito IRPEF', 'num')}${thS('exp_fiscal', 'add', 'Add. IRPEF', 'num')}
+            ${thS('exp_fiscal', 'trib', 'Tributi €/ab.', 'num')}${thS('exp_fiscal', 'eff', 'Sforzo %', 'num')}
+            ${thS('exp_fiscal', 'tmr', 'Ritardo PCC', 'num')}${thS('exp_fiscal', 'nac', 'Opacità %', 'num')}
+            ${thS('exp_fiscal', 'crit', 'Indice Crit.', 'num')}
+          </tr></thead>
+          <tbody>${fRows.slice(0, 80).map(x => `<tr data-id="${escHtml(x.id)}" style="cursor:pointer;">
+            <td><strong>${escHtml(x.e)}</strong> <span style="color:var(--subtle);">(${escHtml(x.pr)})</span></td>
+            <td>${escHtml(x.r)}</td>
+            <td class="num">${fmtInt(x.pop)}</td>
+            <td class="num">€ ${fmtInt(x.inc)}</td>
+            <td class="num" style="color:${x.add >= 0.75 ? 'var(--danger)' : 'inherit'};font-weight:${x.add >= 0.75 ? '700' : '400'};">${x.add.toFixed(2)}%</td>
+            <td class="num">€ ${fmtInt(x.trib)}</td>
+            <td class="num" style="color:var(--warn);font-weight:700;">${x.eff.toFixed(2)}%</td>
+            <td class="num" style="color:${x.tmr >= 15 ? 'var(--danger)' : 'inherit'};">${x.tmr >= 0 ? '+' : ''}${x.tmr} gg</td>
+            <td class="num">${x.nac}%</td>
+            <td class="num"><span class="badge ${x.crit >= 60 ? 'b-red' : 'b-amber'}">${x.crit}/100</span></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+
+      slot.querySelectorAll('tbody tr[data-id]').forEach(tr => {
+        tr.onclick = () => openDrawerById(tr.dataset.id);
+      });
+      bindAnacSortHeaders(slot);
+
+      // Chart 1: Scatter
+      const scEl = document.getElementById('fiscal-scatter-chart');
+      if (scEl) {
+        if (fiscalScatterChart) fiscalScatterChart.destroy();
+        const ptsAll = (FISCAL_BENCH.scatter || []).filter(p => !rg || p[2] === rg);
+        const byArea = { N: [], C: [], S: [] };
+        for (const p of ptsAll) {
+          (byArea[p[3]] || byArea.S).push({ x: p[4], y: p[5], _p: p });
+        }
+        fiscalScatterChart = new Chart(scEl.getContext('2d'), {
+          type: 'scatter',
+          data: {
+            datasets: [
+              { label: 'Nord', data: byArea.N, backgroundColor: 'rgba(2, 132, 199, 0.55)', pointRadius: 3.5 },
+              { label: 'Centro', data: byArea.C, backgroundColor: 'rgba(217, 119, 6, 0.6)', pointRadius: 3.8 },
+              { label: 'Sud & Isole', data: byArea.S, backgroundColor: 'rgba(220, 38, 38, 0.6)', pointRadius: 3.8 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const p = ctx.raw?._p;
+                    return p ? `${p[1]} (${p[2]}): Sforzo ${p[4]}% (€${p[8]}/ab., Add.${p[7]}%) · Crit. ${p[5]}/100 · Redd. €${fmtInt(p[6])}` : '';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, max: 12, title: { display: true, text: 'Sforzo Fiscale Locale (% su Reddito IRPEF)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y: { beginAtZero: true, max: 100, title: { display: true, text: 'Indice Criticità Spesa / PCC (0–100)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }
+            }
+          }
+        });
+      }
+
+      // Chart 2: Regional Fiscal Effort vs Quality Stress
+      const rgEl = document.getElementById('fiscal-reg-chart');
+      if (rgEl) {
+        if (fiscalRegChart) fiscalRegChart.destroy();
+        const regs = (FISCAL_BENCH.regions || []).slice(0, 20);
+        fiscalRegChart = new Chart(rgEl.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [
+              { label: 'Sforzo Fiscale mediano (%)', data: regs.map(x => x.effMed), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#0b1f3a' : '#0f766e'), borderRadius: 4, yAxisID: 'y', order: 2 },
+              { type: 'line', label: 'Indice Criticità medio (0–100)', data: regs.map(x => x.critAvg), borderColor: '#dc2626', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 3.5, tension: 0.25, yAxisID: 'y1', order: 1 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+              y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Sforzo %', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, max: 60, position: 'right', title: { display: true, text: 'Criticità /100', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      }
+      return;
+    }
+
     if (esv === 'peers') {
       const rows = getFilteredPeerRows();
       const byMetric = metricsMeta.map((mm, idx) => ({
@@ -3033,16 +3239,19 @@
 
   function openDrawer(m) {
     // Restore standard Comune drawer buttons (in case an ANAC Entity/Supplier drawer hid them)
-    ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+    ['dr-btn-report', 'dr-btn-foia', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = '';
     });
     state.currentDrawerMuni = m;
+    state.currentDrawerAnac = null;
     const yv = getYrView(m, state.year);
     const elInfo = PEERS_EL.elections ? PEERS_EL.elections[m.id] : null;
     const elMetaTxt = elInfo && elInfo[1] ? ` · Ultima elezione: ${elInfo[1]}` : '';
+    const fb = FISCAL_BENCH.byId ? FISCAL_BENCH.byId[m.id] : null;
+    const fbMetaTxt = fb ? ` · IRPEF 2024: € ${fmtInt(fb[0])} (Add. ${fb[1].toFixed(2)}%, Sforzo ${fb[3].toFixed(1)}%)` : '';
     document.getElementById('dr-title').textContent = `${m.ente} (${m.prov})`;
-    document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}${elMetaTxt}`;
+    document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}${elMetaTxt}${fbMetaTxt}`;
     syncDrawerButtons();
 
     const sev = computeSev(m);
@@ -3180,6 +3389,53 @@
         </div>
         <div style="font-size:12px; color:#334155; margin-bottom:9px; line-height:1.45;">${diagSummary}</div>
         ${zBars}
+      </div>`);
+    }
+
+    // Galassia Partecipate (MEF Dipartimento dell'Economia / Tesoro — Censimento 2023 + incrocio ANAC)
+    const mp = PART_DATA.byComune ? PART_DATA.byComune[m.id] : null;
+    if (mp && mp[0] > 0) {
+      const [nPart, nLoss4, nShell, nLiq, nAnac, totOn, childPairs] = mp;
+      const cDict = PART_DATA.compDict || [];
+      const pBadges = [
+        `<span class="badge b-navy">${nPart} partecipat${nPart === 1 ? 'a' : 'e'}</span>`,
+        nLoss4 > 0 ? `<span class="badge b-red">${nLoss4} perdite &ge;4/5a</span>` : '',
+        nShell > 0 ? `<span class="badge b-amber">${nShell} TUSP lett. b (0 add/amm&gt;add)</span>` : '',
+        nLiq > 0 ? `<span class="badge b-gray">${nLiq} in liquidazione</span>` : '',
+        nAnac > 0 ? `<span class="badge b-teal">${nAnac} nel Radar ANAC</span>` : ''
+      ].filter(Boolean).join(' ');
+      const childRows = (childPairs || []).map(([cidx, quota]) => {
+        const cd = cDict[cidx];
+        if (!cd) return '';
+        const [pCf, pNm, add, amm, r23k, fmask, aSc] = cd;
+        const fl = [];
+        if (fmask & 1) fl.push('<span class="badge b-red">Perd. 4/5a</span>');
+        if (fmask & 2) fl.push('<span class="badge b-red">PN&lt;0</span>');
+        if (fmask & 4) fl.push('<span class="badge b-amber">TUSP b</span>');
+        if (fmask & 8) fl.push('<span class="badge b-gray">Liq.</span>');
+        if (aSc > 0) fl.push(`<span class="badge b-teal">ANAC sc.${aSc}</span>`);
+        const staffTxt = (add >= 0 || amm >= 0) ? `${add >= 0 ? add : '—'} add. / ${amm >= 0 ? amm : '—'} amm.` : '—';
+        const rTxt = r23k != null ? `<span style="color:${r23k < 0 ? 'var(--danger)' : '#059669'}; font-weight:700;">${r23k >= 0 ? '+' : ''}${fmtInt(r23k)}k €</span>` : '—';
+        return `<tr>
+          <td><strong>${escHtml(pNm)}</strong><div style="font-size:10px;color:var(--subtle);">P.IVA ${escHtml(pCf)}</div></td>
+          <td class="num">${quota > 0 ? quota.toFixed(1) + '%' : 'ind.'}</td>
+          <td class="num" style="font-size:11px;">${staffTxt}</td>
+          <td class="num">${rTxt}</td>
+          <td>${fl.join(' ') || '<span class="badge b-green">Regolare</span>'}</td>
+        </tr>`;
+      }).join('');
+      parts.push(`<div style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:9px; padding:11px 13px;">
+        <div class="card-title" style="margin-bottom:6px; font-size:13px; flex-wrap:wrap; gap:6px;">
+          <span>Galassia Partecipate (MEF Tesoro 2023 · TUSP)</span>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">${pBadges}</div>
+        </div>
+        <div style="font-size:11.5px; color:#475569; margin-bottom:8px;">
+          Partecipazioni dichiarate dal Comune al MEF (D.Lgs. 175/2016)${totOn > 0 ? ` · Oneri dichiarati: <strong>${fmtEur(totOn)}</strong>` : ''}. Mostrate le prime ${Math.min(5, (childPairs || []).length)} per rilevanza/segnali:
+        </div>
+        <div class="table-wrap"><table class="data-tbl" style="font-size:11.5px;">
+          <thead><tr><th>Società Partecipata</th><th class="num">Quota</th><th class="num">Add. / Amm.</th><th class="num">Ris. 2023</th><th>Segnali TUSP / ANAC</th></tr></thead>
+          <tbody>${childRows}</tbody>
+        </table></div>
       </div>`);
     }
 
@@ -4263,10 +4519,13 @@
   function openAnacEntityDrawer(e) {
     if (e.cid) { openDrawerById(e.cid); return; }
     state.currentDrawerMuni = null;
+    state.currentDrawerAnac = e;
     ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
+    const foiaEl = document.getElementById('dr-btn-foia');
+    if (foiaEl) foiaEl.style.display = '';
     document.getElementById('dr-title').textContent = e.n;
     document.getElementById('dr-meta').textContent = `${e.t} · ${e.r}${e.p ? ' (' + e.p + ')' : ''} · CF: ${e.cf}`;
     document.getElementById('dr-badges').innerHTML = `<span class="badge b-slate">Rischio Appalti: ${e.sc}</span> ${rfBadgesHtml(e.mask)}`;
@@ -4279,7 +4538,7 @@
 
     const top3Html = e.top3 && e.top3.length ? `<table class="bench-tbl">
       <thead><tr><th>Fornitore aggiudicatario (CF / P.IVA)</th><th class="num">Contratti</th><th class="num">Importo</th><th class="num">Quota ente</th></tr></thead>
-      <tbody>${e.top3.map(s => `<tr><td><strong>${escHtml(s[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s[0])}</span></td><td class="num">${s[2]}</td><td class="num"><strong>${fmtEur(s[3])}</strong></td><td class="num">${s[4]}%</td></tr>`).join('')}</tbody>
+      <tbody>${e.top3.map(s => `<tr data-open-piva="${escHtml(s[0])}" data-piva-name="${escHtml(s[1])}" style="cursor:pointer;" title="Apri Dossier Unificato Impresa (P.IVA)"><td><strong style="color:var(--navy-900);text-decoration:underline dotted;">${escHtml(s[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(s[0])} · Apri Dossier</span></td><td class="num">${s[2]}</td><td class="num"><strong>${fmtEur(s[3])}</strong></td><td class="num">${s[4]}%</td></tr>`).join('')}</tbody>
     </table>` : '<div class="empty-state">Nessun aggiudicatario associato.</div>';
 
     const spHtml = e.spEx && e.spEx.length ? `<div class="callout-box confermato">
@@ -4315,42 +4574,123 @@
     document.getElementById('drawer-backdrop').classList.add('open');
   }
 
+  function openUnifiedSupplierDossier(piva, fallbackName) {
+    const cf = String(piva || '').trim().toUpperCase();
+    if (!/^\d{11}$/.test(cf)) return; // Strict GDPR: 11-digit legal entities only!
+    const sup = (RADAR.suppliers || []).find(x => x.cf === cf);
+    if (sup) { openAnacSupplierDrawer(sup); return; }
+    // Build synthetic dossier from Cross-Module datasets (Network, BidRigging, EU Cohesion, Partecipate)
+    const net = getRelGraph();
+    const nSup = net.sups.get(cf);
+    const dbl = (EU_COH.doubleFlow || []).find(x => x.p === cf);
+    const wr = (BID_RIG.winrate || []).find(x => x.p === cf);
+    const topE = nSup ? (nSup.edgeArr || []).slice(0, 12).map(ed => [ed.cf, ed.n, ed.t || '', ed.r || '', ed.cnt, ed.eur]) : [];
+    const totEur = nSup ? nSup.eur : (wr ? wr.eur : (dbl ? dbl.anacEur : 0));
+    const totCnt = nSup ? nSup.cnt : (wr ? wr.wins : (dbl ? dbl.anacCnt : 0));
+    openAnacSupplierDrawer({
+      cf,
+      n: (nSup && nSup.n) || (dbl && dbl.n) || (wr && wr.n) || fallbackName || `P.IVA ${cf}`,
+      eur: totEur, cnt: totCnt, ents: topE.length || (wr ? wr.nEnt : 0),
+      dPct: dbl ? dbl.dPct : 0, dEur: 0, sbC: 0, sbE: 0, uE: 0, vC: 0, topE
+    });
+  }
+
   function openAnacSupplierDrawer(s) {
     state.currentDrawerMuni = null;
-    ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+    state.currentDrawerAnac = null;
+    ['dr-btn-report', 'dr-btn-foia', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
+    const piva = String(s.cf || '').trim();
+    // Cross-reference ALL loaded modules for this legal entity (P.IVA)
+    const net = getRelGraph();
+    const nSup = net.sups.get(piva);
+    const euHit = (EU_COH.doubleFlow || []).find(x => x.p === piva);
+    const wrHit = (BID_RIG.winrate || []).find(x => x.p === piva);
+    const covHits = (BID_RIG.cover || []).filter(x => x.wP === piva || x.lP === piva);
+    const rotHits = (BID_RIG.rotation || []).filter(x => x.aP === piva || x.bP === piva);
+    const partHit = (PART_DATA.anacLinked || []).find(x => x.cf === piva)
+      || (PART_DATA.losses || []).find(x => x.cf === piva)
+      || (PART_DATA.shells || []).find(x => x.cf === piva);
+
     document.getElementById('dr-title').textContent = s.n;
-    document.getElementById('dr-meta').textContent = `Operatore Economico (persona giuridica) · P.IVA / CF: ${s.cf} · Presente in ${fmtInt(s.ents)} enti pubblici`;
-    document.getElementById('dr-badges').innerHTML = `
-      <span class="badge b-slate">${fmtInt(s.cnt)} contratti ANAC · ${fmtEur(s.eur)}</span>
-      <span class="badge b-slate">${fmtInt(s.ents)} enti committenti</span>
-    `;
+    document.getElementById('dr-meta').textContent = `Dossier Unificato Impresa (persona giuridica) · P.IVA: ${piva} · Presente in ${fmtInt(s.ents || (nSup ? nSup.deg : 0))} enti pubblici`;
+
+    const badges = [
+      `<span class="badge b-slate">${fmtInt(s.cnt)} contratti ANAC · ${fmtEur(s.eur)}</span>`,
+      nSup && nSup.depPct >= 75 ? `<span class="badge b-amber">Mono-Ente (${nSup.depPct.toFixed(0)}%)</span>` : '',
+      euHit ? `<span class="badge b-teal">Doppio Flusso UE: ${fmtEur(euHit.euEur)}</span>` : '',
+      wrHit ? `<span class="badge b-red">Vittorie OCSE: ${wrHit.wr}% (${wrHit.rat}&times; atteso)</span>` : '',
+      (covHits.length || rotHits.length) ? `<span class="badge b-amber">Screen OCSE: ${covHits.length} asimm. / ${rotHits.length} rotaz.</span>` : '',
+      partHit ? `<span class="badge b-purple">Partecipata Pubblica MEF</span>` : ''
+    ].filter(Boolean).join(' ');
+    document.getElementById('dr-badges').innerHTML = badges;
+
     document.getElementById('dr-ext-links').innerHTML = `
       <a class="ext-link" href="https://dati.anticorruzione.it/opendata" target="_blank" rel="noopener">Portale Open Data ANAC &nearr;</a>
+      ${nSup ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-open-net" style="padding:2px 8px;font-size:11px;border-color:#0284c7;color:#0284c7;font-weight:700;">Esplora nel Grafo Relazioni &rarr;</button>` : ''}
     `;
 
     const entsHtml = s.topE && s.topE.length ? `<table class="bench-tbl">
       <thead><tr><th>Ente pubblico committente</th><th>Tipologia / Regione</th><th class="num">Contratti</th><th class="num">Importo</th></tr></thead>
       <tbody>${s.topE.map(x => `<tr><td><strong>${escHtml(x[1])}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">CF ${escHtml(x[0])}</span></td><td>${escHtml(x[2])}<br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(x[3])}</span></td><td class="num">${x[4]}</td><td class="num"><strong>${fmtEur(x[5])}</strong></td></tr>`).join('')}</tbody>
-    </table>` : '';
+    </table>` : '<div class="empty-state">Nessun ente committente dettagliato nei top ANAC.</div>';
+
+    const crossBlocks = [];
+    if (euHit) {
+      crossBlocks.push(`<div class="diag-card ok" style="grid-column:span 2; background:#f0f9ff; border-color:#bae6fd;">
+        <div class="diag-title">Doppio Flusso Pubblico — Fondi Europei OpenCoesione (2014–2027)</div>
+        <div class="diag-val" style="color:#0284c7;">${fmtEur(euHit.euEur)} su ${fmtInt(euHit.nEu)} progetti UE (${escHtml(euHit.fnd)})</div>
+        <div class="diag-sub">Flusso pubblico combinato (Fondi UE + Appalti ANAC): <strong>${fmtEur(euHit.totFlow)}</strong>${euHit.cup ? ` · <a href="https://opencup.gov.it/portale/web/opencup/home/progetto/-/cup/${encodeURIComponent(euHit.cup)}" target="_blank" rel="noopener">CUP ${escHtml(euHit.cup)} &nearr;</a>` : ''}</div>
+      </div>`);
+    }
+    if (wrHit || covHits.length || rotHits.length) {
+      const lines = [];
+      if (wrHit) lines.push(`<strong>Tasso vittoria competitivo:</strong> ${wrHit.wins}/${wrHit.bids} gare (${wrHit.wr}% reale vs ${wrHit.exp}% atteso 1/k = <strong>${wrHit.rat}&times;</strong>, ribasso medio ${wrHit.rib != null ? wrHit.rib + '%' : 'n/d'}).`);
+      if (covHits.length) lines.push(`<strong>Coppie asimmetriche (Cover):</strong> ${covHits.length} rilevazioni (es. ${escHtml(covHits[0].sa)}: ${covHits[0].wW}/${covHits[0].co}).`);
+      if (rotHits.length) lines.push(`<strong>Rotazione concorrenti:</strong> ${rotHits.length} rilevazioni (es. ${escHtml(rotHits[0].sa)}: ${rotHits[0].aW}+${rotHits[0].bW}/${rotHits[0].co}).`);
+      crossBlocks.push(`<div class="diag-card alert" style="grid-column:span 2;">
+        <div class="diag-title">Screen Concorrenza OCSE / AGCM (ANAC Partecipanti)</div>
+        <div class="diag-sub" style="color:#1e293b; line-height:1.5;">${lines.join('<br/>')}</div>
+      </div>`);
+    }
+    if (partHit) {
+      crossBlocks.push(`<div class="diag-card" style="grid-column:span 2; background:#faf5ff; border-color:#e9d5ff;">
+        <div class="diag-title">Partecipazione Pubblica rilevata nel Censimento MEF Tesoro 2023</div>
+        <div class="diag-val" style="color:#7c3aed;">${escHtml(partHit.topS || 'Ente pubblico socio')} (${fmtInt(partHit.soci || 1)} soci PA)</div>
+        <div class="diag-sub">Risultato 2023: <strong>${partHit.r23 != null ? fmtEur(partHit.r23) : 'n/d'}</strong> · Addetti/Amm.: ${partHit.add ?? '—'}/${partHit.amm ?? '—'}</div>
+      </div>`);
+    }
 
     document.getElementById('dr-body').innerHTML = `
       <div class="section-intro" style="margin-bottom:0;">
-        <strong>Scheda Operatore Economico (dati ufficiali ANAC BDNCP — licenza CC BY 4.0):</strong> riepilogo puramente statistico dei contratti pubblici aggiudicati nel periodo osservato. <em>Nota: la procedura di gara o affidamento è scelta esclusivamente dalla stazione appaltante pubblica e può rispondere a requisiti tecnici, d'urgenza o di mercato pienamente legittimi.</em>
+        <strong>Dossier Unificato Impresa (solo persona giuridica P.IVA · GDPR 0 CF):</strong> incrocia automaticamente gli archivi <strong>ANAC BDNCP</strong>, il <strong>Grafo Relazioni</strong>, gli <strong>Screen OCSE su Partecipanti</strong>, i <strong>Fondi UE OpenCoesione</strong> e il <strong>Censimento Partecipate MEF</strong>. <em>Tutti gli indicatori sono statistiche descrittive su Open Data ufficiali e non costituiscono giudizi di responsabilità.</em>
       </div>
       <div class="diag-grid">
-        <div class="diag-card"><div class="diag-title">Totale aggiudicato (&ge; € 5k)</div><div class="diag-val">${fmtEur(s.eur)}</div><div class="diag-sub">${fmtInt(s.cnt)} contratti in ${fmtInt(s.ents)} enti pubblici</div></div>
-        <div class="diag-card"><div class="diag-title">Quota affidamenti diretti / negoziati</div><div class="diag-val">${s.dPct}% (${fmtEur(s.dEur)})</div><div class="diag-sub">Esclusi Accordi Quadro e Convenzioni Consip</div></div>
+        <div class="diag-card"><div class="diag-title">Totale appalti ANAC (&ge; € 5k)</div><div class="diag-val">${fmtEur(s.eur)}</div><div class="diag-sub">${fmtInt(s.cnt)} contratti in ${fmtInt(s.ents)} enti pubblici</div></div>
+        <div class="diag-card"><div class="diag-title">Quota affidamenti diretti / negoziati</div><div class="diag-val">${s.dPct}% (${fmtEur(s.dEur)})</div><div class="diag-sub">${nSup ? `Concentrazione 1° ente nel grafo: <strong>${nSup.depPct.toFixed(0)}%</strong>` : 'Esclusi Accordi Quadro e Consip'}</div></div>
         <div class="diag-card"><div class="diag-title">Gare competitive con 1 offerente</div><div class="diag-val">${fmtInt(s.sbC)} gare · ${fmtEur(s.sbE)}</div><div class="diag-sub">Procedure competitive &ge; € 40k</div></div>
         <div class="diag-card"><div class="diag-title">Somma urgenza &amp; Varianti</div><div class="diag-val">Urgenza: ${fmtEur(s.uE)}</div><div class="diag-sub">CIG con varianti registrate: <strong>${fmtInt(s.vC)}</strong></div></div>
+        ${crossBlocks.join('')}
       </div>
       <div>
         <div class="card-title" style="margin-bottom:6px;">Principali enti pubblici committenti</div>
         ${entsHtml}
       </div>
     `;
+    const btnNet = document.getElementById('dr-btn-open-net');
+    if (btnNet) {
+      btnNet.onclick = () => {
+        closeDrawer();
+        switchTab('appalti');
+        state.anacSubView = 'network';
+        state.netFocusType = 'sup';
+        state.netFocusCf = piva;
+        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.sv === 'network'));
+        renderAppaltiTab();
+      };
+    }
     document.getElementById('drawer-backdrop').classList.add('open');
   }
 
@@ -5744,17 +6084,1136 @@
     }
   }
 
+  // =========================================================================
+  // OECD / AGCM Competition & Bid-Rigging Screens (ANAC partecipanti, GDPR-safe)
+  // =========================================================================
+  function getFilteredRigRows(tk) {
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    const rg = state.anacReg;
+    const filt = (arr, getText, getReg) => arr.filter(x => {
+      if (rg && getReg(x) !== rg) return false;
+      if (q && !(getText(x) || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (tk === 'rig_rot') return applyAnacSort('rig_rot', filt(BID_RIG.rotation || [], x => `${x.sa} ${x.aN} ${x.aP} ${x.bN} ${x.bP} ${x.r}`, x => x.r));
+    if (tk === 'rig_win') return applyAnacSort('rig_win', filt(BID_RIG.winrate || [], x => `${x.n} ${x.p} ${x.topSa} ${x.r}`, x => x.r));
+    if (tk === 'rig_ents') return applyAnacSort('rig_ents', filt(BID_RIG.entities || [], x => `${x.sa} ${x.cf} ${x.t} ${x.r}`, x => x.r));
+    return applyAnacSort('rig_cover', filt(BID_RIG.cover || [], x => `${x.sa} ${x.wN} ${x.wP} ${x.lN} ${x.lP} ${x.r}`, x => x.r));
+  }
+
+  function renderBidRiggingView(slot) {
+    const M = BID_RIG.meta || {};
+    if (!M.validMultiCigs) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati ANAC Partecipanti / Concorrenza non caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const tk = state.anacRigTbl || 'rig_cover';
+    const m1 = state.anacRigChart1Mode || 'reg';
+    const m2 = state.anacRigChart2Mode || 'scatter';
+
+    const regRow = rg ? (BID_RIG.regions || []).find(x => x.r === rg) : null;
+    const kCigs = regRow ? regRow.n : M.validMultiCigs;
+    const kEur = regRow ? regRow.eur : M.totalMultiEur;
+    const kAvgK = regRow ? regRow.avgK : M.avgBidders;
+    const kLowR = regRow ? regRow.lowRibP : M.lowRibPct;
+    const kCv = regRow ? regRow.cv : M.coverTotal;
+    const kRt = regRow ? regRow.rt : M.rotTotal;
+    const kWr = regRow ? regRow.wr : M.winrateTotal;
+
+    const cvRows = getFilteredRigRows('rig_cover');
+    const rtRows = getFilteredRigRows('rig_rot');
+    const wrRows = getFilteredRigRows('rig_win');
+    const enRows = getFilteredRigRows('rig_ents');
+
+    const cigLinks = (arr) => (arr || []).slice(0, 3).map(c =>
+      `<a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c)}" target="_blank" rel="noopener" style="font-weight:700; margin-right:6px;">${escHtml(c)}&nearr;</a>`
+    ).join('');
+
+    let tblHtml = '';
+    if (tk === 'rig_cover') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('rig_cover', 'sa', 'Ente Appaltante')}${thS('rig_cover', 'r', 'Regione')}
+          ${thS('rig_cover', 'wN', 'Aggiudicatario Ricorrente (P.IVA)')}${thS('rig_cover', 'lN', 'Concorrente Ricorrente (P.IVA)')}
+          ${thS('rig_cover', 'co', 'Sfide', 'num')}${thS('rig_cover', 'wPct', 'Vittorie %', 'num')}
+          ${thS('rig_cover', 'rib', 'Ribasso', 'num')}${thS('rig_cover', 'eur', 'Valore Gare', 'num')}
+          <th>CIG verificabili</th>
+        </tr></thead>
+        <tbody>${cvRows.slice(0, 60).map(x => `<tr>
+          <td><strong>${escHtml(x.sa)}</strong><div style="font-size:11px;color:var(--subtle);">${escHtml(x.t)}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td><strong>${escHtml(x.wN)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.wP)} · ${x.wW} vitt.</div></td>
+          <td>${escHtml(x.lN)}<div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.lP)} · ${x.lW} vitt.</div></td>
+          <td class="num"><strong>${fmtInt(x.co)}</strong><div style="font-size:10px;color:var(--subtle);">k=${x.k}</div></td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${x.wPct}%</td>
+          <td class="num" style="color:${x.rib != null && x.rib <= 5 ? 'var(--danger)' : 'inherit'};font-weight:${x.rib != null && x.rib <= 5 ? '700' : '400'};">${x.rib != null ? x.rib.toFixed(1) + '%' : '—'}</td>
+          <td class="num">${fmtEur(x.eur)}</td>
+          <td style="font-size:11px;white-space:nowrap;">${cigLinks(x.cigs)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'rig_rot') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('rig_rot', 'sa', 'Ente Appaltante')}${thS('rig_rot', 'r', 'Regione')}
+          ${thS('rig_rot', 'aN', 'Impresa A (Vittorie)')}${thS('rig_rot', 'bN', 'Impresa B (Vittorie)')}
+          ${thS('rig_rot', 'co', 'Sfide', 'num')}${thS('rig_rot', 'shPct', 'Quota Congiunta', 'num')}
+          ${thS('rig_rot', 'rib', 'Ribasso', 'num')}${thS('rig_rot', 'eur', 'Valore Gare', 'num')}
+          <th>CIG verificabili</th>
+        </tr></thead>
+        <tbody>${rtRows.slice(0, 60).map(x => `<tr>
+          <td><strong>${escHtml(x.sa)}</strong><div style="font-size:11px;color:var(--subtle);">${escHtml(x.t)}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td><strong>${escHtml(x.aN)}</strong><div style="font-size:10.5px;color:#0284c7;font-weight:700;">${escHtml(x.aP)} · ${x.aW} vitt.</div></td>
+          <td><strong>${escHtml(x.bN)}</strong><div style="font-size:10.5px;color:#0f766e;font-weight:700;">${escHtml(x.bP)} · ${x.bW} vitt.</div></td>
+          <td class="num"><strong>${fmtInt(x.co)}</strong><div style="font-size:10px;color:var(--subtle);">k=${x.k}</div></td>
+          <td class="num" style="color:var(--warn);font-weight:700;">${x.shPct}%</td>
+          <td class="num">${x.rib != null ? x.rib.toFixed(1) + '%' : '—'}</td>
+          <td class="num">${fmtEur(x.eur)}</td>
+          <td style="font-size:11px;white-space:nowrap;">${cigLinks(x.cigs)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'rig_win') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('rig_win', 'n', 'Impresa / P.IVA (Persona Giuridica)')}
+          ${thS('rig_win', 'bids', 'Gare Comp.', 'num')}${thS('rig_win', 'wins', 'Vittorie', 'num')}
+          ${thS('rig_win', 'wr', 'Tasso Reale', 'num')}${thS('rig_win', 'exp', 'Atteso 1/k', 'num')}
+          ${thS('rig_win', 'rat', 'Rapporto ×', 'num')}${thS('rig_win', 'rib', 'Ribasso', 'num')}
+          ${thS('rig_win', 'topSa', 'Ente Principale (% vitt.)')}${thS('rig_win', 'eur', 'Valore Vinto', 'num')}
+          <th>CIG</th>
+        </tr></thead>
+        <tbody>${wrRows.slice(0, 60).map(x => `<tr data-open-piva="${escHtml(x.p)}" data-piva-name="${escHtml(x.n)}" style="cursor:pointer;" title="Clicca per aprire il Dossier Unificato Impresa">
+          <td><strong style="color:var(--navy-900);text-decoration:underline dotted;">${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.p)} · ${x.nEnt} enti · media ${x.avgK} off.</div></td>
+          <td class="num">${fmtInt(x.bids)}</td>
+          <td class="num"><strong>${fmtInt(x.wins)}</strong></td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${x.wr}%</td>
+          <td class="num">${x.exp}%</td>
+          <td class="num"><span class="badge b-red">${x.rat.toFixed(2)}&times;</span></td>
+          <td class="num">${x.rib != null ? x.rib.toFixed(1) + '%' : '—'}</td>
+          <td style="max-width:210px;font-size:11.5px;">${escHtml(x.topSa)} <span style="color:var(--subtle);">(${x.topPct}% · ${escHtml(x.r)})</span></td>
+          <td class="num">${fmtEur(x.eur)}</td>
+          <td style="font-size:11px;white-space:nowrap;">${cigLinks(x.cigs)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('rig_ents', 'sa', 'Ente Appaltante')}${thS('rig_ents', 't', 'Tipologia')}${thS('rig_ents', 'r', 'Regione')}
+          ${thS('rig_ents', 'n', 'Gare Comp.', 'num')}${thS('rig_ents', 'avgK', 'Media Off.', 'num')}
+          ${thS('rig_ents', 'avgRib', 'Ribasso Med.', 'num')}${thS('rig_ents', 'lowRibP', '% Rib. ≤3%', 'num')}
+          ${thS('rig_ents', 'cv', 'Coppie Asimm.', 'num')}${thS('rig_ents', 'rt', 'Rotazione', 'num')}
+          ${thS('rig_ents', 'eur', 'Valore Comp.', 'num')}
+        </tr></thead>
+        <tbody>${enRows.slice(0, 60).map(e => `<tr>
+          <td><strong>${escHtml(e.sa)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(e.cf)} · ${fmtInt(e.uniqW)} vincitori distinti</div></td>
+          <td><span class="badge b-gray">${escHtml(e.t)}</span></td>
+          <td>${escHtml(e.r)}</td>
+          <td class="num">${fmtInt(e.n)}</td>
+          <td class="num">${e.avgK}</td>
+          <td class="num">${e.avgRib != null ? e.avgRib + '%' : '—'}</td>
+          <td class="num" style="color:${(e.lowRibP || 0) >= 35 ? 'var(--danger)' : 'inherit'};font-weight:${(e.lowRibP || 0) >= 35 ? '700' : '400'};">${e.lowRibP != null ? e.lowRibP + '%' : '—'}</td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${fmtInt(e.cv)}</td>
+          <td class="num" style="color:var(--warn);font-weight:700;">${fmtInt(e.rt)}</td>
+          <td class="num">${fmtEur(e.eur)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Gare Competitive (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">${fmtInt(kCigs)}</div><div class="kpi-sub">${fmtEur(kEur)} · Media <strong>${kAvgK}</strong> offerenti indipendenti/gara</div></div>
+        <div class="kpi-card"><div class="kpi-label">Coppie Asimmetriche (Cover)</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kCv)}</div><div class="kpi-sub">&ge; 6 sfide sullo stesso ente, 1 vince &ge; 80% (escluse RTI)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Coppie in Rotazione (Turn-Taking)</div><div class="kpi-val" style="color:var(--warn);">${fmtInt(kRt)}</div><div class="kpi-sub">&ge; 6 sfide, entrambe vincono &ge; 3 volte (&ge; 75% quota)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tasso Vittoria Anomalo (p&lt;0,001)</div><div class="kpi-val" style="color:#7c3aed;">${fmtInt(kWr)}</div><div class="kpi-sub">Imprese con &ge; 10 gare, vittorie &ge; 65% e &ge; 2&times; atteso 1/k</div></div>
+        <div class="kpi-card"><div class="kpi-label">Gare Multi-Off. Ribasso &le; 3%</div><div class="kpi-val" style="color:#0f766e;">${kLowR}%</div><div class="kpi-sub">Su ${fmtInt(M.totPartRows || 0)} righe ANAC Partecipanti (2019–2026)</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">SCREEN CONCORRENZA OCSE / AGCM · ANAC PARTECIPANTI</div>
+              <div class="viz-title" id="rig-chart1-title">${m1 === 'khist' ? 'Distribuzione N° offerenti indipendenti per gara' : 'Segnali di Co-Partecipazione Asimmetrica & Rotazione per Regione'}</div>
+              <div class="viz-sub" id="rig-chart1-sub">${m1 === 'khist' ? 'Gare competitive ≥ € 40k (esclusi affidamenti diretti, AQ/Consip e partner RTI).' : 'Barre impilate = coppie asimmetriche + rotazione · Linea = media offerenti/gara.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="rig-c1-mode" class="viz-mini-sel">
+                <option value="reg" ${m1 === 'reg' ? 'selected' : ''}>Per Regione</option>
+                <option value="khist" ${m1 === 'khist' ? 'selected' : ''}>Distribuz. N° Offerenti</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="rigRegChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="rigRegChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="rig-reg-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">ANALISI STATISTICA OFFERENTI · SOLO PERSONE GIURIDICHE (P.IVA)</div>
+              <div class="viz-title" id="rig-chart2-title">${m2 === 'ents' ? 'Top 12 Enti per segnali di co-partecipazione & rotazione' : 'Tasso di Vittoria Reale (%) vs Atteso Casuale (1/k)'}</div>
+              <div class="viz-sub" id="rig-chart2-sub">${m2 === 'ents' ? 'Numero di coppie asimmetriche e in rotazione rilevate sullo stesso ente.' : 'Ogni punto è un\'impresa (≥ 10 gare competitive): più è sopra la diagonale, più il tasso è anomalo.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="rig-c2-mode" class="viz-mini-sel">
+                <option value="scatter" ${m2 === 'scatter' ? 'selected' : ''}>Vittoria Reale vs Attesa</option>
+                <option value="ents" ${m2 === 'ents' ? 'selected' : ''}>Top 12 Enti</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="rigScatterChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="rigScatterChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="rig-scatter-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="rig-tbl-ctrl">
+          <button class="seg-btn ${tk === 'rig_cover' ? 'active' : ''}" data-rt="rig_cover">Coppie Asimmetriche / Cover (${cvRows.length})</button>
+          <button class="seg-btn ${tk === 'rig_rot' ? 'active' : ''}" data-rt="rig_rot">Rotazione Concorrenti (${rtRows.length})</button>
+          <button class="seg-btn ${tk === 'rig_win' ? 'active' : ''}" data-rt="rig_win">Tasso Vittoria Anomalo (${wrRows.length})</button>
+          <button class="seg-btn ${tk === 'rig_ents' ? 'active' : ''}" data-rt="rig_ents">Enti Appaltanti (${enRows.length})</button>
+        </div>
+        <span class="card-sub">Esclusi affidamenti diretti, Consip/AQ, partner RTI e persone fisiche (GDPR) · Clicca CIG &nearr; per verifica ANAC.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    const c1Sel = document.getElementById('rig-c1-mode');
+    if (c1Sel) c1Sel.onchange = () => { state.anacRigChart1Mode = c1Sel.value; renderAppaltiTab(); };
+    const c2Sel = document.getElementById('rig-c2-mode');
+    if (c2Sel) c2Sel.onchange = () => { state.anacRigChart2Mode = c2Sel.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#rig-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacRigTbl = b.dataset.rt; renderAppaltiTab(); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1
+    const c1 = document.getElementById('rig-reg-chart');
+    if (c1) {
+      if (rigRegChart) rigRegChart.destroy();
+      if (m1 === 'khist') {
+        const kh = M.kHist || [];
+        rigRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: kh.map(x => x.lbl + ' off.'),
+            datasets: [{ label: 'Gare competitive', data: kh.map(x => x.n), backgroundColor: ['#dc2626', '#ea580c', '#d97706', '#0284c7', '#0f766e', '#1e3a8a'], borderRadius: 5 }]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#f1f5f9' } } }
+          }
+        });
+      } else {
+        const regs = (BID_RIG.regions || []).filter(x => x.r !== 'NAZIONALE / CENTRALE').slice(0, 15);
+        rigRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [
+              { label: 'Coppie Asimmetriche (Cover)', data: regs.map(x => x.cv), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#7f1d1d' : '#dc2626'), stack: 's', borderRadius: 3, yAxisID: 'y' },
+              { label: 'Coppie in Rotazione', data: regs.map(x => x.rt), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#92400e' : '#f59e0b'), stack: 's', borderRadius: 3, yAxisID: 'y' },
+              { type: 'line', label: 'Media offerenti/gara', data: regs.map(x => x.avgK), borderColor: '#0284c7', backgroundColor: '#ffffff', borderWidth: 2.4, pointRadius: 3.5, tension: 0.25, yAxisID: 'y1' }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } },
+              y: { stacked: true, beginAtZero: true, position: 'left', title: { display: true, text: 'N° Coppie', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Media Off.', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      }
+    }
+
+    // Chart 2
+    const c2 = document.getElementById('rig-scatter-chart');
+    if (c2) {
+      if (rigScatterChart) rigScatterChart.destroy();
+      if (m2 === 'ents') {
+        const topE = enRows.slice(0, 12);
+        rigScatterChart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: topE.map(e => e.sa.slice(0, 26)),
+            datasets: [
+              { label: 'Coppie Asimmetriche', data: topE.map(e => e.cv), backgroundColor: '#dc2626', stack: 'e', borderRadius: 3 },
+              { label: 'Rotazione', data: topE.map(e => e.rt), backgroundColor: '#f59e0b', stack: 'e', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: { x: { stacked: true, beginAtZero: true, grid: { color: '#f1f5f9' } }, y: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      } else {
+        const pts = wrRows.slice(0, 80).map(x => ({
+          x: x.exp, y: x.wr,
+          r: Math.max(4, Math.min(13, Math.sqrt(x.wins) * 1.6)),
+          _item: x
+        }));
+        rigScatterChart = new Chart(c2.getContext('2d'), {
+          type: 'bubble',
+          data: {
+            datasets: [
+              { label: 'Imprese anomale (p<0,001)', data: pts, backgroundColor: 'rgba(124, 58, 237, 0.55)', borderColor: '#6d28d9', borderWidth: 1.2 },
+              { type: 'line', label: 'Atteso casuale (1:1)', data: [{ x: 0, y: 0 }, { x: 50, y: 50 }], borderColor: '#94a3b8', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const it = ctx.raw?._item;
+                    if (!it) return 'Linea di attesa casuale (1/k)';
+                    return `${it.n}: ${it.wins}/${it.bids} (${it.wr}% vs atteso ${it.exp}%, ${it.rat}×)`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, max: 50, title: { display: true, text: 'Tasso vittoria atteso casuale 1/k (%)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y: { beginAtZero: true, max: 105, title: { display: true, text: 'Tasso vittoria reale (%)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  // =========================================================================
+  // Galassia Partecipate (MEF Tesoro 2023 TUSP + ANAC BDNCP Cross-Link)
+  // =========================================================================
+  function getFilteredPartRows(tk) {
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    const rg = state.anacReg;
+    const filt = (arr, getText, getReg) => arr.filter(x => {
+      if (rg && getReg(x) !== rg) return false;
+      if (q && !(getText(x) || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (tk === 'part_loss') return applyAnacSort('part_loss', filt(PART_DATA.losses || [], x => `${x.n} ${x.cf} ${x.topS} ${x.ateco} ${x.r}`, x => x.r));
+    if (tk === 'part_shell') return applyAnacSort('part_shell', filt(PART_DATA.shells || [], x => `${x.n} ${x.cf} ${x.topS} ${x.ateco} ${x.r}`, x => x.r));
+    if (tk === 'part_anac') return applyAnacSort('part_anac', filt(PART_DATA.anacLinked || [], x => `${x.n} ${x.cf} ${x.topS} ${x.role} ${x.r}`, x => x.r));
+    return applyAnacSort('part_pa', filt(PART_DATA.topPAs || [], x => `${x.n} ${x.cf} ${x.cat} ${x.top} ${x.r}`, x => x.r));
+  }
+
+  function renderPartecipateView(slot) {
+    const M = PART_DATA.meta || {};
+    if (!M.totCompanies) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati MEF Partecipazioni PA non caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const tk = state.anacPartTbl || 'part_pa';
+    const c1m = state.anacPartC1Mode || 'reg';
+    const c2m = state.anacPartC2Mode || 'ateco';
+
+    const regRow = rg ? (PART_DATA.regions || []).find(x => x.r === rg) : null;
+    const kComp = regRow ? regRow.n : M.totCompanies;
+    const kLoss4 = regRow ? regRow.loss4 : M.totLoss4;
+    const kNegEq = regRow ? regRow.negEq : M.totNegEq;
+    const kShell = regRow ? regRow.shell : M.totShell;
+    const kLiq = regRow ? regRow.liq : M.totLiq;
+    const kAnac = regRow ? regRow.anac : M.totAnacLinked;
+    const kLossEur = regRow ? regRow.loss23Eur : M.totLoss23Eur;
+
+    const paRows = getFilteredPartRows('part_pa');
+    const lsRows = getFilteredPartRows('part_loss');
+    const shRows = getFilteredPartRows('part_shell');
+    const anRows = getFilteredPartRows('part_anac');
+
+    let tblHtml = '';
+    if (tk === 'part_pa') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('part_pa', 'n', 'Ente Pubblico Socio')}${thS('part_pa', 'cat', 'Categoria')}${thS('part_pa', 'r', 'Regione')}
+          ${thS('part_pa', 'nP', 'Partecipate', 'num')}${thS('part_pa', 'nL', 'Perd. ≥4/5a', 'num')}
+          ${thS('part_pa', 'nSh', 'TUSP lett. b', 'num')}${thS('part_pa', 'nLq', 'In Liq.', 'num')}
+          ${thS('part_pa', 'nA', 'In ANAC', 'num')}${thS('part_pa', 'on', 'Oneri Dich.', 'num')}
+          <th>Principale Partecipata</th>
+        </tr></thead>
+        <tbody>${paRows.slice(0, 60).map(x => `<tr ${x.cid ? `data-open-comune="${escHtml(x.cid)}" style="cursor:pointer;"` : ''}>
+          <td><strong>${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)}${x.cid ? ' · Clicca per Scheda Comune' : ''}</div></td>
+          <td><span class="badge b-gray">${escHtml(x.cat)}</span></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num"><strong>${fmtInt(x.nP)}</strong></td>
+          <td class="num" style="color:${x.nL > 0 ? 'var(--danger)' : 'inherit'};font-weight:${x.nL > 0 ? '700' : '400'};">${fmtInt(x.nL)}</td>
+          <td class="num" style="color:${x.nSh > 0 ? 'var(--warn)' : 'inherit'};font-weight:${x.nSh > 0 ? '700' : '400'};">${fmtInt(x.nSh)}</td>
+          <td class="num">${fmtInt(x.nLq)}</td>
+          <td class="num" style="color:${x.nA > 0 ? '#0f766e' : 'inherit'};font-weight:${x.nA > 0 ? '700' : '400'};">${fmtInt(x.nA)}</td>
+          <td class="num">${x.on > 0 ? fmtEur(x.on) : '—'}</td>
+          <td style="font-size:11.5px;max-width:210px;">${escHtml(x.top)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'part_loss') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('part_loss', 'n', 'Società Partecipata (P.IVA)')}${thS('part_loss', 'r', 'Regione')}
+          ${thS('part_loss', 'lYrs', 'Anni in Perd. /5', 'num')}${thS('part_loss', 'r23', 'Risultato 2023', 'num')}
+          ${thS('part_loss', 'pn', 'Patrimonio Netto', 'num')}${thS('part_loss', 'add', 'Add. / Amm.', 'num')}
+          ${thS('part_loss', 'soci', 'N° Soci PA', 'num')}${thS('part_loss', 'topS', 'Principale Socio PA')}
+          ${thS('part_loss', 'on', 'Oneri PA', 'num')}
+        </tr></thead>
+        <tbody>${lsRows.slice(0, 60).map(x => `<tr>
+          <td><strong>${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)} · ${escHtml(x.ateco || x.st)}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num"><span class="badge ${x.lYrs >= 4 ? 'b-red' : 'b-amber'}">${x.lYrs}/5 anni</span></td>
+          <td class="num" style="color:${(x.r23 || 0) < 0 ? 'var(--danger)' : '#059669'};font-weight:700;">${x.r23 != null ? fmtEur(x.r23) : '—'}</td>
+          <td class="num" style="color:${(x.pn || 0) < 0 ? 'var(--danger)' : 'inherit'};font-weight:${(x.pn || 0) < 0 ? '700' : '400'};">${x.pn != null ? fmtEur(x.pn) : '—'}</td>
+          <td class="num" style="font-size:11px;">${x.add != null ? x.add : '—'} / ${x.amm != null ? x.amm : '—'}</td>
+          <td class="num">${fmtInt(x.soci)}</td>
+          <td style="font-size:11.5px;max-width:200px;">${escHtml(x.topS)}</td>
+          <td class="num">${x.on > 0 ? fmtEur(x.on) : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'part_shell') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('part_shell', 'n', 'Società Attiva TUSP art. 20 lett. b (P.IVA)')}${thS('part_shell', 'r', 'Regione')}
+          ${thS('part_shell', 'add', 'Dipendenti', 'num')}${thS('part_shell', 'amm', 'Amministratori', 'num')}
+          ${thS('part_shell', 'fat', 'Fatt. Medio 3a', 'num')}${thS('part_shell', 'r23', 'Risultato 2023', 'num')}
+          ${thS('part_shell', 'soci', 'Soci PA', 'num')}${thS('part_shell', 'topS', 'Principale Socio PA')}
+          ${thS('part_shell', 'esito', 'Esito Ricognizione')}
+        </tr></thead>
+        <tbody>${shRows.slice(0, 60).map(x => `<tr>
+          <td><strong>${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)} · ${escHtml(x.ateco)}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${x.add != null ? fmtInt(x.add) : '0'}</td>
+          <td class="num"><span class="badge b-amber">${x.amm != null ? fmtInt(x.amm) : '0'} amm.</span></td>
+          <td class="num">${x.fat != null ? fmtEur(x.fat) : '—'}</td>
+          <td class="num" style="color:${(x.r23 || 0) < 0 ? 'var(--danger)' : 'inherit'};">${x.r23 != null ? fmtEur(x.r23) : '—'}</td>
+          <td class="num">${fmtInt(x.soci)}</td>
+          <td style="font-size:11.5px;max-width:190px;">${escHtml(x.topS)}</td>
+          <td style="font-size:11px;">${escHtml(x.esito)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('part_anac', 'n', 'Società Partecipata nel Radar ANAC')}${thS('part_anac', 'r', 'Regione')}
+          ${thS('part_anac', 'role', 'Ruolo ANAC')}${thS('part_anac', 'aSc', 'Score ANAC', 'num')}
+          ${thS('part_anac', 'saEur', 'Appalti Banditi (SA)', 'num')}${thS('part_anac', 'spEur', 'Appalti Vinti (Forn.)', 'num')}
+          ${thS('part_anac', 'lYrs', 'Perdite /5a', 'num')}${thS('part_anac', 'r23', 'Ris. 2023', 'num')}
+          ${thS('part_anac', 'topS', 'Principale Socio PA')}
+        </tr></thead>
+        <tbody>${anRows.slice(0, 60).map(x => `<tr>
+          <td><strong>${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)} · ${x.soci} soci PA${x.isLiq ? ' · <strong style="color:var(--danger);">IN LIQ.</strong>' : ''}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td><span class="badge b-teal">${escHtml(x.role)}</span></td>
+          <td class="num">${x.aSc > 0 ? `<span class="badge ${x.aSc >= 8 ? 'b-red' : 'b-amber'}">${x.aSc}</span>` : '—'}</td>
+          <td class="num">${x.saEur > 0 ? fmtEur(x.saEur) : '—'}</td>
+          <td class="num">${x.spEur > 0 ? fmtEur(x.spEur) : '—'}</td>
+          <td class="num">${x.lYrs >= 4 ? `<span class="badge b-red">${x.lYrs}/5</span>` : `${x.lYrs}/5`}</td>
+          <td class="num" style="color:${(x.r23 || 0) < 0 ? 'var(--danger)' : '#059669'};">${x.r23 != null ? fmtEur(x.r23) : '—'}</td>
+          <td style="font-size:11.5px;max-width:190px;">${escHtml(x.topS)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Società Partecipate (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">${fmtInt(kComp)}</div><div class="kpi-sub">${fmtInt(M.totLinks || 0)} partecipazioni da ${fmtInt(M.totPAs || 0)} PA (${fmtInt(M.comuniMatched || 0)} Comuni)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Perdite Croniche (TUSP lett. e)</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kLoss4)}</div><div class="kpi-sub">&ge; 4/5 anni in perdita · <strong>${fmtInt(kNegEq)}</strong> con PN negativo · Perdite 2023: ${fmtEur(kLossEur)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Scatole Vuote / Amm.&gt;Add. (TUSP b)</div><div class="kpi-val" style="color:var(--warn);">${fmtInt(kShell)}</div><div class="kpi-sub">Società attive con 0 dipendenti o più amministratori che dipendenti</div></div>
+        <div class="kpi-card"><div class="kpi-label">In Liquidazione / Concorsuale</div><div class="kpi-val" style="color:#475569;">${fmtInt(kLiq)}</div><div class="kpi-sub">Società in scioglimento, liquidazione o procedura concorsuale</div></div>
+        <div class="kpi-card"><div class="kpi-label">Incrocio Radar Appalti ANAC</div><div class="kpi-val" style="color:#0f766e;">${fmtInt(kAnac)}</div><div class="kpi-sub">Partecipate attive in ANAC BDNCP (come Stazione Appaltante o Fornitore)</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">CENSIMENTO MEF TESORO 2023 · TUSP D.LGS. 175/2016</div>
+              <div class="viz-title" id="part-c1-title">${c1m === 'lossEur' ? 'Perdite d\'esercizio 2023 delle Partecipate per Regione (€ M)' : 'Società Partecipate con segnali TUSP per Regione (Top 15)'}</div>
+              <div class="viz-sub" id="part-c1-sub">${c1m === 'lossEur' ? 'Somma delle perdite d\'esercizio 2023 dichiarate dalle società partecipate nella Regione.' : 'Barre impilate: Scatole vuote (TUSP lett. b), In liquidazione, Perdite croniche (≥4/5 anni).'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="part-c1-mode" class="viz-mini-sel">
+                <option value="reg" ${c1m === 'reg' ? 'selected' : ''}>Segnali TUSP per Regione</option>
+                <option value="lossEur" ${c1m === 'lossEur' ? 'selected' : ''}>Perdite 2023 (€ M)</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="partRegChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="partRegChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="part-reg-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">SETTORI ATECO &amp; ENTI SOCI · SPESA FUORI BILANCIO</div>
+              <div class="viz-title" id="part-c2-title">${c2m === 'pas' ? 'Top 12 Enti Pubblici per Partecipate con segnali TUSP' : 'Top 12 Settori ATECO delle Società Partecipate pubbliche'}</div>
+              <div class="viz-sub" id="part-c2-sub">${c2m === 'pas' ? 'Numero di società controllate/partecipate in perdita cronica, scatole vuote o in liquidazione.' : 'Distribuzione settoriale delle 7.979 società censite dal MEF.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="part-c2-mode" class="viz-mini-sel">
+                <option value="ateco" ${c2m === 'ateco' ? 'selected' : ''}>Top 12 Settori ATECO</option>
+                <option value="pas" ${c2m === 'pas' ? 'selected' : ''}>Top 12 Enti Soci</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="partAtecoChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="partAtecoChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="part-ateco-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="part-tbl-ctrl">
+          <button class="seg-btn ${tk === 'part_pa' ? 'active' : ''}" data-pk="part_pa">Enti Pubblici Soci (${paRows.length})</button>
+          <button class="seg-btn ${tk === 'part_loss' ? 'active' : ''}" data-pk="part_loss">Perdite Croniche &amp; PN&lt;0 (${lsRows.length})</button>
+          <button class="seg-btn ${tk === 'part_shell' ? 'active' : ''}" data-pk="part_shell">Scatole Vuote / Amm.&gt;Add. (${shRows.length})</button>
+          <button class="seg-btn ${tk === 'part_anac' ? 'active' : ''}" data-pk="part_anac">Partecipate in ANAC (${anRows.length})</button>
+        </div>
+        <span class="card-sub">Fonte ufficiale MEF Dipartimento dell'Economia (dati 2023) · Clicca un Comune per aprirne la Scheda completa.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    const c1s = document.getElementById('part-c1-mode');
+    if (c1s) c1s.onchange = () => { state.anacPartC1Mode = c1s.value; renderAppaltiTab(); };
+    const c2s = document.getElementById('part-c2-mode');
+    if (c2s) c2s.onchange = () => { state.anacPartC2Mode = c2s.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#part-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacPartTbl = b.dataset.pk; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('tr[data-open-comune]').forEach(tr => {
+      tr.onclick = () => { const cm = COMUNI.find(x => x.id === tr.dataset.openComune); if (cm) openDrawer(cm); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1
+    const c1 = document.getElementById('part-reg-chart');
+    if (c1) {
+      if (partRegChart) partRegChart.destroy();
+      const regs = (PART_DATA.regions || []).filter(x => x.r !== 'NAZIONALE / CENTRALE').slice(0, 15);
+      const lbls = regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.'));
+      if (c1m === 'lossEur') {
+        const sorted = [...regs].sort((a, b) => b.loss23Eur - a.loss23Eur);
+        partRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: sorted.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [{ label: 'Perdite 2023 (€ M)', data: sorted.map(x => +(x.loss23Eur / 1e6).toFixed(1)), backgroundColor: sorted.map(x => (rg && x.r === rg) ? '#7f1d1d' : '#dc2626'), borderRadius: 4 }]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } }, y: { beginAtZero: true, title: { display: true, text: '€ Milioni', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } } }
+          }
+        });
+      } else {
+        partRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: lbls,
+            datasets: [
+              { label: 'Scatole Vuote / Amm.>Add. (TUSP b)', data: regs.map(x => x.shell), backgroundColor: '#f59e0b', stack: 'p', borderRadius: 3 },
+              { label: 'In Liquidazione', data: regs.map(x => x.liq), backgroundColor: '#64748b', stack: 'p', borderRadius: 3 },
+              { label: 'Perdite ≥4/5 anni (TUSP e)', data: regs.map(x => x.loss4), backgroundColor: '#dc2626', stack: 'p', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } },
+              y: { stacked: true, beginAtZero: true, title: { display: true, text: 'N° Società', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }
+            }
+          }
+        });
+      }
+    }
+
+    // Chart 2
+    const c2 = document.getElementById('part-ateco-chart');
+    if (c2) {
+      if (partAtecoChart) partAtecoChart.destroy();
+      if (c2m === 'pas') {
+        const topP = paRows.slice(0, 12);
+        partAtecoChart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: topP.map(e => e.n.slice(0, 26)),
+            datasets: [
+              { label: 'Scatole Vuote', data: topP.map(e => e.nSh), backgroundColor: '#f59e0b', stack: 'pa', borderRadius: 3 },
+              { label: 'Perdite ≥4/5a', data: topP.map(e => e.nL), backgroundColor: '#dc2626', stack: 'pa', borderRadius: 3 },
+              { label: 'Liquidazione', data: topP.map(e => e.nLq), backgroundColor: '#64748b', stack: 'pa', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: { x: { stacked: true, beginAtZero: true, grid: { color: '#f1f5f9' } }, y: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      } else {
+        const at = M.topAteco || [];
+        partAtecoChart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: at.map(x => x.k.slice(0, 30)),
+            datasets: [{ label: 'Società Partecipate', data: at.map(x => x.n), backgroundColor: '#7c3aed', borderRadius: 4 }]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, grid: { color: '#f1f5f9' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      }
+    }
+  }
+
+  // =========================================================================
+  // Forensic Audit: Benford Law (Nigrini), Surgical Threshold 97-100%, Multi-CIG CUP
+  // =========================================================================
+  function getFilteredForRows(tk) {
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    const rg = state.anacReg;
+    const filt = (arr, getText, getReg) => arr.filter(x => {
+      if (rg && getReg(x) !== rg) return false;
+      if (q && !(getText(x) || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (tk === 'for_surg') return applyAnacSort('for_surg', filt(FOR_CUP.surgicalEnts || [], x => `${x.sa} ${x.cf} ${x.t} ${x.r}`, x => x.r));
+    if (tk === 'for_benf') return applyAnacSort('for_benf', filt(FOR_CUP.benfordEnts || [], x => `${x.sa} ${x.cf} ${x.t} ${x.r}`, x => x.r));
+    return applyAnacSort('for_cup', filt(FOR_CUP.fragCups || [], x => `${x.cup} ${x.sa} ${x.t} ${x.r} ${x.ogg}`, x => x.r));
+  }
+
+  function renderForensicsCupView(slot) {
+    const M = FOR_CUP.meta || {};
+    if (!M.totValidContracts) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati Benford / Soglia Chirurgica / CUP non caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const tk = state.anacForTbl || 'for_cup';
+    const c1m = state.anacForC1Mode || 'benf';
+    const c2m = state.anacForC2Mode || 'both';
+
+    const regRow = rg ? (FOR_CUP.regions || []).find(x => x.r === rg) : null;
+    const kMad = regRow ? regRow.mad : M.natBenfMad;
+    const kMadCls = kMad <= 0.006 ? 'Conforme' : (kMad <= 0.012 ? 'Accettabile' : (kMad <= 0.015 ? 'Marginale' : 'Non conforme'));
+    const kSurgCnt = regRow ? regRow.surgCnt : M.surgTotalCnt;
+    const kSurgPct = regRow ? regRow.surgPct : M.surgPctNat;
+    const kSurgEur = regRow ? regRow.surgEur : M.surgEur;
+    const kTopD = regRow ? regRow.topD : M.natBenfTopD;
+
+    const cupRows = getFilteredForRows('for_cup');
+    const srgRows = getFilteredForRows('for_surg');
+    const bnfRows = getFilteredForRows('for_benf');
+
+    const cigLinks = (arr) => (arr || []).slice(0, 3).map(c =>
+      `<a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c)}" target="_blank" rel="noopener" style="font-weight:700; margin-right:5px;">${escHtml(c)}&nearr;</a>`
+    ).join('');
+
+    let tblHtml = '';
+    if (tk === 'for_cup') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('for_cup', 'cup', 'CUP (OpenCUP ↗)')}${thS('for_cup', 'sa', 'Ente Attuatore')}${thS('for_cup', 'r', 'Regione')}
+          ${thS('for_cup', 'nC', 'Tot. CIG', 'num')}${thS('for_cup', 'nSub', 'Dir. Sotto Soglia', 'num')}
+          ${thS('for_cup', 'dirE', 'Spesa Diretta Cum.', 'num')}${thS('for_cup', 'totE', 'Costo Totale CUP', 'num')}
+          ${thS('for_cup', 'dirP', '% Diretti', 'num')}<th>Oggetto &amp; CIG verificabili</th>
+        </tr></thead>
+        <tbody>${cupRows.slice(0, 60).map(x => `<tr>
+          <td style="white-space:nowrap;"><a href="https://opencup.gov.it/portale/web/opencup/home/progetto/-/cup/${encodeURIComponent(x.cup)}" target="_blank" rel="noopener" style="font-weight:800; color:var(--navy-900);">${escHtml(x.cup)} &nearr;</a><div style="font-size:10px;color:var(--subtle);">${escHtml(x.yrs)}</div></td>
+          <td ${x.cid ? `data-open-comune="${escHtml(x.cid)}" style="cursor:pointer;"` : ''}><strong>${escHtml(x.sa)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.t)}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num"><strong>${fmtInt(x.nC)}</strong></td>
+          <td class="num"><span class="badge b-red">${fmtInt(x.nSub)} dir.</span></td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${fmtEur(x.dirE)}</td>
+          <td class="num">${fmtEur(x.totE)}</td>
+          <td class="num">${x.dirP}%</td>
+          <td style="max-width:250px;font-size:11px;">${escHtml(x.ogg)}<div style="margin-top:3px;">${cigLinks(x.cigs)} <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:10px;border-color:#0f766e;color:#0f766e;" data-foia-cup="${escHtml(x.cup)}" title="Prepara istanza FOIA su questo CUP">&#9993; FOIA</button></div></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'for_surg') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('for_surg', 'sa', 'Ente Appaltante')}${thS('for_surg', 't', 'Tipologia')}${thS('for_surg', 'r', 'Regione')}
+          ${thS('for_surg', 'dir40', 'Diretti ≥40k', 'num')}${thS('for_surg', 'sCnt', 'In 97–100%', 'num')}
+          ${thS('for_surg', 'sPct', '% Chirurgici', 'num')}${thS('for_surg', 'maxP', 'Picco %', 'num')}
+          ${thS('for_surg', 'sEur', 'Valore Fascia', 'num')}<th>CIG verificabili</th>
+        </tr></thead>
+        <tbody>${srgRows.slice(0, 60).map(x => `<tr>
+          <td ${x.cid ? `data-open-comune="${escHtml(x.cid)}" style="cursor:pointer;"` : ''}><strong>${escHtml(x.sa)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)}</div></td>
+          <td><span class="badge b-gray">${escHtml(x.t)}</span></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num">${fmtInt(x.dir40)}</td>
+          <td class="num"><strong style="color:var(--danger);">${fmtInt(x.sCnt)}</strong></td>
+          <td class="num"><span class="badge ${x.sPct >= 25 ? 'b-red' : 'b-amber'}">${x.sPct}%</span></td>
+          <td class="num" style="font-weight:700;">${x.maxP.toFixed(2)}%</td>
+          <td class="num">${fmtEur(x.sEur)}</td>
+          <td style="font-size:11px;white-space:nowrap;">${cigLinks(x.cigs)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('for_benf', 'sa', 'Ente Appaltante (≥ 150 appalti)')}${thS('for_benf', 't', 'Tipologia')}${thS('for_benf', 'r', 'Regione')}
+          ${thS('for_benf', 'n', 'Contratti N', 'num')}${thS('for_benf', 'mad', 'MAD Nigrini', 'num')}
+          ${thS('for_benf', 'chi2', 'Chi-Quadro χ²', 'num')}${thS('for_benf', 'topD', 'Cifra Picco', 'num')}
+          ${thS('for_benf', 'topDiff', 'Eccesso vs Benford', 'num')}
+        </tr></thead>
+        <tbody>${bnfRows.slice(0, 60).map(x => `<tr>
+          <td ${x.cid ? `data-open-comune="${escHtml(x.cid)}" style="cursor:pointer;"` : ''}><strong>${escHtml(x.sa)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)}</div></td>
+          <td><span class="badge b-gray">${escHtml(x.t)}</span></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num">${fmtInt(x.n)}</td>
+          <td class="num"><span class="badge ${x.mad >= 0.03 ? 'b-red' : 'b-amber'}">${x.mad.toFixed(4)}</span></td>
+          <td class="num">${fmtInt(Math.round(x.chi2))}</td>
+          <td class="num"><strong>Cifra ${x.topD}</strong></td>
+          <td class="num" style="color:var(--danger);font-weight:700;">+${x.topDiff.toFixed(1)} pp</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Benford MAD Nigrini (${escHtml(scope)})</div><div class="kpi-val" style="color:${kMad > 0.015 ? 'var(--danger)' : '#0f766e'};">${kMad.toFixed(4)}</div><div class="kpi-sub">${kMadCls} · Picco su cifra <strong>${kTopD}</strong> · ${fmtInt(M.benfNonConfEnts || 0)} enti &gt; 0,015</div></div>
+        <div class="kpi-card"><div class="kpi-label">Soglia Chirurgica 97–100% (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kSurgCnt)}</div><div class="kpi-sub">${fmtEur(kSurgEur)} · Serv.140k: ${fmtInt(M.surgS140 || 0)} · Lav.150k: ${fmtInt(M.surgL150 || 0)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Quota Chirurgica su Diretti &ge;40k</div><div class="kpi-val" style="color:var(--warn);">${kSurgPct}%</div><div class="kpi-sub">Su ${fmtInt(M.surgDir40k || 0)} affidamenti diretti puri &ge; € 40k (no AQ/Consip)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Progetti CUP Mappati (ANAC)</div><div class="kpi-val" style="color:var(--navy-900);">${fmtInt(M.totCupsMapped || 0)}</div><div class="kpi-sub">Di cui <strong>${fmtInt(M.totCupsMulti5 || 0)}</strong> CUP divisi in &ge; 5 CIG distinti</div></div>
+        <div class="kpi-card"><div class="kpi-label">CUP Frammentati con Diretti</div><div class="kpi-val" style="color:#7c3aed;">${fmtInt(M.totCupsFragDir || 0)}</div><div class="kpi-sub">&ge; 4 affidamenti diretti sotto soglia sullo stesso CUP (&ge; € 300k tot.)</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">TEST FORENSE DI BENFORD · ${fmtInt(M.totValidContracts || 0)} CONTRATTI ANAC</div>
+              <div class="viz-title" id="for-c1-title">${c1m === 'regSurg' ? '% Affidamenti in Soglia Chirurgica (97–100%) per Regione' : `Legge di Benford (1ª cifra 1–9) — ${escHtml(scope)}`}</div>
+              <div class="viz-sub" id="for-c1-sub">${c1m === 'regSurg' ? 'Quota di affidamenti diretti ≥ € 40k posizionati negli ultimi 3% prima del tetto legale.' : 'Barre = frequenza reale degli importi ANAC (esclusi AQ) · Linea tratteggiata = curva teorica Benford.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="for-c1-mode" class="viz-mini-sel">
+                <option value="benf" ${c1m === 'benf' ? 'selected' : ''}>Benford 1ª Cifra</option>
+                <option value="regSurg" ${c1m === 'regSurg' ? 'selected' : ''}>% Chirurgica x Regione</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="forBenfChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="forBenfChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="for-benf-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">ISTROGRAMMA ALTA RISOLUZIONE (€ 1.000 / BARRA) · € 130k – € 155k</div>
+              <div class="viz-title" id="for-c2-title">Muro Chirurgico sugli Affidamenti Diretti (€ 139k Servizi · € 149k Lavori)</div>
+              <div class="viz-sub" id="for-c2-sub">Ogni barra copre una fascia di € 1.000: nota il picco verticale esatto a € 139k (tetto € 140k) e € 149k (tetto € 150k).</div>
+            </div>
+            <div class="viz-actions">
+              <select id="for-c2-mode" class="viz-mini-sel">
+                <option value="both" ${c2m === 'both' ? 'selected' : ''}>Servizi + Lavori</option>
+                <option value="serv" ${c2m === 'serv' ? 'selected' : ''}>Solo Servizi (€ 140k)</option>
+                <option value="lav" ${c2m === 'lav' ? 'selected' : ''}>Solo Lavori (€ 150k)</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="forSurgChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="forSurgChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="for-surg-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="for-tbl-ctrl">
+          <button class="seg-btn ${tk === 'for_cup' ? 'active' : ''}" data-fk="for_cup">Opere Frammentate per CUP (${cupRows.length})</button>
+          <button class="seg-btn ${tk === 'for_surg' ? 'active' : ''}" data-fk="for_surg">Enti Soglia Chirurgica 97–100% (${srgRows.length})</button>
+          <button class="seg-btn ${tk === 'for_benf' ? 'active' : ''}" data-fk="for_benf">Enti Fuori Benford MAD&gt;0,015 (${bnfRows.length})</button>
+        </div>
+        <span class="card-sub">Clicca qualsiasi CUP per verificarlo su OpenCUP · Clicca CIG &nearr; per l'atto ANAC · Clicca un Comune per la Scheda.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    const c1s = document.getElementById('for-c1-mode');
+    if (c1s) c1s.onchange = () => { state.anacForC1Mode = c1s.value; renderAppaltiTab(); };
+    const c2s = document.getElementById('for-c2-mode');
+    if (c2s) c2s.onchange = () => { state.anacForC2Mode = c2s.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#for-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacForTbl = b.dataset.fk; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('[data-open-comune]').forEach(el => {
+      el.onclick = () => { const cm = COMUNI.find(x => x.id === el.dataset.openComune); if (cm) openDrawer(cm); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1: Benford or Regional Surgical %
+    const c1 = document.getElementById('for-benf-chart');
+    if (c1) {
+      if (forBenfChart) forBenfChart.destroy();
+      if (c1m === 'regSurg') {
+        const regs = (FOR_CUP.regions || []).filter(x => x.r !== 'NAZIONALE / CENTRALE').slice(0, 15);
+        forBenfChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.')),
+            datasets: [{ label: '% Diretti in Soglia 97–100%', data: regs.map(x => x.surgPct), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#7f1d1d' : '#dc2626'), borderRadius: 4 }]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      } else {
+        const obs = regRow ? regRow.obs : (M.natBenfObs || []);
+        const theo = M.natBenfTheo || [];
+        forBenfChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+            datasets: [
+              { label: `Osservato (${scope})`, data: obs, backgroundColor: obs.map((v, i) => (v - (theo[i] || 0) >= 1.5) ? '#dc2626' : '#0284c7'), borderRadius: 5, order: 2 },
+              { type: 'line', label: 'Benford Teorico log10(1+1/d)', data: theo, borderColor: '#0b1f3a', borderDash: [5, 4], backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 4, tension: 0.25, order: 1 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } } },
+            scales: {
+              x: { title: { display: true, text: 'Prima cifra significativa dell\'importo', font: { size: 10, weight: '700' } }, grid: { display: false } },
+              y: { beginAtZero: true, title: { display: true, text: 'Frequenza (%)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }
+            }
+          }
+        });
+      }
+    }
+
+    // Chart 2: € 1k Resolution Histogram € 130k..155k
+    const c2 = document.getElementById('for-surg-chart');
+    if (c2) {
+      if (forSurgChart) forSurgChart.destroy();
+      const lbls = M.hist1kLabels || [];
+      const ds = [];
+      if (c2m === 'both' || c2m === 'serv') {
+        ds.push({
+          label: 'Servizi/Forn. 2023–26 (tetto € 140k)',
+          data: M.hist1kServ || [],
+          backgroundColor: lbls.map((_, i) => (i >= 6 && i <= 9) ? '#dc2626' : '#93c5fd'),
+          borderRadius: 3
+        });
+      }
+      if (c2m === 'both' || c2m === 'lav') {
+        ds.push({
+          label: 'Lavori 2020–26 (tetto € 150k)',
+          data: M.hist1kLav || [],
+          backgroundColor: lbls.map((_, i) => (i >= 16 && i <= 19) ? '#d97706' : '#cbd5e1'),
+          borderRadius: 3
+        });
+      }
+      forSurgChart = new Chart(c2.getContext('2d'), {
+        type: 'bar',
+        data: { labels: lbls, datasets: ds },
+        options: {
+          devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+            y: { beginAtZero: true, title: { display: true, text: 'N° Affidamenti Diretti', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }
+          }
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // Fondi UE OpenCoesione (2014-2027) & Doppio Flusso Pubblico (UE + ANAC)
+  // =========================================================================
+  function getFilteredEuRows(tk) {
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    const rg = state.anacReg;
+    const filt = (arr, getText, getReg) => arr.filter(x => {
+      if (rg && getReg && getReg(x) !== rg) return false;
+      if (q && !(getText(x) || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (tk === 'eu_stall') return applyAnacSort('eu_stall', filt(EU_COH.stalled || [], x => `${x.tit} ${x.cup} ${x.att} ${x.fnd} ${x.tema} ${x.r}`, x => x.r));
+    if (tk === 'eu_att') return applyAnacSort('eu_att', filt(EU_COH.attuatori || [], x => `${x.n} ${x.cf} ${x.r}`, x => x.r));
+    return applyAnacSort('eu_double', filt(EU_COH.doubleFlow || [], x => `${x.n} ${x.p} ${x.fnd} ${x.cup}`, null));
+  }
+
+  function renderEuCohesionView(slot) {
+    const M = EU_COH.meta || {};
+    if (!M.totProjects) {
+      slot.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted);">Dati OpenCoesione non caricati.</div>`;
+      return;
+    }
+    const rg = state.anacReg;
+    const scope = rg || 'Tutta Italia';
+    const tk = state.anacEuTbl || 'eu_double';
+    const c1m = state.anacEuC1Mode || 'reg';
+    const c2m = state.anacEuC2Mode || 'themes';
+
+    const regRow = rg ? (EU_COH.regions || []).find(x => x.r === rg) : null;
+    const kFin14 = regRow ? regRow.f14 : M.fin14;
+    const kPct14 = regRow ? regRow.pct14 : M.pct14;
+    const kFin21 = regRow ? regRow.f21 : M.fin21;
+    const kPct21 = regRow ? regRow.pct21 : M.pct21;
+    const kStall = regRow ? regRow.nSt : M.totStalledCnt;
+    const kStFin = regRow ? regRow.stFin : M.totStalledFin;
+
+    const dblRows = getFilteredEuRows('eu_double');
+    const stlRows = getFilteredEuRows('eu_stall');
+    const attRows = getFilteredEuRows('eu_att');
+
+    let tblHtml = '';
+    if (tk === 'eu_double') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('eu_double', 'n', 'Impresa / P.IVA (Solo Persone Giuridiche)')}
+          ${thS('eu_double', 'euEur', 'Fondi UE (OpenCoes.)', 'num')}${thS('eu_double', 'nEu', 'Prog. UE', 'num')}
+          ${thS('eu_double', 'fnd', 'Fondi / Cicli')}
+          ${thS('eu_double', 'anacEur', 'Appalti ANAC Vinti', 'num')}${thS('eu_double', 'anacCnt', 'CIG ANAC', 'num')}
+          ${thS('eu_double', 'dPct', '% Senza Gara', 'num')}${thS('eu_double', 'totFlow', 'Flusso Pubbl. Tot.', 'num')}
+          <th>Verifica CUP</th>
+        </tr></thead>
+        <tbody>${dblRows.slice(0, 60).map(x => `<tr data-open-piva="${escHtml(x.p)}" data-piva-name="${escHtml(x.n)}" style="cursor:pointer;" title="Clicca per aprire il Dossier Unificato Impresa">
+          <td><strong style="color:var(--navy-900);text-decoration:underline dotted;">${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">P.IVA ${escHtml(x.p)} · ${fmtInt(x.nEnt)} enti ANAC · Apri Dossier</div></td>
+          <td class="num" style="color:#0284c7;font-weight:700;">${fmtEur(x.euEur)}</td>
+          <td class="num">${fmtInt(x.nEu)}</td>
+          <td><span class="badge b-teal">${escHtml(x.fnd)}</span> <span style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cycs)}</span></td>
+          <td class="num" style="color:var(--navy-900);font-weight:700;">${fmtEur(x.anacEur)}</td>
+          <td class="num">${fmtInt(x.anacCnt)}</td>
+          <td class="num" style="color:${x.dPct >= 50 ? 'var(--danger)' : 'inherit'};font-weight:${x.dPct >= 50 ? '700' : '400'};">${x.dPct}%</td>
+          <td class="num"><strong>${fmtEur(x.totFlow)}</strong></td>
+          <td style="white-space:nowrap;font-size:11px;">${x.cup ? `<a href="https://opencup.gov.it/portale/web/opencup/home/progetto/-/cup/${encodeURIComponent(x.cup)}" target="_blank" rel="noopener" style="font-weight:700;">${escHtml(x.cup)} &nearr;</a>` : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'eu_stall') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('eu_stall', 'cyc', 'Ciclo')}${thS('eu_stall', 'tit', 'Progetto UE &amp; CUP')}${thS('eu_stall', 'r', 'Regione')}
+          ${thS('eu_stall', 'att', 'Soggetto Attuatore')}${thS('eu_stall', 'fin', 'Finanziamento', 'num')}
+          ${thS('eu_stall', 'pag', 'Pagamenti Reali', 'num')}${thS('eu_stall', 'pagP', '% Pagato', 'num')}
+          ${thS('eu_stall', 'st', 'Stato')}<th>Azioni</th>
+        </tr></thead>
+        <tbody>${stlRows.slice(0, 60).map((x, idx) => `<tr>
+          <td><span class="badge ${x.cyc === '2014-2020' ? 'b-red' : 'b-amber'}">${escHtml(x.cyc)}</span><div style="font-size:10px;color:var(--subtle);">${escHtml(x.fnd)}</div></td>
+          <td style="max-width:250px;font-size:11.5px;"><strong>${escHtml(x.tit)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.tema)}${x.cup ? ` · CUP ${escHtml(x.cup)}` : ''}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td style="max-width:170px;font-size:11px;">${escHtml(x.att)}</td>
+          <td class="num"><strong>${fmtEur(x.fin)}</strong></td>
+          <td class="num">${fmtEur(x.pag)}</td>
+          <td class="num" style="color:var(--danger);font-weight:700;">${x.pagP}%</td>
+          <td style="font-size:11px;">${escHtml(x.st)}${x.endY ? `<div style="font-size:10px;color:var(--subtle);">prev. ${x.endY}</div>` : ''}</td>
+          <td style="white-space:nowrap;font-size:11px;">
+            ${x.lnk ? `<a href="${escHtml(x.lnk)}" target="_blank" rel="noopener" style="font-weight:700;margin-right:4px;">OC &nearr;</a>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:10px;border-color:#0f766e;color:#0f766e;" data-foia-eu="${escHtml(x.cup || String(idx))}" title="Prepara istanza FOIA su questo progetto UE">&#9993; FOIA</button>
+          </td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('eu_att', 'n', 'Soggetto Attuatore (PA)')}${thS('eu_att', 'r', 'Regione')}
+          ${thS('eu_att', 'nP', 'Progetti UE', 'num')}${thS('eu_att', 'fin', 'Finanziamenti Tot.', 'num')}
+          ${thS('eu_att', 'pag', 'Pagamenti Reali', 'num')}${thS('eu_att', 'pagP', '% Speso', 'num')}
+          ${thS('eu_att', 'unsp', 'Residuo Non Speso', 'num')}${thS('eu_att', 'nSt', 'Grandi Fermi', 'num')}
+        </tr></thead>
+        <tbody>${attRows.slice(0, 60).map(x => `<tr ${x.cid ? `data-open-comune="${escHtml(x.cid)}" style="cursor:pointer;"` : ''}>
+          <td><strong>${escHtml(x.n)}</strong><div style="font-size:10.5px;color:var(--subtle);">${escHtml(x.cf)}${x.cid ? ' · Clicca per Scheda Comune' : ''}</div></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num">${fmtInt(x.nP)}</td>
+          <td class="num"><strong>${fmtEur(x.fin)}</strong></td>
+          <td class="num">${fmtEur(x.pag)}</td>
+          <td class="num" style="color:${x.pagP < 35 ? 'var(--danger)' : '#059669'};font-weight:700;">${x.pagP}%</td>
+          <td class="num" style="color:var(--warn);font-weight:700;">${fmtEur(x.unsp)}</td>
+          <td class="num">${x.nSt > 0 ? `<span class="badge b-red">${fmtInt(x.nSt)}</span>` : '0'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Ciclo UE 2014–2020 (${escHtml(scope)})</div><div class="kpi-val" style="color:var(--navy-900);">${fmtEur(kFin14)}</div><div class="kpi-sub">Pagamenti reali: <strong>${kPct14}%</strong> (${fmtInt(M.totProjects || 0)} progetti 14–27)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Ciclo UE 2021–2027 (${escHtml(scope)})</div><div class="kpi-val" style="color:#0284c7;">${fmtEur(kFin21)}</div><div class="kpi-sub">Avanzamento pagamenti 2021–27: <strong>${kPct21}%</strong></div></div>
+        <div class="kpi-card"><div class="kpi-label">Grandi Opere UE Ferme / Lente</div><div class="kpi-val" style="color:var(--danger);">${fmtInt(kStall)}</div><div class="kpi-sub">&ge; € 5M con &lt;15% pagato o scadute · Valore: <strong>${fmtEur(kStFin)}</strong></div></div>
+        <div class="kpi-card"><div class="kpi-label">Doppio Flusso (UE + ANAC)</div><div class="kpi-val" style="color:#7c3aed;">${fmtInt(M.doubleFlowCount || 0)}</div><div class="kpi-sub">Società (P.IVA) con &ge;€50k fondi UE + &ge;€1M appalti ANAC</div></div>
+        <div class="kpi-card"><div class="kpi-label">Volume Doppio Flusso Incrociato</div><div class="kpi-val" style="color:#0f766e;">${fmtEur(M.doubleFlowEuEur || 0)}</div><div class="kpi-sub">In Fondi UE + <strong>${fmtEur(M.doubleFlowAnacEur || 0)}</strong> in Appalti ANAC</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">OPENCOESIONE 2014–2027 (AGG. 31/08/2026) · CC BY 4.0</div>
+              <div class="viz-title" id="eu-c1-title">${c1m === 'vol' ? 'Finanziamenti UE 2014–2027 per Regione (€ Mld)' : 'Capacità di Spesa Fondi UE per Regione (% Pagamenti Reali)'}</div>
+              <div class="viz-sub" id="eu-c1-sub">${c1m === 'vol' ? 'Confronto fondi programmati nei cicli 2014–2020 e 2021–2027.' : 'Confronto % pagamenti effettuati sul Ciclo 2014–2020 (blu) vs nuovo Ciclo 2021–2027 (azzurro).'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="eu-c1-mode" class="viz-mini-sel">
+                <option value="reg" ${c1m === 'reg' ? 'selected' : ''}>% Spesa (14–20 vs 21–27)</option>
+                <option value="vol" ${c1m === 'vol' ? 'selected' : ''}>Volume € Mld x Regione</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="euRegChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="euRegChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="eu-reg-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">SETTORI DI INVESTIMENTO &amp; DOPPIO FLUSSO UE + ANAC</div>
+              <div class="viz-title" id="eu-c2-title">${c2m === 'double' ? 'Top 12 Imprese Doppio Flusso (Fondi UE vs Appalti ANAC)' : 'Fondi Europei per Tema (Finanziato vs Pagato, € Mld)'}</div>
+              <div class="viz-sub" id="eu-c2-sub">${c2m === 'double' ? 'Società (solo P.IVA) che incassano sia fondi europei OpenCoesione sia appalti ANAC.' : 'Confronto tra risorse assegnate e pagamenti effettivamente liquidati per tema.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="eu-c2-mode" class="viz-mini-sel">
+                <option value="themes" ${c2m === 'themes' ? 'selected' : ''}>Temi UE (Fin. vs Pag.)</option>
+                <option value="double" ${c2m === 'double' ? 'selected' : ''}>Top 12 Doppio Flusso</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="euThemeChart" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="euThemeChart" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:275px;"><canvas id="eu-theme-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="eu-tbl-ctrl">
+          <button class="seg-btn ${tk === 'eu_double' ? 'active' : ''}" data-ek="eu_double">Doppio Flusso UE + ANAC (${dblRows.length})</button>
+          <button class="seg-btn ${tk === 'eu_stall' ? 'active' : ''}" data-ek="eu_stall">Grandi Progetti UE Lenti/Fermi (${stlRows.length})</button>
+          <button class="seg-btn ${tk === 'eu_att' ? 'active' : ''}" data-ek="eu_att">Soggetti Attuatori PA (${attRows.length})</button>
+        </div>
+        <span class="card-sub">OpenCoesione 2014–2027 (CC BY 4.0) + ANAC BDNCP · Solo persone giuridiche P.IVA (GDPR 0 CF).</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    const c1s = document.getElementById('eu-c1-mode');
+    if (c1s) c1s.onchange = () => { state.anacEuC1Mode = c1s.value; renderAppaltiTab(); };
+    const c2s = document.getElementById('eu-c2-mode');
+    if (c2s) c2s.onchange = () => { state.anacEuC2Mode = c2s.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#eu-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacEuTbl = b.dataset.ek; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('tr[data-open-comune]').forEach(tr => {
+      tr.onclick = () => { const cm = COMUNI.find(x => x.id === tr.dataset.openComune); if (cm) openDrawer(cm); };
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1
+    const c1 = document.getElementById('eu-reg-chart');
+    if (c1) {
+      if (euRegChart) euRegChart.destroy();
+      const regs = (EU_COH.regions || []).filter(x => x.r !== 'NAZIONALE / MULTI-REGIONE').slice(0, 15);
+      const lbls = regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('TRENTINO-ALTO ADIGE', 'TRENTINO-AA').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.'));
+      if (c1m === 'vol') {
+        euRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: lbls,
+            datasets: [
+              { label: 'Ciclo 2014–2020 (€ Mld)', data: regs.map(x => +(x.f14 / 1e9).toFixed(2)), backgroundColor: '#1e3a8a', stack: 'v', borderRadius: 3 },
+              { label: 'Ciclo 2021–2027 (€ Mld)', data: regs.map(x => +(x.f21 / 1e9).toFixed(2)), backgroundColor: '#0284c7', stack: 'v', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: { x: { stacked: true, grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } }, y: { stacked: true, beginAtZero: true, title: { display: true, text: '€ Miliardi', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } } }
+          }
+        });
+      } else {
+        euRegChart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: lbls,
+            datasets: [
+              { label: '% Pagato 2014–2020', data: regs.map(x => x.pct14), backgroundColor: regs.map(x => (rg && x.r === rg) ? '#0b1f3a' : '#1e3a8a'), borderRadius: 3 },
+              { label: '% Pagato 2021–2027', data: regs.map(x => x.pct21), backgroundColor: '#38bdf8', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: { size: 9.5 }, maxRotation: 40 } },
+              y: { beginAtZero: true, max: 100, title: { display: true, text: '% Pagamenti Reali', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%' } }
+            }
+          }
+        });
+      }
+    }
+
+    // Chart 2
+    const c2 = document.getElementById('eu-theme-chart');
+    if (c2) {
+      if (euThemeChart) euThemeChart.destroy();
+      if (c2m === 'double') {
+        const topD = dblRows.slice(0, 12);
+        euThemeChart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: topD.map(x => x.n.slice(0, 24)),
+            datasets: [
+              { label: 'Fondi UE (€ M)', data: topD.map(x => +(x.euEur / 1e6).toFixed(1)), backgroundColor: '#0284c7', borderRadius: 3 },
+              { label: 'Appalti ANAC (€ M)', data: topD.map(x => +(x.anacEur / 1e6).toFixed(1)), backgroundColor: '#7c3aed', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: { x: { beginAtZero: true, title: { display: true, text: '€ Milioni', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      } else {
+        const th = EU_COH.themes || [];
+        euThemeChart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: th.map(x => x.t.slice(0, 26)),
+            datasets: [
+              { label: 'Finanziato (€ Mld)', data: th.map(x => +(x.fin / 1e9).toFixed(2)), backgroundColor: '#cbd5e1', borderRadius: 3 },
+              { label: 'Pagato reale (€ Mld)', data: th.map(x => +(x.pag / 1e9).toFixed(2)), backgroundColor: '#059669', borderRadius: 3 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, indexAxis: 'y', animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: { x: { beginAtZero: true, title: { display: true, text: '€ Miliardi', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }, y: { grid: { display: false }, ticks: { font: { size: 9.5, weight: '600' } } } }
+          }
+        });
+      }
+    }
+  }
+
   function renderAppaltiTab() {
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr') ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna') ? 'none' : '';
     document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
     if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
     const chipsEl = document.getElementById('anac-active-chips');
-    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr') {
+    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna') {
       if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
     } else {
       renderAnacTaxonomyUI();
@@ -5775,7 +7234,11 @@
       cases: `<strong>Vista Singoli Bandi con Indicatori Atipici (${fmtInt((RADAR.cases || []).length)} CIG · ${anacRangeLabel()}):</strong> raccoglie i singoli appalti più macroscopici (1-offerente con ribasso &le; 1%, somma urgenza o bandi lampo &le; 10 gg) con copertura bilanciata su tutte le Regioni e sulla Sanità/ASL. <strong>Clicca CIG ↗</strong> per verificare l'atto su ANAC.`,
       econ: `<strong>Analisi Econometrica — Effetto Soglia (Bunching) &amp; Sforamenti Esecuzione (ANAC BDNCP 2019–2026):</strong> misura l'addensamento statistico dei contratti subito sotto le soglie di affidamento diretto (€ 140k servizi, € 150k lavori, confronto storico € 40k del 2019) e incrocia gli archivi ufficiali <em>avvio-contratto</em>, <em>fine-contratto</em>, <em>SAL</em>, <em>collaudo</em> e <em>sospensioni</em> per quantificare ritardi effettivi ed extracosti. Filtra per <strong>Regione</strong> o <strong>cerca un ente</strong> qui sopra.`,
       network: `<strong>Grafo Relazionale Enti Pubblici &harr; Imprese (Network Analysis · solo persone giuridiche P.IVA):</strong> visualizza le relazioni a 2 livelli tra stazioni appaltanti e operatori economici (<em>Ente &harr; Fornitori principali &harr; Altri enti pubblici serviti dagli stessi fornitori</em>) e classifica gli <strong>Operatori Mono-Ente (&ge; 75% del volume su 1 solo ente)</strong> e i <strong>Fornitori Ponte Multi-Ente</strong>. <strong>Clicca qualsiasi nodo sul grafo</strong> per esplorarne la rete.`,
-      pnrr: `<strong>Monitoraggio Subappalti &amp; Avanzamento PNRR/PNC (ANAC BDNCP + BDAP-MOP):</strong> incrocia gli appalti <strong>PNRR/PNC 2021–2026</strong> con gli archivi di esecuzione (<em>avvio</em>, <em>SAL</em>, <em>fine-contratto</em>, <em>sospensioni</em>) e tutte le <strong>334.301 autorizzazioni di subappalto</strong> per individuare cantieri in ritardo, senza avanzamento registrato o con subappalti multipli (&ge; 5). Filtra per <strong>Regione</strong> o <strong>cerca</strong> qui sopra.`
+      pnrr: `<strong>Monitoraggio Subappalti &amp; Avanzamento PNRR/PNC (ANAC BDNCP + BDAP-MOP):</strong> incrocia gli appalti <strong>PNRR/PNC 2021–2026</strong> con gli archivi di esecuzione (<em>avvio</em>, <em>SAL</em>, <em>fine-contratto</em>, <em>sospensioni</em>) e tutte le <strong>334.301 autorizzazioni di subappalto</strong> per individuare cantieri in ritardo, senza avanzamento registrato o con subappalti multipli (&ge; 5). Filtra per <strong>Regione</strong> o <strong>cerca</strong> qui sopra.`,
+      rigging: `<strong>Screen Concorrenza &amp; Offerenti (Standard OCSE / AGCM su ANAC Partecipanti 2019–2026):</strong> analizza esclusivamente <strong>gare competitive multi-offerente (&ge; 2 offerenti indipendenti, &ge; € 40k)</strong> escludendo affidamenti diretti, Convenzioni/AQ e partner RTI/ausiliari. Evidenzia <strong>co-partecipazioni asimmetriche</strong> (<em>cover bidding</em>), <strong>rotazione tra concorrenti</strong> e <strong>tassi di vittoria statisticamente anomali</strong> (confronto con attesa <code>1/k</code>, <code>p &lt; 0,001</code>). <em>Sono indicatori statistici descrittivi, non accertamenti di intese o illeciti.</em>`,
+      partecipate: `<strong>Galassia Partecipate (MEF Dipartimento dell'Economia / Tesoro · Censimento 2023 + incrocio ANAC):</strong> mappa <strong>53.656 partecipazioni</strong> di <strong>8.360 PA</strong> (7.085 Comuni) in <strong>7.979 società</strong> e applica i parametri di legge <strong>TUSP (D.Lgs. 175/2016 art. 20 co. 2)</strong>: perdite in &ge; 4 esercizi su 5 (lett. e), patrimonio netto negativo, società attive con 0 dipendenti o più amministratori che dipendenti (lett. b), liquidazioni e incrocio diretto con gli appalti ANAC.`,
+      forensics: `<strong>Audit Forense — Legge di Benford, Soglia Chirurgica (97–100%) &amp; Aggregazione CUP (ANAC 2019–2026):</strong> applica il test matematico di <strong>Benford (MAD Nigrini)</strong> sulla 1ª cifra degli importi, isola gli affidamenti diretti negli ultimi 3% prima del tetto legale (<em>€ 135,8–140k</em> servizi, <em>€ 145,5–150k</em> lavori) e ricompone l'<strong>intero costo di un'opera tramite il CUP</strong> per scovare progetti spezzettati in molteplici affidamenti diretti.`,
+      eurna: `<strong>Fondi Europei OpenCoesione (2014–2027) &amp; Doppio Flusso Pubblico (UE + ANAC):</strong> monitora l'assorbimento reale (pagamenti/finanziamenti) dei fondi FESR, FSE, FSC e JTF per Regione, Tema e Soggetto Attuatore, evidenzia i <strong>grandi progetti UE (&ge; € 5M) lenti o fermi</strong> e incrocia per <strong>P.IVA</strong> (solo persone giuridiche, GDPR 0 CF) le imprese che ricevono <strong>sia fondi UE sia appalti pubblici ANAC</strong>.`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -5798,6 +7261,26 @@
     }
     if (sv === 'pnrr') {
       renderPnrrSubView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'rigging') {
+      renderBidRiggingView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'partecipate') {
+      renderPartecipateView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'forensics') {
+      renderForensicsCupView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'eurna') {
+      renderEuCohesionView(slot);
       renderAnacVisuals([]);
       return;
     }
@@ -5919,7 +7402,7 @@
           <td>${escHtml(c.w)}</td>
           <td class="num"><strong style="color:var(--danger);">${fmtEur(c.imp)}</strong></td>
           <td style="max-width:300px; font-size:11.5px;"><strong>${escHtml(c.why)}</strong><br/><span style="color:var(--muted);">${escHtml(c.ogg)}</span></td>
-          <td><a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();">${escHtml(c.cig)} &nearr;</a></td>
+          <td style="white-space:nowrap;"><a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(c.cig)}" target="_blank" rel="noopener" onclick="event.stopPropagation();">${escHtml(c.cig)} &nearr;</a> <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px;font-size:10px;border-color:#0f766e;color:#0f766e;margin-left:4px;" data-foia-cig="${escHtml(c.cig)}" title="Prepara istanza FOIA su questo CIG">&#9993; FOIA</button></td>
         </tr>`).join('')}</tbody>
       </table></div>`;
     }
@@ -6045,6 +7528,144 @@
           x.l1 > 0 ? fmtEur(x.l1) : (x.nacPct > 0 ? x.nacPct.toFixed(1) + '%' : '—'),
           x.anacMask ? rfLabelsText(x.anacMask) : '—'
         ])
+      };
+    }
+    if (sv === 'eurna') {
+      const tk = state.anacEuTbl || 'eu_double';
+      const erows = getFilteredEuRows(tk);
+      const fd = `Sezione: Fondi UE OpenCoesione & Doppio Flusso (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'eu_stall') {
+        return {
+          title: 'OpenCoesione 2014–2027 — Grandi Progetti UE Lenti o Fermi (≥ € 5M)',
+          filtersDesc: fd, filename: 'OpenCoesione_Progetti_UE_Fermi',
+          headers: ['Ciclo', 'CUP', 'Progetto UE', 'Regione', 'Attuatore', 'Finanziamento', 'Pagato', '% Pag.', 'Stato'],
+          widths: [1000, 1500, 3100, 1100, 2100, 1500, 1400, 800, 1200],
+          rows: erows.map(x => [x.cyc, x.cup || '—', x.tit, x.r, x.att, fmtEur(x.fin), fmtEur(x.pag), x.pagP + '%', x.st])
+        };
+      }
+      if (tk === 'eu_att') {
+        return {
+          title: 'OpenCoesione 2014–2027 — Principali Soggetti Attuatori PA per Residuo Non Speso',
+          filtersDesc: fd, filename: 'OpenCoesione_Soggetti_Attuatori',
+          headers: ['Soggetto Attuatore', 'Regione', 'Progetti', 'Finanziato', 'Pagato Reale', '% Speso', 'Residuo Non Speso', 'Grandi Fermi'],
+          widths: [3200, 1200, 1000, 1700, 1700, 900, 1700, 1000],
+          rows: erows.map(x => [x.n, x.r, fmtInt(x.nP), fmtEur(x.fin), fmtEur(x.pag), x.pagP + '%', fmtEur(x.unsp), String(x.nSt)])
+        };
+      }
+      return {
+        title: 'Doppio Flusso Pubblico — Società con Fondi UE OpenCoesione + Appalti ANAC (P.IVA)',
+        filtersDesc: fd, filename: 'Doppio_Flusso_UE_ANAC',
+        headers: ['Impresa (P.IVA)', 'Fondi UE', 'Prog. UE', 'Fondi', 'Appalti ANAC', 'CIG', '% Senza Gara', 'Flusso Tot.'],
+        widths: [3100, 1700, 900, 1500, 1700, 900, 1000, 1800],
+        rows: erows.map(x => [`${x.n} (${x.p})`, fmtEur(x.euEur), String(x.nEu), x.fnd, fmtEur(x.anacEur), fmtInt(x.anacCnt), x.dPct + '%', fmtEur(x.totFlow)])
+      };
+    }
+    if (sv === 'forensics') {
+      const tk = state.anacForTbl || 'for_cup';
+      const frows = getFilteredForRows(tk);
+      const fd = `Sezione: Benford, Soglia Chirurgica & CUP (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'for_surg') {
+        return {
+          title: 'Audit Forense — Enti con Affidamenti Diretti in Soglia Chirurgica (97–100%)',
+          filtersDesc: fd, filename: 'Forense_Soglia_Chirurgica',
+          headers: ['Ente Appaltante', 'Tipologia', 'Regione', 'Diretti ≥40k', 'In 97–100%', '% Chirurgici', 'Picco %', 'Valore Fascia'],
+          widths: [3200, 1500, 1300, 1100, 1100, 1100, 1000, 1800],
+          rows: frows.map(x => [x.sa, x.t, x.r, fmtInt(x.dir40), fmtInt(x.sCnt), x.sPct + '%', x.maxP.toFixed(2) + '%', fmtEur(x.sEur)])
+        };
+      }
+      if (tk === 'for_benf') {
+        return {
+          title: 'Audit Forense — Enti Fuori Conformità Legge di Benford (MAD Nigrini > 0,015)',
+          filtersDesc: fd, filename: 'Forense_Benford_Nigrini',
+          headers: ['Ente Appaltante', 'Tipologia', 'Regione', 'Contratti N', 'MAD Nigrini', 'Chi-Quadro', 'Cifra Picco', 'Eccesso'],
+          widths: [3200, 1500, 1300, 1100, 1200, 1100, 1000, 1200],
+          rows: frows.map(x => [x.sa, x.t, x.r, fmtInt(x.n), x.mad.toFixed(4), fmtInt(Math.round(x.chi2)), 'Cifra ' + x.topD, '+' + x.topDiff.toFixed(1) + ' pp'])
+        };
+      }
+      return {
+        title: 'Audit Forense — Opere Pubbliche Frammentate su più CIG (Aggregazione per CUP)',
+        filtersDesc: fd, filename: 'Forense_CUP_Frammentati',
+        headers: ['CUP', 'Ente Attuatore', 'Regione', 'Tot. CIG', 'Dir. Sotto Soglia', 'Spesa Diretta Cum.', 'Costo Totale CUP', '% Diretti'],
+        widths: [1800, 3000, 1200, 900, 1200, 1800, 1800, 1000],
+        rows: frows.map(x => [x.cup, x.sa, x.r, fmtInt(x.nC), fmtInt(x.nSub), fmtEur(x.dirE), fmtEur(x.totE), x.dirP + '%'])
+      };
+    }
+    if (sv === 'partecipate') {
+      const tk = state.anacPartTbl || 'part_pa';
+      const prows = getFilteredPartRows(tk);
+      const fd = `Sezione: Galassia Partecipate MEF 2023 (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'part_loss') {
+        return {
+          title: 'Galassia Partecipate MEF — Società in Perdita Cronica (TUSP lett. e) & Patrimonio Negativo',
+          filtersDesc: fd, filename: 'Partecipate_Perdite_Croniche',
+          headers: ['Società Partecipata (P.IVA)', 'Regione', 'Anni Perd./5', 'Risultato 2023', 'Patrimonio Netto', 'Add./Amm.', 'Soci PA', 'Principale Socio'],
+          widths: [3000, 1200, 1000, 1600, 1600, 1000, 800, 2600],
+          rows: prows.map(x => [`${x.n} (${x.cf})`, x.r, `${x.lYrs}/5`, x.r23 != null ? fmtEur(x.r23) : '—', x.pn != null ? fmtEur(x.pn) : '—', `${x.add ?? '—'}/${x.amm ?? '—'}`, String(x.soci), x.topS])
+        };
+      }
+      if (tk === 'part_shell') {
+        return {
+          title: 'Galassia Partecipate MEF — Società Attive TUSP art. 20 lett. b (0 Dipendenti o Amm. > Dipendenti)',
+          filtersDesc: fd, filename: 'Partecipate_Scatole_Vuote_TUSP',
+          headers: ['Società (P.IVA)', 'Regione', 'Dipendenti', 'Amministratori', 'Fatt. Medio 3a', 'Risultato 2023', 'Soci PA', 'Principale Socio'],
+          widths: [3000, 1200, 1000, 1100, 1500, 1500, 800, 2700],
+          rows: prows.map(x => [`${x.n} (${x.cf})`, x.r, String(x.add ?? 0), String(x.amm ?? 0), x.fat != null ? fmtEur(x.fat) : '—', x.r23 != null ? fmtEur(x.r23) : '—', String(x.soci), x.topS])
+        };
+      }
+      if (tk === 'part_anac') {
+        return {
+          title: 'Galassia Partecipate MEF — Società Partecipate presenti nel Radar Appalti ANAC',
+          filtersDesc: fd, filename: 'Partecipate_Incrocio_ANAC',
+          headers: ['Società (P.IVA)', 'Regione', 'Ruolo ANAC', 'Score ANAC', 'Appalti Banditi', 'Appalti Vinti', 'Perd./5a', 'Principale Socio'],
+          widths: [3000, 1200, 1300, 900, 1600, 1600, 900, 2500],
+          rows: prows.map(x => [`${x.n} (${x.cf})`, x.r, x.role, String(x.aSc || '—'), x.saEur > 0 ? fmtEur(x.saEur) : '—', x.spEur > 0 ? fmtEur(x.spEur) : '—', `${x.lYrs}/5`, x.topS])
+        };
+      }
+      return {
+        title: 'Galassia Partecipate MEF 2023 — Principali Enti Pubblici Soci per Segnali TUSP / ANAC',
+        filtersDesc: fd, filename: 'Partecipate_Enti_Soci',
+        headers: ['Ente Pubblico', 'Categoria', 'Regione', 'Partecipate', 'Perd. ≥4/5a', 'TUSP b', 'In Liq.', 'In ANAC', 'Oneri Dich.'],
+        widths: [3000, 1400, 1200, 1000, 1000, 900, 900, 900, 1700],
+        rows: prows.map(x => [x.n, x.cat, x.r, String(x.nP), String(x.nL), String(x.nSh), String(x.nLq), String(x.nA), x.on > 0 ? fmtEur(x.on) : '—'])
+      };
+    }
+    if (sv === 'rigging') {
+      const tk = state.anacRigTbl || 'rig_cover';
+      const rrows = getFilteredRigRows(tk);
+      const fd = `Sezione: Concorrenza & Offerenti OCSE (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | Tutta Italia') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'rig_rot') {
+        return {
+          title: 'Screen Concorrenza OCSE — Rotazione tra Concorrenti (ANAC Partecipanti)',
+          filtersDesc: fd, filename: 'Concorrenza_Rotazione_Offerenti',
+          headers: ['Ente Appaltante', 'Regione', 'Impresa A (vitt.)', 'Impresa B (vitt.)', 'Sfide', 'Quota %', 'Ribasso', 'Valore'],
+          widths: [2800, 1200, 2600, 2600, 800, 1000, 1000, 1600],
+          rows: rrows.map(x => [x.sa, x.r, `${x.aN} (${x.aW})`, `${x.bN} (${x.bW})`, String(x.co), x.shPct + '%', x.rib != null ? x.rib + '%' : '—', fmtEur(x.eur)])
+        };
+      }
+      if (tk === 'rig_win') {
+        return {
+          title: 'Screen Concorrenza OCSE — Imprese con Tasso di Vittoria Anomalo (p < 0,001)',
+          filtersDesc: fd, filename: 'Concorrenza_Tasso_Vittoria_Anomalo',
+          headers: ['Impresa (P.IVA)', 'Gare Comp.', 'Vittorie', 'Tasso %', 'Atteso 1/k', 'Rapporto', 'Ribasso', 'Ente Principale', 'Valore'],
+          widths: [2800, 900, 900, 900, 900, 900, 900, 2800, 1600],
+          rows: rrows.map(x => [`${x.n} (${x.p})`, String(x.bids), String(x.wins), x.wr + '%', x.exp + '%', x.rat + '×', x.rib != null ? x.rib + '%' : '—', `${x.topSa} (${x.topPct}%)`, fmtEur(x.eur)])
+        };
+      }
+      if (tk === 'rig_ents') {
+        return {
+          title: 'Screen Concorrenza OCSE — Enti Appaltanti per Intensità Segnali',
+          filtersDesc: fd, filename: 'Concorrenza_Enti_Segnali',
+          headers: ['Ente Appaltante', 'Tipologia', 'Regione', 'Gare Comp.', 'Media Off.', 'Ribasso Med.', 'Coppie Asimm.', 'Rotazione', 'Valore'],
+          widths: [3000, 1500, 1200, 1000, 900, 1000, 1100, 1000, 1700],
+          rows: rrows.map(e => [e.sa, e.t, e.r, fmtInt(e.n), String(e.avgK), e.avgRib != null ? e.avgRib + '%' : '—', fmtInt(e.cv), fmtInt(e.rt), fmtEur(e.eur)])
+        };
+      }
+      return {
+        title: 'Screen Concorrenza OCSE — Coppie Co-Partecipazione Asimmetrica (Cover Bidding)',
+        filtersDesc: fd, filename: 'Concorrenza_Coppie_Asimmetriche',
+        headers: ['Ente Appaltante', 'Regione', 'Aggiudicatario Ricorrente', 'Concorrente Ricorrente', 'Sfide', 'Vittorie %', 'Ribasso', 'Valore'],
+        widths: [2800, 1200, 2600, 2600, 800, 1000, 1000, 1600],
+        rows: rrows.map(x => [x.sa, x.r, `${x.wN} (${x.wW}/${x.co})`, `${x.lN} (${x.lW}/${x.co})`, String(x.co), x.wPct + '%', x.rib != null ? x.rib + '%' : '—', fmtEur(x.eur)])
       };
     }
     if (sv === 'pnrr') {
@@ -7129,6 +8750,86 @@
           source: 'Fonte: ANAC BDNCP Open Data (Archivio Subappalti — CC BY 4.0)',
           filename: `Osservatorio_Subappalti_${state.anacSubMode}`
         });
+      } else if (key === 'rigRegChart') {
+        downloadEditorialPng(document.getElementById('rig-reg-chart'), {
+          kicker: 'SCREEN CONCORRENZA OCSE / AGCM · ANAC PARTECIPANTI',
+          title: document.getElementById('rig-chart1-title')?.textContent || 'Segnali di co-partecipazione e rotazione',
+          subtitle: document.getElementById('rig-chart1-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (Partecipanti, Aggiudicatari, CIG 2019–2026 — CC BY 4.0)',
+          filename: `Osservatorio_Concorrenza_${state.anacRigChart1Mode}`
+        });
+      } else if (key === 'rigScatterChart') {
+        downloadEditorialPng(document.getElementById('rig-scatter-chart'), {
+          kicker: 'ANALISI STATISTICA OFFERENTI · SOLO PERSONE GIURIDICHE (P.IVA)',
+          title: document.getElementById('rig-chart2-title')?.textContent || 'Tasso di vittoria reale vs atteso 1/k',
+          subtitle: document.getElementById('rig-chart2-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data (Partecipanti & Aggiudicatari 2019–2026 — CC BY 4.0)',
+          filename: `Osservatorio_Offerenti_${state.anacRigChart2Mode}`
+        });
+      } else if (key === 'partRegChart') {
+        downloadEditorialPng(document.getElementById('part-reg-chart'), {
+          kicker: 'GALASSIA PARTECIPATE · MEF TESORO 2023 (TUSP D.LGS. 175/2016)',
+          title: document.getElementById('part-c1-title')?.textContent || 'Società partecipate con segnali TUSP per Regione',
+          subtitle: document.getElementById('part-c1-sub')?.textContent || '',
+          source: 'Fonte: MEF Dipartimento dell\'Economia — Open Data Partecipazioni PA 2023',
+          filename: `Osservatorio_Partecipate_${state.anacPartC1Mode}`
+        });
+      } else if (key === 'partAtecoChart') {
+        downloadEditorialPng(document.getElementById('part-ateco-chart'), {
+          kicker: 'GALASSIA PARTECIPATE · SETTORI ATECO & ENTI SOCI',
+          title: document.getElementById('part-c2-title')?.textContent || 'Settori ATECO delle società partecipate',
+          subtitle: document.getElementById('part-c2-sub')?.textContent || '',
+          source: 'Fonte: MEF Dipartimento dell\'Economia — Open Data Partecipazioni PA 2023',
+          filename: `Osservatorio_Partecipate_${state.anacPartC2Mode}`
+        });
+      } else if (key === 'forBenfChart') {
+        downloadEditorialPng(document.getElementById('for-benf-chart'), {
+          kicker: 'AUDIT FORENSE · LEGGE DI BENFORD & SOGLIA CHIRURGICA',
+          title: document.getElementById('for-c1-title')?.textContent || 'Test di Benford sugli appalti ANAC',
+          subtitle: document.getElementById('for-c1-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data 2019–2026 (93 archivi CIG — CC BY 4.0)',
+          filename: `Osservatorio_Benford_${state.anacForC1Mode}`
+        });
+      } else if (key === 'forSurgChart') {
+        downloadEditorialPng(document.getElementById('for-surg-chart'), {
+          kicker: 'AUDIT FORENSE · ISTOGRAMMA € 1.000 (€ 130k – € 155k)',
+          title: document.getElementById('for-c2-title')?.textContent || 'Muro Chirurgico Affidamenti Diretti',
+          subtitle: document.getElementById('for-c2-sub')?.textContent || '',
+          source: 'Fonte: ANAC BDNCP Open Data 2019–2026 (Affidamenti Diretti puri — CC BY 4.0)',
+          filename: `Osservatorio_Soglia_Chirurgica_${state.anacForC2Mode}`
+        });
+      } else if (key === 'euRegChart') {
+        downloadEditorialPng(document.getElementById('eu-reg-chart'), {
+          kicker: 'OPENCOESIONE 2014–2027 · CAPACITÀ DI SPESA FONDI UE',
+          title: document.getElementById('eu-c1-title')?.textContent || 'Fondi UE per Regione',
+          subtitle: document.getElementById('eu-c1-sub')?.textContent || '',
+          source: 'Fonte: OpenCoesione (Dip. Politiche di Coesione — CC BY 4.0)',
+          filename: `Osservatorio_FondiUE_${state.anacEuC1Mode}`
+        });
+      } else if (key === 'euThemeChart') {
+        downloadEditorialPng(document.getElementById('eu-theme-chart'), {
+          kicker: 'OPENCOESIONE & ANAC · TEMI UE E DOPPIO FLUSSO PUBBLICO',
+          title: document.getElementById('eu-c2-title')?.textContent || 'Fondi UE per Tema / Doppio Flusso',
+          subtitle: document.getElementById('eu-c2-sub')?.textContent || '',
+          source: 'Fonte: OpenCoesione 2014–2027 + ANAC BDNCP (CC BY 4.0)',
+          filename: `Osservatorio_FondiUE_${state.anacEuC2Mode}`
+        });
+      } else if (key === 'fiscalScatter') {
+        downloadEditorialPng(document.getElementById('fiscal-scatter-chart'), {
+          kicker: 'MEF FINANZE IRPEF 2024 + SIOPE 2025 + PCC',
+          title: document.getElementById('fisc-scat-title')?.textContent || 'Pressione Fiscale Locale vs Criticità Spesa',
+          subtitle: document.getElementById('fisc-scat-sub')?.textContent || '',
+          source: 'Fonte: MEF Dipartimento Finanze (IRPEF 2024) · Banca d\'Italia SIOPE · MEF-RGS PCC',
+          filename: 'Osservatorio_Tasse_vs_Efficienza_Scatter'
+        });
+      } else if (key === 'fiscalReg') {
+        downloadEditorialPng(document.getElementById('fiscal-reg-chart'), {
+          kicker: 'CONFRONTO REGIONALE · SFORZO FISCALE VS CRITICITÀ',
+          title: document.getElementById('fisc-reg-title')?.textContent || 'Sforzo Fiscale Locale per Regione',
+          subtitle: document.getElementById('fisc-reg-sub')?.textContent || '',
+          source: 'Fonte: MEF Dipartimento Finanze (IRPEF 2024) · Banca d\'Italia SIOPE · MEF-RGS PCC',
+          filename: 'Osservatorio_Tasse_vs_Efficienza_Regioni'
+        });
       } else if (key === 'expDist') {
         downloadEditorialPng(document.getElementById('exp-dist-chart'), {
           kicker: `ESPLORATORE COMUNI · ANNO ${state.year === 2026 ? '2026*' : state.year}`,
@@ -7431,6 +9132,106 @@
         source: 'ANAC BDNCP Open Data (Subappalti — CC BY 4.0)'
       };
     }
+    if (key === 'rigRegChart') {
+      return {
+        canvas: document.getElementById('rig-reg-chart'),
+        badge: 'Concorrenza · Screen OCSE',
+        kicker: 'SCREEN CONCORRENZA OCSE / AGCM · ANAC PARTECIPANTI',
+        title: document.getElementById('rig-chart1-title')?.textContent || 'Segnali di co-partecipazione e rotazione',
+        subtitle: document.getElementById('rig-chart1-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (Partecipanti & Aggiudicatari — CC BY 4.0)'
+      };
+    }
+    if (key === 'rigScatterChart') {
+      return {
+        canvas: document.getElementById('rig-scatter-chart'),
+        badge: 'Offerenti · Tasso Vittoria',
+        kicker: 'ANALISI STATISTICA OFFERENTI · SOLO PERSONE GIURIDICHE',
+        title: document.getElementById('rig-chart2-title')?.textContent || 'Tasso di vittoria reale vs atteso 1/k',
+        subtitle: document.getElementById('rig-chart2-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data (Partecipanti & Aggiudicatari — CC BY 4.0)'
+      };
+    }
+    if (key === 'partRegChart') {
+      return {
+        canvas: document.getElementById('part-reg-chart'),
+        badge: 'Partecipate · MEF TUSP',
+        kicker: 'GALASSIA PARTECIPATE · MEF TESORO 2023 (TUSP)',
+        title: document.getElementById('part-c1-title')?.textContent || 'Società partecipate con segnali TUSP per Regione',
+        subtitle: document.getElementById('part-c1-sub')?.textContent || '',
+        source: 'MEF Dipartimento dell\'Economia — Open Data Partecipazioni PA 2023'
+      };
+    }
+    if (key === 'partAtecoChart') {
+      return {
+        canvas: document.getElementById('part-ateco-chart'),
+        badge: 'Partecipate · ATECO / Soci',
+        kicker: 'GALASSIA PARTECIPATE · SETTORI ATECO & ENTI SOCI',
+        title: document.getElementById('part-c2-title')?.textContent || 'Settori ATECO delle società partecipate',
+        subtitle: document.getElementById('part-c2-sub')?.textContent || '',
+        source: 'MEF Dipartimento dell\'Economia — Open Data Partecipazioni PA 2023'
+      };
+    }
+    if (key === 'forBenfChart') {
+      return {
+        canvas: document.getElementById('for-benf-chart'),
+        badge: 'Forense · Benford',
+        kicker: 'AUDIT FORENSE · LEGGE DI BENFORD & SOGLIA CHIRURGICA',
+        title: document.getElementById('for-c1-title')?.textContent || 'Test di Benford sugli appalti ANAC',
+        subtitle: document.getElementById('for-c1-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data 2019–2026 (CC BY 4.0)'
+      };
+    }
+    if (key === 'forSurgChart') {
+      return {
+        canvas: document.getElementById('for-surg-chart'),
+        badge: 'Forense · Soglia 97–100%',
+        kicker: 'AUDIT FORENSE · ISTOGRAMMA € 1.000 (€ 130k – € 155k)',
+        title: document.getElementById('for-c2-title')?.textContent || 'Muro Chirurgico Affidamenti Diretti',
+        subtitle: document.getElementById('for-c2-sub')?.textContent || '',
+        source: 'ANAC BDNCP Open Data 2019–2026 (CC BY 4.0)'
+      };
+    }
+    if (key === 'euRegChart') {
+      return {
+        canvas: document.getElementById('eu-reg-chart'),
+        badge: 'Fondi UE · OpenCoesione',
+        kicker: 'OPENCOESIONE 2014–2027 · CAPACITÀ DI SPESA FONDI UE',
+        title: document.getElementById('eu-c1-title')?.textContent || 'Fondi UE per Regione',
+        subtitle: document.getElementById('eu-c1-sub')?.textContent || '',
+        source: 'OpenCoesione (Dip. Politiche di Coesione — CC BY 4.0)'
+      };
+    }
+    if (key === 'euThemeChart') {
+      return {
+        canvas: document.getElementById('eu-theme-chart'),
+        badge: 'Fondi UE · Doppio Flusso',
+        kicker: 'OPENCOESIONE & ANAC · TEMI UE E DOPPIO FLUSSO PUBBLICO',
+        title: document.getElementById('eu-c2-title')?.textContent || 'Fondi UE per Tema / Doppio Flusso',
+        subtitle: document.getElementById('eu-c2-sub')?.textContent || '',
+        source: 'OpenCoesione 2014–2027 + ANAC BDNCP (CC BY 4.0)'
+      };
+    }
+    if (key === 'fiscalScatter') {
+      return {
+        canvas: document.getElementById('fiscal-scatter-chart'),
+        badge: 'Tasse vs Efficienza',
+        kicker: 'MEF FINANZE IRPEF 2024 + SIOPE 2025 + PCC',
+        title: document.getElementById('fisc-scat-title')?.textContent || 'Pressione Fiscale Locale vs Criticità Spesa',
+        subtitle: document.getElementById('fisc-scat-sub')?.textContent || '',
+        source: 'MEF Dipartimento Finanze (IRPEF 2024) · SIOPE · MEF-RGS PCC'
+      };
+    }
+    if (key === 'fiscalReg') {
+      return {
+        canvas: document.getElementById('fiscal-reg-chart'),
+        badge: 'Tasse vs Efficienza · Regioni',
+        kicker: 'CONFRONTO REGIONALE · SFORZO FISCALE VS CRITICITÀ',
+        title: document.getElementById('fisc-reg-title')?.textContent || 'Sforzo Fiscale Locale per Regione',
+        subtitle: document.getElementById('fisc-reg-sub')?.textContent || '',
+        source: 'MEF Dipartimento Finanze (IRPEF 2024) · SIOPE · MEF-RGS PCC'
+      };
+    }
     if (key === 'drHist') {
       const m = state.currentDrawerMuni;
       return {
@@ -7555,6 +9356,25 @@
         maxRows: 25
       };
     }
+    if (state.expSubView === 'fiscal') {
+      const rg = state.geoRegion;
+      const fRows = (FISCAL_BENCH.topQuad || []).filter(x => (!rg || x.r === rg) && (!state.geoProvince || x.pr === state.geoProvince));
+      return {
+        kind: 'table',
+        badge: 'MEF Finanze · Tasse vs Efficienza',
+        title: `Comuni Quadrante "Alte Tasse & Criticità" (IRPEF 2024 + SIOPE + PCC) — ${scope}`,
+        filtersDesc: `${scope} · ${fmtInt(fRows.length)} comuni ≥ 2.000 ab. con alta pressione fiscale locale e criticità elevate`,
+        source: 'MEF Dipartimento Finanze (IRPEF 2024) · Banca d\'Italia SIOPE 2025 · MEF-RGS PCC',
+        note: '', imageDataUrl: null, imgAspect: null,
+        kpis: [
+          { label: 'Reddito IRPEF mediano', value: '€ ' + fmtInt(FISCAL_BENCH.meta?.natIncMed || 0) },
+          { label: 'Comuni nel quadrante', value: fmtInt(fRows.length) }
+        ],
+        headers: ['Comune', 'Regione', 'Abitanti', 'Reddito IRPEF', 'Add. IRPEF', 'Tributi €/ab.', 'Sforzo %', 'Ritardo PCC', 'Indice Crit.'],
+        rows: fRows.slice(0, 60).map(x => [`${x.e} (${x.pr})`, x.r, fmtInt(x.pop), '€ ' + fmtInt(x.inc), x.add.toFixed(2) + '%', '€ ' + fmtInt(x.trib), x.eff.toFixed(2) + '%', `${x.tmr >= 0 ? '+' : ''}${x.tmr} gg`, `${x.crit}/100`]),
+        maxRows: 30
+      };
+    }
     if (state.expSubView === 'elections') {
       const crows = getFilteredCommRows();
       return {
@@ -7627,7 +9447,11 @@
       cases: 'Radar Appalti · Singoli Bandi CIG',
       econ: 'Econometria · Effetto Soglia & Ritardi',
       network: 'Network Analysis · Grafo Relazioni',
-      pnrr: 'Subappalti & Avanzamento PNRR'
+      pnrr: 'Subappalti & Avanzamento PNRR',
+      rigging: 'Screen OCSE · Concorrenza & Offerenti',
+      partecipate: 'MEF Tesoro · Galassia Partecipate',
+      forensics: 'Audit Forense · Benford, Soglie & CUP',
+      eurna: 'OpenCoesione · Fondi UE & Doppio Flusso'
     };
     const kpis = [];
     if (state.anacSubView === 'sectors') {
@@ -8391,7 +10215,283 @@
       if (e.key === 'Escape' && bd && bd.style.display === 'flex') closeReportPicker();
       const lbd = document.getElementById('legal-modal-backdrop');
       if (e.key === 'Escape' && lbd && lbd.style.display === 'flex') lbd.style.display = 'none';
+      const fbd = document.getElementById('foia-modal-backdrop');
+      if (e.key === 'Escape' && fbd && fbd.style.display === 'flex') fbd.style.display = 'none';
     });
+
+    // =========================================================================
+    // FOIA Generator (Accesso Civico Generalizzato — art. 5 co. 2 D.Lgs. 33/2013)
+    // =========================================================================
+    function lookupEntityPec(cf, muniId) {
+      let c = String(cf || '').trim().toUpperCase();
+      if (/^\d+$/.test(c) && c.length < 11) c = c.padStart(11, '0');
+      if (c && IPA_PEC.byCf && IPA_PEC.byCf[c]) {
+        const [pec, codIpa, addr] = IPA_PEC.byCf[c];
+        return { pec, codIpa, addr };
+      }
+      if (muniId && EXTRAS.ipa && EXTRAS.ipa[muniId]) {
+        const code = String(EXTRAS.ipa[muniId]).toLowerCase();
+        if (IPA_PEC.byIpa && IPA_PEC.byIpa[code]) {
+          const [pec, addr] = IPA_PEC.byIpa[code];
+          return { pec, codIpa: code, addr };
+        }
+        return { pec: '', codIpa: code, addr: '' };
+      }
+      return { pec: '', codIpa: '', addr: '' };
+    }
+
+    function buildFoiaDraft(tpl, ctx) {
+      const oggi = new Date().toLocaleDateString('it-IT');
+      const ente = ctx.ente || 'Amministrazione Pubblica';
+      const cfTxt = ctx.cf ? ` (C.F. ${ctx.cf})` : '';
+      let subject = '';
+      let docs = [];
+      let premessa = '';
+
+      if (tpl === 'bilancio') {
+        subject = `Istanza di accesso civico generalizzato (art. 5 co. 2 D.Lgs. 33/2013) — Documentazione contabile, debiti PCC e spese ${ente}`;
+        premessa = ctx.details || `Con riferimento ai dati pubblici ufficiali di finanza locale (SIOPE Banca d'Italia e Piattaforma Crediti Commerciali MEF-RGS) relativi a ${ente}${cfTxt}:`;
+        docs = [
+          '1. Copia dell\'ultimo Rendiconto di gestione approvato con relativa Relazione dell\'Organo di Revisione (ex art. 239 TUEL) e prospetto del risultato di amministrazione;',
+          '2. Elenco analitico delle voci di spesa classificate nei capitoli residuali/generici ("n.a.c.") e dei principali contenziosi/debiti fuori bilancio riconosciuti nell\'ultimo esercizio;',
+          '3. Relazione sullo stato di restituzione di eventuali anticipazioni di tesoreria (art. 222 TUEL) e sulle misure adottate per il rispetto dei tempi di pagamento ai fornitori (PCC MEF-RGS).'
+        ];
+      } else if (tpl === 'partecipate') {
+        subject = `Istanza di accesso civico generalizzato (art. 5 co. 2 D.Lgs. 33/2013) — Revisione periodica società partecipate (TUSP) ${ente}`;
+        premessa = ctx.details || `Con riferimento al censimento ufficiale MEF Dipartimento dell'Economia (D.Lgs. 175/2016 — TUSP) delle partecipazioni societarie detenute da ${ente}${cfTxt}:`;
+        docs = [
+          '1. Copia dell\'ultima delibera di revisione periodica delle partecipazioni pubbliche (art. 20 D.Lgs. 175/2016) e della relazione tecnica allegata;',
+          '2. Eventuali piani di razionalizzazione, contenimento dei costi di funzionamento o ripiano perdite relativi alle società partecipate in perdita o con parametri ex art. 20 co. 2 TUSP;',
+          '3. Elenco dei corrispettivi e contratti di servizio in essere tra l\'Amministrazione e le società controllate/partecipate nell\'ultimo biennio.'
+        ];
+      } else {
+        const refTag = ctx.cig ? `CIG ${ctx.cig}` : (ctx.cup ? `CUP ${ctx.cup}` : ente);
+        subject = `Istanza di accesso civico generalizzato (art. 5 co. 2 D.Lgs. 33/2013) — Atti di affidamento ${refTag}`;
+        premessa = ctx.details || `Con riferimento ai dati pubblici ANAC BDNCP relativi a ${ente}${cfTxt}:`;
+        docs = [
+          `1. Copia integrale della determina a contrarre e del provvedimento di aggiudicazione/affidamento${ctx.cig ? ` relativi al CIG ${ctx.cig}` : (ctx.cup ? ` relativi ai CIG collegati al CUP ${ctx.cup}` : '')}, comprensivi della motivazione della procedura adottata;`,
+          '2. Eventuali verbali di gara, elenco delle offerte pervenute, perizie di variante in corso d\'opera o atti di somma urgenza/proroga tecnica;',
+          '3. Stato di avanzamento lavori/servizi (SAL), certificato di regolare esecuzione o collaudo e prospetto finale delle somme liquidate.'
+        ];
+      }
+
+      const body = [
+        `Spett.le ${ente}${cfTxt}`,
+        `Alla c.a. del Responsabile della Prevenzione della Corruzione e della Trasparenza (RPCT)`,
+        `e dell'Ufficio Relazioni con il Pubblico / Protocollo Generale`,
+        ctx.pec ? `Trasmessa via PEC a: ${ctx.pec}` : `Trasmessa via PEC istituzionale`,
+        '',
+        `Il/La sottoscritto/a [NOME E COGNOME], nato/a a [LUOGO] il [GG/MM/AAAA], residente in [INDIRIZZO], recapito PEC/email per le comunicazioni: [TUA_PEC_O_EMAIL],`,
+        '',
+        `PREMESSO CHE`,
+        premessa,
+        '',
+        `CHIEDE`,
+        `ai sensi e per gli effetti dell'art. 5, comma 2, del D.Lgs. 14 marzo 2013, n. 33 (Accesso Civico Generalizzato — FOIA), il rilascio in formato elettronico aperto (PDF/CSV) della seguente documentazione:`,
+        ...docs,
+        '',
+        `MODALITÀ DI RISPOSTA E TERMINI`,
+        `Si richiede l'invio dei documenti in formato digitale all'indirizzo sopra indicato, senza alcun onere a carico del richiedente (art. 5 co. 4 D.Lgs. 33/2013). Si ricorda che il procedimento deve concludersi con provvedimento espresso e motivato entro 30 giorni dalla presentazione dell'istanza (art. 5 co. 6 D.Lgs. 33/2013; Circolare Funzione Pubblica n. 2/2017).`,
+        '',
+        `Luogo e data: [CITTÀ], ${oggi}`,
+        `Firma: [NOME E COGNOME]`
+      ].join('\n');
+
+      return { subject, body };
+    }
+
+    function syncFoiaMailto() {
+      const a = document.getElementById('foia-btn-mailto');
+      if (!a || !currentFoiaCtx) return;
+      const pec = currentFoiaCtx.pec || '';
+      const subj = encodeURIComponent(document.getElementById('foia-subject')?.value || '');
+      const body = encodeURIComponent((document.getElementById('foia-body')?.value || '').slice(0, 1750));
+      a.href = `mailto:${encodeURIComponent(pec)}?subject=${subj}&body=${body}`;
+    }
+
+    function openFoiaModal(ctx) {
+      const fbd = document.getElementById('foia-modal-backdrop');
+      if (!fbd) return;
+      const info = lookupEntityPec(ctx.cf, ctx.muniId);
+      currentFoiaCtx = { ...ctx, pec: info.pec, codIpa: info.codIpa, addr: info.addr };
+      const destBox = document.getElementById('foia-dest-box');
+      if (destBox) {
+        destBox.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div>
+              <strong style="color:var(--navy-900); font-size:13.5px;">${escHtml(ctx.ente)}</strong>
+              ${ctx.cf ? `<span style="color:var(--subtle); margin-left:6px;">CF: ${escHtml(ctx.cf)}</span>` : ''}
+              ${info.addr ? `<div style="font-size:11.5px; color:var(--muted); margin-top:2px;">Sede IndicePA: ${escHtml(info.addr)}</div>` : ''}
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              ${info.pec
+                ? `<span class="badge b-teal" style="font-size:11.5px; padding:4px 8px;">PEC: ${escHtml(info.pec)}</span>
+                   <button type="button" class="btn btn-outline btn-sm" id="foia-copy-pec" style="padding:3px 8px; font-size:11px;">Copia PEC</button>`
+                : `<span class="badge b-amber">PEC non in cache — verifica su indicepa.gov.it</span>`}
+            </div>
+          </div>`;
+        const bcp = document.getElementById('foia-copy-pec');
+        if (bcp && info.pec) {
+          bcp.onclick = () => {
+            navigator.clipboard?.writeText(info.pec).catch(() => {});
+            showToast(`PEC copiata: ${info.pec}`);
+          };
+        }
+      }
+      const sel = document.getElementById('foia-tpl-sel');
+      const tpl = ctx.defaultTpl || 'appalti';
+      if (sel) sel.value = tpl;
+      const draft = buildFoiaDraft(tpl, currentFoiaCtx);
+      const sEl = document.getElementById('foia-subject');
+      const bEl = document.getElementById('foia-body');
+      if (sEl) sEl.value = draft.subject;
+      if (bEl) bEl.value = draft.body;
+      syncFoiaMailto();
+      fbd.style.display = 'flex';
+    }
+
+    const fbd = document.getElementById('foia-modal-backdrop');
+    const fClose = document.getElementById('foia-modal-close');
+    if (fClose && fbd) fClose.onclick = () => { fbd.style.display = 'none'; };
+    if (fbd) fbd.onclick = (e) => { if (e.target === fbd) fbd.style.display = 'none'; };
+    const fTpl = document.getElementById('foia-tpl-sel');
+    if (fTpl) {
+      fTpl.onchange = () => {
+        if (!currentFoiaCtx) return;
+        const d = buildFoiaDraft(fTpl.value, currentFoiaCtx);
+        document.getElementById('foia-subject').value = d.subject;
+        document.getElementById('foia-body').value = d.body;
+        syncFoiaMailto();
+      };
+    }
+    const fSubj = document.getElementById('foia-subject');
+    const fBody = document.getElementById('foia-body');
+    if (fSubj) fSubj.oninput = syncFoiaMailto;
+    if (fBody) fBody.oninput = syncFoiaMailto;
+
+    const fCopy = document.getElementById('foia-btn-copy');
+    if (fCopy) {
+      fCopy.onclick = () => {
+        const txt = `OGGETTO: ${document.getElementById('foia-subject')?.value || ''}\n\n${document.getElementById('foia-body')?.value || ''}`;
+        navigator.clipboard?.writeText(txt).catch(() => {});
+        showToast('Testo istanza FOIA copiato negli appunti!');
+      };
+    }
+    const fTxt = document.getElementById('foia-btn-txt');
+    if (fTxt) {
+      fTxt.onclick = () => {
+        const txt = `OGGETTO: ${document.getElementById('foia-subject')?.value || ''}\n\n${document.getElementById('foia-body')?.value || ''}`;
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        const safe = (currentFoiaCtx?.ente || 'Ente').replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 36);
+        a.download = `Istanza_FOIA_${safe}.txt`;
+        a.click();
+        showToast('Istanza FOIA scaricata in .TXT!');
+      };
+    }
+    const fDocx = document.getElementById('foia-btn-docx');
+    if (fDocx) {
+      fDocx.onclick = () => {
+        if (!window.DocxExport || !window.DocxExport.downloadFoiaLetter) return;
+        const safe = (currentFoiaCtx?.ente || 'Ente').replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 36);
+        window.DocxExport.downloadFoiaLetter({
+          ente: currentFoiaCtx?.ente || '',
+          cf: currentFoiaCtx?.cf || '',
+          pec: currentFoiaCtx?.pec || '',
+          addr: currentFoiaCtx?.addr || '',
+          subject: document.getElementById('foia-subject')?.value || '',
+          bodyText: document.getElementById('foia-body')?.value || '',
+          filename: `Istanza_FOIA_${safe}`
+        });
+        showToast('Istanza FOIA scaricata in .DOCX!');
+      };
+    }
+
+    // Drawer FOIA button (Comune OR ANAC Public Entity)
+    const drFoiaBtn = document.getElementById('dr-btn-foia');
+    if (drFoiaBtn) {
+      drFoiaBtn.onclick = () => {
+        if (state.currentDrawerMuni) {
+          const m = state.currentDrawerMuni;
+          const sigs = [];
+          if (m.l1 > 0) sigs.push(`anticipazioni di tesoreria art. 222 TUEL non restituite (${fmtEur(m.l1)})`);
+          if (m.tmr25 != null && m.tmr25 > 0) sigs.push(`ritardo medio pagamenti fornitori PCC (+${m.tmr25.toFixed(0)} gg, debito scaduto ${fmtEur(m.deb25 || 0)})`);
+          if (m.nacPct >= 15) sigs.push(`quota spesa in voci generiche n.a.c. pari al ${m.nacPct.toFixed(1)}%`);
+          if (m.cont25 > 0) sigs.push(`spese per contenziosi e risarcimenti pari a ${fmtEur(m.cont25)}`);
+          openFoiaModal({
+            ente: `COMUNE DI ${m.ente} (${m.prov})`,
+            cf: m.cf || '',
+            muniId: m.id,
+            defaultTpl: 'bilancio',
+            details: `Con riferimento ai dati pubblici ufficiali (SIOPE Banca d'Italia 2025 e MEF-RGS PCC) relativi al Comune di ${m.ente} (${m.reg}), in particolare per approfondire: ${sigs.length ? sigs.join('; ') : 'la rendicontazione contabile e i pagamenti ai fornitori'}.`
+          });
+        } else if (state.currentDrawerAnac) {
+          const e = state.currentDrawerAnac;
+          openFoiaModal({
+            ente: e.n,
+            cf: e.cf || '',
+            defaultTpl: 'appalti',
+            details: `Con riferimento ai dati pubblici ANAC BDNCP (2019–2026) relativi a ${e.n} (C.F. ${e.cf}, ${fmtInt(e.cnt)} procedure per ${fmtEur(e.eur)}), in particolare agli indicatori: ${rfLabelsText(e.mask) || 'procedure di affidamento e varianti'}.`
+          });
+        }
+      };
+    }
+
+    // Global click delegation (capture phase) for row-level FOIA buttons (CIG & CUP)
+    document.addEventListener('click', (ev) => {
+      const btnCig = ev.target.closest('[data-foia-cig]');
+      if (btnCig) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const cig = btnCig.dataset.foiaCig;
+        const c = (RADAR.cases || []).find(x => x.cig === cig);
+        if (c) {
+          openFoiaModal({
+            ente: c.sa, cf: c.cfSa || '', muniId: c.cid || '', cig: c.cig,
+            defaultTpl: 'appalti',
+            details: `Con riferimento all'affidamento pubblico identificato dal CIG ${c.cig} (${c.yr || ''}, importo ${fmtEur(c.imp)}, oggetto: "${c.ogg}", aggiudicatario: ${c.w}) bandito da ${c.sa} (fonte ANAC BDNCP Open Data).`
+          });
+        }
+        return;
+      }
+      const btnCup = ev.target.closest('[data-foia-cup]');
+      if (btnCup) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const cup = btnCup.dataset.foiaCup;
+        const x = (FOR_CUP.fragCups || []).find(r => r.cup === cup);
+        if (x) {
+          const matchEnt = !x.cid ? (RADAR.entities || []).find(e => e.n === x.sa) : null;
+          openFoiaModal({
+            ente: x.sa, cf: x.cf || (matchEnt ? matchEnt.cf : ''), muniId: x.cid || '', cup: x.cup,
+            defaultTpl: 'appalti',
+            details: `Con riferimento al progetto pubblico identificato dal CUP ${x.cup} ("${x.ogg}", periodo ${x.yrs}), cui risultano associati in ANAC BDNCP ${fmtInt(x.nC)} CIG complessivi per ${fmtEur(x.totE)} (di cui ${fmtInt(x.nSub)} affidamenti diretti sotto soglia per ${fmtEur(x.dirE)}, es. CIG ${(x.cigs || []).join(', ')}).`
+          });
+        }
+        return;
+      }
+      const btnEu = ev.target.closest('[data-foia-eu]');
+      if (btnEu) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const key = btnEu.dataset.foiaEu;
+        const x = (EU_COH.stalled || []).find((r, i) => (r.cup || String(i)) === key);
+        if (x) {
+          openFoiaModal({
+            ente: x.att || x.r, cf: x.attCf || '', cup: x.cup || '',
+            defaultTpl: 'appalti',
+            details: `Con riferimento al progetto cofinanziato da fondi UE OpenCoesione (${x.cyc}, ${x.fnd}) "${x.tit}"${x.cup ? ` (CUP ${x.cup})` : ''}, finanziato per ${fmtEur(x.fin)} con pagamenti registrati pari a ${fmtEur(x.pag)} (${x.pagP}%, stato: ${x.st}).`
+          });
+        }
+        return;
+      }
+      const pivaEl = ev.target.closest('[data-open-piva]');
+      if (pivaEl && !ev.target.closest('a') && !ev.target.closest('button')) {
+        ev.stopPropagation();
+        openUnifiedSupplierDossier(pivaEl.dataset.openPiva, pivaEl.dataset.pivaName || '');
+      }
+    }, true);
 
     // Legal / GDPR / Open Data Licenses modal
     const lbd = document.getElementById('legal-modal-backdrop');
