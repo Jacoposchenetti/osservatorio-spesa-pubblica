@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1f3a" />
+  <meta name="description" content="Controllo fiscale e trasparenza sulla spesa pubblica italiana: bilanci 2017–2025 di 7.896 Comuni (SIOPE), tempi e debiti fornitori (MEF-RGS PCC), 3M appalti ANAC BDNCP su 25.691 enti pubblici e 242 teoremi Lean 4." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Osservatorio Spesa Pubblica Italia — Bilanci, Debiti PCC &amp; Appalti ANAC" />
+  <meta property="og:description" content="Esplora 7.896 Comuni (2017–2025), debiti e ritardi di pagamento MEF-RGS PCC (Comuni, ASL, Regioni, Ministeri) e 3 milioni di appalti ANAC BDNCP su 25.691 enti pubblici." />
+  <title>Osservatorio Spesa Pubblica Italia — Bilanci, Debiti PCC, Appalti ANAC &amp; Lean 4</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">OS</div>
+        <div>
+          <h1>Osservatorio Spesa Pubblica Italia</h1>
+          <small>7.896 comuni · SIOPE 2017–25 · PCC MEF · ANAC · Lean 4</small>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="overview">Mappa &amp; Bilanci</button>
+        <button class="nav-tab" data-tab="explorer">Comuni (7.896)</button>
+        <button class="nav-tab" data-tab="appalti">Radar Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
+        <button class="nav-tab" data-tab="workspace">Confronto &amp; Watchlist<span class="tab-badge" id="ws-tab-badge">0</span></button>
+        <button class="nav-tab" data-tab="dossiers">Dossier &amp; Guida</button>
+      </nav>
+
+      <div class="global-search-wrap">
+        <span class="search-ico">&#128269;</span>
+        <input id="global-search" class="global-search" type="text" placeholder="Cerca qualsiasi comune, provincia o CF..." autocomplete="off" />
+        <div id="global-dropdown" class="search-dropdown"></div>
+      </div>
+
+      <div class="top-exports">
+        <button class="btn btn-help-top btn-sm" id="btn-toggle-qs" title="Mostra o nascondi la guida rapida in 30 secondi">? Guida</button>
+        <button class="btn btn-reports-top" id="btn-nav-reports" data-tab="reports" title="Apri la sezione I tuoi Report per comporre, modificare ed esportare dossier personalizzati">
+          <span>I tuoi Report</span>
+          <span class="tab-badge" id="reports-nav-badge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== GUIDA RAPIDA IN 30 SECONDI (richiamabile dal tasto ? Guida) ==================== -->
+    <section class="quickstart-banner" id="quickstart-banner">
+      <div class="quickstart-head">
+        <div>
+          <h3>Benvenuto nell'Osservatorio Spesa Pubblica &amp; Appalti Italia — Come funziona in 30 secondi</h3>
+          <span class="card-sub">Tutti i dati sono ufficiali (Banca d'Italia SIOPE, MEF-RGS PCC, ANAC BDNCP, BDAP-MOP). Clicca una scheda qui sotto per andare subito alla sezione, oppure clicca <strong>?</strong> su qualsiasi indicatore per leggerlo in italiano semplice.</span>
+        </div>
+        <button class="btn btn-outline btn-sm" id="btn-close-qs" title="Nascondi (puoi riaprirla dal tasto ? Guida in alto)">Nascondi &times;</button>
+      </div>
+      <div class="qs-grid">
+        <div class="qs-step" data-jump="overview">
+          <div><span class="qs-num">1</span><strong>Mappa &amp; Bilanci (7.896 Comuni)</strong></div>
+          <p>Accendi uno o più <strong>campanelli d'allarme</strong> (fidi bancari scoperti, spese opache, debiti ai fornitori, contenziosi) o passa alla vista <strong>€/abitante</strong>. Usa <strong>2017–2025</strong> e <strong>Play</strong> per vedere i cambiamenti nel tempo.</p>
+        </div>
+        <div class="qs-step" data-jump="explorer">
+          <div><span class="qs-num">2</span><strong>Tabella Comuni &amp; Piste rapide</strong></div>
+          <p>Filtra per <strong>Regione, Provincia o dimensione</strong>, ordina cliccando le colonne oppure clicca una <strong>Pista rapida</strong> già pronta. Clicca qualsiasi riga per aprire la <strong>Scheda completa</strong> del Comune.</p>
+        </div>
+        <div class="qs-step" data-jump="appalti">
+          <div><span class="qs-num">3</span><strong>Radar Appalti (TUTTI gli enti pubblici)</strong></div>
+          <p>Analizza <strong>oltre 5,4 milioni di appalti ANAC (2019–2026)</strong> di Comuni, ASL, Regioni, Ministeri, Ricostruzione e Partecipate: esplora <strong>affidamenti diretti ripetuti</strong>, <strong>gare a 1 solo offerente</strong>, <strong>somma urgenza</strong> e cerca per <strong>Ente o P.IVA</strong>.</p>
+        </div>
+        <div class="qs-step" data-jump="workspace">
+          <div><span class="qs-num">4</span><strong>Confronta, annota ed esporta Dossier</strong></div>
+          <p>Metti <strong>2–4 comuni fianco a fianco</strong>, clicca la stella <strong>&#9733;</strong> sui casi che stai studiando per scrivere <strong>note personali</strong>, condividi la ricerca in <strong>.JSON</strong> coi colleghi e scarica dossier <strong>Word (.docx) o PDF</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PROXY & YEAR SELECTOR (shared across Map & Explorer) ==================== -->
+    <section class="card proxy-panel">
+      <div class="year-bar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <strong style="font-size:13.5px; color:var(--navy-900);">Anno di bilancio (serie storica 2017–2025):</strong>
+          <div class="year-pills" id="year-pills"></div>
+          <button class="btn btn-play btn-sm" id="btn-timelapse" title="Anima la mappa automaticamente dal 2017 al 2025">&#9654; Play 2017&rarr;2025</button>
+        </div>
+        <span class="card-sub" id="year-context-note">Anno selezionato: <strong>2025</strong> (ultimo esercizio chiuso + cronicità 2026, PCC MEF, ANAC &amp; Lean 4)</span>
+      </div>
+
+      <div class="proxy-header">
+        <div>
+          <strong style="font-size:13.5px; color:var(--navy-900);">Campanelli d'allarme sui bilanci (scegline uno o più)</strong>
+          <span class="card-sub" style="margin-left:8px;">Clicca un bottone per attivarlo/disattivarlo · Clicca il simbolo <strong>?</strong> per leggere cos'è e a cosa fare attenzione.</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span id="geo-filter-slot"></span>
+          <button class="btn btn-outline btn-sm" id="btn-proxy-all">Attiva tutti (14)</button>
+          <button class="btn btn-outline btn-sm" id="btn-proxy-default">Default principali (5)</button>
+          <button class="btn btn-outline btn-sm" id="btn-reset-all">Azzera filtri</button>
+        </div>
+      </div>
+      <div class="proxy-pills" id="proxy-pills"></div>
+      <div class="proxy-explainer" id="proxy-explainer"></div>
+    </section>
+
+    <!-- ==================== TAB 1: MAPPA & PANORAMICA ==================== -->
+    <section id="tab-overview" class="view-section active">
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="main-grid">
+        <div class="card">
+          <div class="map-toolbar">
+            <div>
+              <div class="card-title" style="margin-bottom:2px;">
+                <span id="map-title">Mappa di gravità sui proxy selezionati</span>
+              </div>
+              <div class="card-sub" id="map-subtitle">Clicca un comune per aprire la scheda; clicca una regione o provincia per filtrare.</div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="map-metric-sel" style="padding:5px 9px; border-radius:7px; border:1px solid var(--border-strong); background:#fff; font-size:12px; font-weight:600; color:var(--navy-900); cursor:pointer;" title="Scegli se colorare la mappa per gravità sui proxy o per spesa/entrate €/abitante">
+                <option value="proxy">Vista: Gravità proxy attivi</option>
+                <option value="u1Pc">€/ab.: Spesa corrente (U1)</option>
+                <option value="persPc">€/ab.: Personale</option>
+                <option value="rifPc">€/ab.: Rifiuti &amp; smaltimento</option>
+                <option value="invPc">€/ab.: Investimenti &amp; opere</option>
+                <option value="contLegPc">€/ab.: Contenziosi &amp; legali</option>
+                <option value="pccDebPc">€/ab.: Debito fornitori PCC</option>
+                <option value="tribPc">€/ab.: Tributi propri (IMU/TARI)</option>
+                <option value="pereqPc">€/ab.: Trasferimenti correnti</option>
+                <option value="multePc">€/ab.: Multe &amp; sanzioni</option>
+                <option value="autonPct">%: Autonomia finanziaria</option>
+                <option value="decPct">%: Spesa concentrata a dicembre</option>
+              </select>
+              <div class="seg-control" id="map-mode-ctrl">
+                <button class="seg-btn active" data-mode="comuni">Comuni (7.896)</button>
+                <button class="seg-btn" data-mode="provinces">Province (110)</button>
+                <button class="seg-btn" data-mode="regions">Regioni (20)</button>
+              </div>
+              <label id="lbl-only-flagged" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer;">
+                <input type="checkbox" id="chk-only-flagged" checked />
+                Evidenzia anomalie
+              </label>
+              <button type="button" class="btn-png" id="btn-dl-map-png" title="Scarica infografica Mappa d'Italia in alta risoluzione PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" id="btn-rep-map" title="Aggiungi la Mappa con i filtri attivi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+
+          <div class="map-stage" id="map-stage">
+            <canvas id="map-canvas"></canvas>
+            <div class="map-geo-banner" id="map-geo-banner" style="display:none;"></div>
+            <div class="map-zoom-controls">
+              <button id="zoom-in" title="Zoom avanti">+</button>
+              <button id="zoom-out" title="Zoom indietro">&minus;</button>
+              <button id="zoom-reset" title="Torna a Tutta Italia e reimposta zoom">&#8634;</button>
+            </div>
+            <div class="map-legend" id="map-legend">
+              <strong id="legend-title">Gravità combinata</strong>
+              <div class="legend-bar"></div>
+              <div class="legend-ticks"><span id="legend-min">Regolare</span><span id="legend-mid">Media</span><span id="legend-max">Critica</span></div>
+            </div>
+            <div class="map-tooltip" id="map-tooltip"></div>
+          </div>
+        </div>
+
+        <div class="right-col">
+          <div class="card">
+            <div class="card-title">
+              <span id="top-list-title">Comuni più critici nella selezione</span>
+              <button class="btn btn-outline btn-sm" id="btn-go-explorer">Vedi tutti &rarr;</button>
+            </div>
+            <div class="rank-list" id="rank-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Incidenza regionale (% comuni con proxy attivi)</span>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span id="reg-chart-reset-slot"></span>
+                <span class="card-sub" id="reg-chart-hint">Clicca una barra per filtrare</span>
+                <button type="button" class="btn-png" data-dl-chart="region" title="Scarica grafico PNG alta risoluzione">&#8595; PNG</button>
+                <button type="button" class="btn-add-rep" data-rep-chart="region" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+              </div>
+            </div>
+            <div class="chart-box">
+              <canvas id="region-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nuove Visual Editoriali — Mappa & Bilanci -->
+      <div class="viz-grid-2" style="margin-top:16px;">
+        <div class="card viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">SERIE STORICA 2017–2026* · BANCA D'ITALIA SIOPE</div>
+              <h3 id="ov-trend-title">Andamento anticipazioni scoperte &amp; opacità contabile</h3>
+              <p class="viz-sub" id="ov-trend-sub">Evoluzione decennale su tutti i comuni nella selezione geografica corrente.</p>
+            </div>
+            <div class="viz-actions">
+              <button type="button" class="btn-png" data-dl-chart="ovTrend" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="ovTrend" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap"><canvas id="ov-trend-chart"></canvas></div>
+        </div>
+
+        <div class="card viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">PIATTAFORMA CREDITI COMMERCIALI · MEF-RGS</div>
+              <h3 id="ov-pcc-title">Debito commerciale scaduto ai fornitori per territorio</h3>
+              <p class="viz-sub" id="ov-pcc-sub">Stock di fatture scadute e non pagate (Top 12 Regioni o Province filtrate).</p>
+            </div>
+            <div class="viz-actions">
+              <select id="ov-pcc-mode" class="viz-mini-sel" title="Metrica visualizzazione">
+                <option value="deb">Debito scaduto (€ M)</option>
+                <option value="late">Comuni in ritardo &ge;15 gg</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="ovPcc" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="ovPcc" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap"><canvas id="ov-pcc-chart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ESPLORATORE COMPLETO ==================== -->
+    <section id="tab-explorer" class="view-section">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>Esploratore libero (tutti i 7.896 comuni italiani)</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi la tabella dei comuni filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
+            <button class="btn btn-outline btn-sm" id="btn-exp-csv">Esporta .CSV</button>
+          </div>
+        </div>
+
+        <div class="section-intro">
+          <strong>Come usare l'Esploratore Comuni:</strong> qui puoi cercare e filtrare tutti i <strong>7.896 comuni italiani</strong>. Clicca una <strong>Pista rapida</strong> per applicare subito un filtro d'indagine, clicca sull'intestazione di qualsiasi colonna per ordinare, usa <strong>&#9734;</strong> per salvare nella Watchlist, <strong>&#8644;</strong> per confrontare, oppure clicca una riga per aprire la <strong>Scheda completa</strong>. <em>Passa il mouse sulle intestazioni sottolineate per leggerne il significato.</em>
+        </div>
+
+        <div class="filter-bar">
+          <div class="f-field">
+            <label>Cerca nome / provincia / CF</label>
+            <input type="text" id="exp-search" placeholder="Es. Noto, Roma, 00080..." />
+          </div>
+          <div class="f-field">
+            <label>Regione</label>
+            <select id="exp-reg"><option value="">Tutte le 20 regioni</option></select>
+          </div>
+          <div class="f-field">
+            <label>Provincia</label>
+            <select id="exp-prov"><option value="">Tutte le province</option></select>
+          </div>
+          <div class="f-field">
+            <label>Fascia demografica</label>
+            <select id="exp-fascia">
+              <option value="">Tutte le fasce</option>
+              <option value="<5k">Piccoli (&lt; 5.000 ab.)</option>
+              <option value="5k-20k">Medio-piccoli (5k–20k)</option>
+              <option value="20k-60k">Medi (20k–60k)</option>
+              <option value=">=60k">Grandi (&ge; 60.000 ab.)</option>
+            </select>
+          </div>
+          <div class="f-field">
+            <label>Verifica / Certificazione</label>
+            <select id="exp-verdict">
+              <option value="">Tutti i comuni</option>
+              <option value="flagged">Solo con almeno 1 proxy selezionato</option>
+              <option value="lean">Certificati Lean 4 (98 comuni / 242 teoremi)</option>
+              <option value="confermato">Livello 2B: Confermati Corte dei Conti / Viminale</option>
+              <option value="sommerso">Livello 2B: Casi Sommersi fuori dai radar</option>
+              <option value="spiegato">Livello 2B: Spiegati / Ridimensionati</option>
+              <option value="all3zero">Voci core a € 0 (Rifiuti=Utenze=Manut.=0)</option>
+            </select>
+          </div>
+          <div class="f-field">
+            <label>Popolazione minima</label>
+            <input type="number" id="exp-min-pop" placeholder="es. 10000" min="0" step="1000" />
+          </div>
+        </div>
+
+        <div class="preset-bar" id="preset-bar">
+          <span style="font-size:11.5px; font-weight:700; color:var(--subtle); text-transform:uppercase;">Piste rapide:</span>
+          <button class="preset-chip" data-preset="top_risk">Top rischio composito</button>
+          <button class="preset-chip" data-preset="pcc">Ritardi &amp; debiti fornitori PCC (1.801)</button>
+          <button class="preset-chip" data-preset="shock">Salti improvvisi 2024–25 (835)</button>
+          <button class="preset-chip" data-preset="dec">Picco dicembre &amp; storni</button>
+          <button class="preset-chip" data-preset="recidiva">Recidivi cronici (&ge; 4/9 anni)</button>
+          <button class="preset-chip" data-preset="l1">Anticipazioni non restituite</button>
+          <button class="preset-chip" data-preset="l4">Interessi &gt; 10% art. 204 (23)</button>
+          <button class="preset-chip" data-preset="opacity">Opacità SIOPE &ge; 20% (820)</button>
+          <button class="preset-chip" data-preset="all3zero">Voci core a € 0 (6)</button>
+          <button class="preset-chip" data-preset="anac_rf">Indicatori Appalti ANAC (RF1–RF6)</button>
+          <button class="preset-chip" data-preset="osl">Gestione Commissariale / OSL</button>
+          <button class="preset-chip" data-preset="anac">Importi anomali nei dati ANAC</button>
+          <button class="preset-chip" data-preset="contenziosi">Contenziosi cronici (&ge;10k ab.)</button>
+          <button class="preset-chip" data-preset="sommersi">Casi sommersi L2B</button>
+          <button class="preset-chip" data-preset="confermati">Confermati Corte dei Conti</button>
+        </div>
+
+        <!-- Visual Editoriali Live — Esploratore Comuni -->
+        <div class="viz-grid-2" id="exp-viz-grid" style="margin-top:4px; margin-bottom:14px;">
+          <div class="viz-card">
+            <div class="viz-head">
+              <div>
+                <div class="viz-kicker">Composizione live &middot; Comuni filtrati</div>
+                <div class="viz-title" id="exp-dist-title">Distribuzione dei comuni nella selezione</div>
+                <div class="viz-sub" id="exp-dist-sub">Si aggiorna automaticamente su filtri, ricerca e piste rapide.</div>
+              </div>
+              <div class="viz-actions">
+                <select id="exp-dist-mode" class="viz-mini-sel" title="Raggruppamento">
+                  <option value="geo">Per territorio</option>
+                  <option value="fascia">Per fascia ab.</option>
+                  <option value="sev">Per gravità</option>
+                </select>
+                <button type="button" class="btn-png" data-dl-chart="expDist" title="Scarica grafico PNG editoriale">&#8595; PNG</button>
+                <button type="button" class="btn-add-rep" data-rep-chart="expDist" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+              </div>
+            </div>
+            <div class="viz-canvas-wrap"><canvas id="exp-dist-chart"></canvas></div>
+          </div>
+          <div class="viz-card">
+            <div class="viz-head">
+              <div>
+                <div class="viz-kicker">Classifica live &middot; Selezione corrente</div>
+                <div class="viz-title" id="exp-top-title">Top 10 comuni nella selezione</div>
+                <div class="viz-sub" id="exp-top-sub">Primi 10 comuni per l'indicatore scelto tra quelli filtrati.</div>
+              </div>
+              <div class="viz-actions">
+                <select id="exp-top-metric" class="viz-mini-sel" title="Metrica classifica">
+                  <option value="l1">Fido scoperto (€ M)</option>
+                  <option value="deb">Debiti forn. PCC (€ M)</option>
+                  <option value="tmr">Ritardo forn. (gg)</option>
+                  <option value="nac">Spesa opaca (%)</option>
+                  <option value="cont">Contenziosi (€ k)</option>
+                </select>
+                <button type="button" class="btn-png" data-dl-chart="expTop" title="Scarica grafico PNG editoriale">&#8595; PNG</button>
+                <button type="button" class="btn-add-rep" data-rep-chart="expTop" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+              </div>
+            </div>
+            <div class="viz-canvas-wrap"><canvas id="exp-top-chart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th style="width:62px; cursor:default;" title="Stella (★) = salva nella tua Watchlist; Frecce (⇄) = aggiungi al Confronto affiancato">Azioni</th>
+                <th data-sort="ente" title="Nome del Comune e sigla Provincia">Comune</th>
+                <th data-sort="reg" title="Regione italiana">Regione</th>
+                <th data-sort="pop" class="num" title="Popolazione residente (anagrafica SIOPE/ISTAT)">Abitanti</th>
+                <th data-sort="sev" class="num" title="Punteggio di gravità combinato sui campanelli d'allarme attivi in alto: più è alto, più segnali sono accesi insieme">Gravità</th>
+                <th data-sort="recAny" class="num" title="Quanti anni su 9 (2017–2025) il Comune ha avuto almeno un'anomalia grave (fido scoperto, interessi >10%, opacità o contenziosi alti)">Recidiva /9a</th>
+                <th data-sort="l1" class="num" title="Anticipazioni di tesoreria (art. 222 TUEL) non restituite a fine anno: scoperto di conto corrente del Comune con la banca">Fido scoperto</th>
+                <th data-sort="tmr25" class="num" title="Tempo Medio di Ritardo (MEF-RGS PCC): giorni medi di ritardo nel pagare le fatture ai fornitori oltre la scadenza di legge (+ = in ritardo, - = in anticipo)">Ritardo forn.</th>
+                <th data-sort="deb25" class="num" title="Stock di fatture commerciali scadute e non ancora pagate ai fornitori al 31 dicembre (MEF-RGS PCC)">Debiti forn.</th>
+                <th data-sort="nacPct" class="num" title="Quota % di spesa corrente classificata nei codici generici 'n.a.c.' (non altrimenti classificabili): sopra il 20% indica bassa trasparenza contabile">Spesa opaca</th>
+                <th data-sort="cont25" class="num" title="Soldi pagati nell'anno per cause perse, liti e risarcimenti danni">Contenziosi</th>
+                <th title="Campanelli d'allarme accesi sul Comune ed eventuale verifica Corte dei Conti / Lean 4">Segnali attivi</th>
+              </tr>
+            </thead>
+            <tbody id="exp-tbody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="exp-pager"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: RADAR APPALTI ITALIA (ANAC BDNCP — TUTTI GLI ENTI) ==================== -->
+    <section id="tab-appalti" class="view-section">
+      <div class="kpi-grid" id="anac-kpi-grid"></div>
+
+      <!-- Nuove Visual Editoriali — Radar Appalti (8 anni 2019-2026 & 12 Settori) -->
+      <div class="viz-grid-3" id="anac-viz-grid" style="margin-bottom:16px;">
+        <div class="card viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">TREND 8 ANNI · ANAC BDNCP 2019–2026</div>
+              <h3 id="anac-yr-title">Volume appalti &amp; affidamenti diretti ripetuti (RF1)</h3>
+              <p class="viz-sub" id="anac-yr-sub">Barre = spesa annua (€ Mld), linea = indicatori RF1 filtrati.</p>
+            </div>
+            <div class="viz-actions">
+              <select id="anac-yr-metric" class="viz-mini-sel" title="Indicatore linea">
+                <option value="rf1">Linea: Diretti ripetuti RF1</option>
+                <option value="dirPct">Linea: % Senza gara</option>
+                <option value="urg">Linea: Somma Urgenza</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="anacYr" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="anacYr" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap"><canvas id="anac-yr-chart"></canvas></div>
+        </div>
+
+        <div class="card viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">MAPPA DI RISCHIO · 12 SETTORI CIVICI</div>
+              <h3 id="anac-bubble-title">Senza gara vs Offerente unico</h3>
+              <p class="viz-sub" id="anac-bubble-sub">Dimensione bolla = spesa pubblica nel periodo selezionato.</p>
+            </div>
+            <div class="viz-actions">
+              <button type="button" class="btn-png" data-dl-chart="anacBubble" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="anacBubble" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap"><canvas id="anac-bubble-chart"></canvas></div>
+        </div>
+
+        <div class="card viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">CLASSIFICA LIVE SUI FILTRI ATTIVI</div>
+              <h3 id="anac-top-title">Top 10 nella selezione corrente</h3>
+              <p class="viz-sub" id="anac-top-sub">Si aggiorna con Regione, Tipologia, Periodo e vista attiva.</p>
+            </div>
+            <div class="viz-actions">
+              <button type="button" class="btn-png" data-dl-chart="anacTop" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="anacTop" title="Aggiungi questo grafico a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap"><canvas id="anac-top-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title" style="flex-wrap:wrap;">
+          <div>
+            <span>Radar Appalti &amp; Trasparenza — ANAC BDNCP 2019–2026 (8 anni · tutti gli enti pubblici)</span>
+            <div class="card-sub">Comuni, Regioni, ASL/Sanità, USR/Ricostruzione, Ministeri, Province, Università e Partecipate · Analisi statistica CIG per CIG su 6 indicatori di concentrazione e concorrenza (standard europeo Opentender).</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <div class="seg-control" id="anac-subview-ctrl">
+              <button class="seg-btn active" data-sv="entities">Appalti Enti (1.500)</button>
+              <button class="seg-btn" data-sv="macro">Bilanci &amp; Debiti ASL/Regioni/Enti</button>
+              <button class="seg-btn" data-sv="splits">Diretti Ripetuti (RF1)</button>
+              <button class="seg-btn" data-sv="sectors">Settori &amp; Materie (12)</button>
+              <button class="seg-btn" data-sv="suppliers">Imprese / P.IVA (800)</button>
+              <button class="seg-btn" data-sv="cases">Singoli Bandi (600 CIG)</button>
+            </div>
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
+          </div>
+        </div>
+
+        <div class="section-intro">
+          <strong>Come leggere il Radar Appalti (ANAC BDNCP 2019–2026):</strong> qui esci dai soli bilanci comunali ed esplori <strong>8 anni di appalti pubblici</strong> di <strong>tutti gli enti d'Italia</strong> (Comuni, ASL, Regioni, Ricostruzione/Commissari, Ministeri, Partecipate). Usa la barra <strong>Periodo</strong> per scegliere qualsiasi intervallo di anni e i 6 riquadri qui sotto per filtrare gli <strong>indicatori statistici di concentrazione e gara</strong>. <em>Nota: sono segnali statistici descrittivi su dati ufficiali ANAC, non accertamenti di irregolarità.</em>
+        </div>
+
+        <div class="anac-range-bar" id="anac-range-bar">
+          <div class="anac-range-pick">
+            <span class="anac-range-lbl">Periodo appalti:</span>
+            <label for="anac-yr-from">Da</label>
+            <select id="anac-yr-from">
+              <option value="2019" selected>2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
+              <option value="2023">2023</option><option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
+            </select>
+            <label for="anac-yr-to">a</label>
+            <select id="anac-yr-to">
+              <option value="2019">2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
+              <option value="2023">2023</option><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option>
+            </select>
+          </div>
+          <div class="anac-range-presets">
+            <button type="button" class="preset-chip active" data-yr-preset="2019-2026">Tutti (2019–2026)</button>
+            <button type="button" class="preset-chip" data-yr-preset="2025-2026">Ultimo biennio (2025–2026)</button>
+            <button type="button" class="preset-chip" data-yr-preset="2023-2026">Nuovo Codice (2023–2026)</button>
+            <button type="button" class="preset-chip" data-yr-preset="2020-2022">Emergenza &amp; PNRR (2020–2022)</button>
+            <button type="button" class="preset-chip" data-yr-preset="2026-2026">Solo 2026</button>
+          </div>
+        </div>
+
+        <div class="rf-legend-grid" id="rf-legend-grid">
+          <div class="rf-card-mini" data-rf-pick="1"><strong>RF1 · Affidamenti diretti ripetuti</strong>&ge;3 affidamenti diretti distinti nello stesso anno verso lo stesso fornitore con somma annua sopra la soglia diretta (€ 140k/150k). Esclusi Accordi Quadro/Convenzioni ANAC e forniture ricorrenti.</div>
+          <div class="rf-card-mini" data-rf-pick="2"><strong>RF2 · Gara a offerente unico</strong>Gare competitive (&ge; € 40k) in cui risulta pervenuta 1 sola offerta: indicatore europeo di ridotta competizione (standard Opentender).</div>
+          <div class="rf-card-mini" data-rf-pick="4"><strong>RF3 · Concentrazione 1° fornitore (&ge;45%)</strong>Un singolo operatore economico (P.IVA) concentra almeno il 45% della spesa annua dell'ente (su enti &ge; € 1M).</div>
+          <div class="rf-card-mini" data-rf-pick="8"><strong>RF4 · Somma / Estrema urgenza</strong>Affidamenti in procedura d'urgenza (protezione civile, urgenza estrema) per importi rilevanti, utili da riscontrare sugli atti.</div>
+          <div class="rf-card-mini" data-rf-pick="16"><strong>RF5 · Varianti &amp; modifiche contrattuali</strong>Contratti con varianti in corso d'opera registrate su ANAC (&ge;5 CIG con varianti nell'ente).</div>
+          <div class="rf-card-mini" data-rf-pick="32"><strong>RF6 · Termini brevi / Alta quota diretta</strong>Gare competitive &ge; € 150k con finestra di presentazione &le; 10 giorni, oppure enti con quota affidamenti diretti &ge; 80% (esclusi Consip/In-House).</div>
+        </div>
+
+        <div class="filter-bar" id="anac-filter-bar">
+          <div class="f-field">
+            <label>Cerca ente, impresa, P.IVA o oggetto CIG</label>
+            <input type="text" id="anac-search" placeholder="Es. Marche, ASL, ricostruzione, S.r.l., P.IVA..." />
+          </div>
+          <div class="f-field tax-wrap" id="anac-f-type-wrap">
+            <label>Tipologie &amp; Singoli Enti Pubblici</label>
+            <button type="button" id="anac-tax-btn" class="tax-trigger">
+              <span id="anac-tax-btn-lbl">Tutti gli enti pubblici (28 sottotipi)</span>
+              <span class="tax-caret">&#9662;</span>
+            </button>
+            <div class="tax-panel" id="anac-tax-panel">
+              <div class="tax-panel-head">
+                <strong>Filtra per sottocategoria o scegli singoli enti</strong>
+                <div class="tax-panel-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="tax-expand-all">Espandi</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="tax-collapse-all">Comprimi</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="tax-clear-all">Reset</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="tax-close-btn">Chiudi</button>
+                </div>
+              </div>
+              <div class="tax-panel-body">
+                <div class="tax-col">
+                  <div class="tax-col-title">
+                    <span>1. Categorie &amp; Sotto-tipologie</span>
+                    <span id="tax-sub-summary">Tutte</span>
+                  </div>
+                  <div id="tax-tree"></div>
+                </div>
+                <div class="tax-col">
+                  <div class="tax-col-title">
+                    <span>2. Singoli enti specifici</span>
+                    <span id="tax-ent-summary">Tutti</span>
+                  </div>
+                  <input type="text" id="tax-ent-search" class="tax-ent-search" placeholder="Cerca singolo ente (es. ASL Caserta, INFN, Lecce...)" autocomplete="off" />
+                  <div id="tax-ent-list" class="tax-ent-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="f-field" id="anac-f-reg-wrap">
+            <label>Regione</label>
+            <select id="anac-reg"><option value="">Tutte le regioni</option></select>
+          </div>
+          <div class="f-field" id="anac-f-rf-wrap">
+            <label>Indicatore Statistico (RF1–RF6)</label>
+            <select id="anac-rf">
+              <option value="">Tutti gli indicatori</option>
+              <option value="1">RF1: Affidamenti diretti ripetuti (filtrati)</option>
+              <option value="2">RF2: Offerente unico (Single Bidding)</option>
+              <option value="4">RF3: Concentrazione 1° fornitore (&ge; 45%)</option>
+              <option value="8">RF4: Procedure in Somma / Estrema Urgenza</option>
+              <option value="16">RF5: Varianti in corso d'opera</option>
+              <option value="32">RF6: Termini brevi / Alta quota diretta</option>
+            </select>
+          </div>
+          <div class="f-field" id="anac-f-split-wrap" style="display:none;">
+            <label>Filtro Anti-Falsi-Positivi RF1</label>
+            <select id="anac-split-tier">
+              <option value="clean" selected>Alta + Media priorità (no farmaci/carburanti)</option>
+              <option value="H">Solo Alta priorità (sotto-soglia puri)</option>
+              <option value="lavori">Solo Lavori (soglia € 150k, puliti)</option>
+              <option value="all">Tutti (includi forniture ricorrenti farmaci/carb.)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="anac-active-chips" class="tax-chips-bar"></div>
+        <div id="anac-subview-hint" class="subview-hint"></div>
+        <div id="anac-table-slot"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: CONFRONTO AFFIANCATO & WATCHLIST ==================== -->
+    <section id="tab-workspace" class="view-section">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>Confronto affiancato tra comuni (2–4 comuni)</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-compare" title="Aggiungi il confronto affiancato (tabella + grafici) a un tuo Report">+ Aggiungi confronto a Report</button>
+            <button class="btn btn-outline btn-sm" id="btn-cmp-clear">Svuota confronto</button>
+          </div>
+        </div>
+
+        <div class="section-intro">
+          <strong>A cosa serve il Confronto affiancato:</strong> scegli da <strong>2 a 4 comuni</strong> (usando la casella di ricerca qui sotto, un confronto pronto, oppure il bottone <strong>&#8644; Confronta</strong> dentro qualsiasi scheda) per confrontarne entrate, spese pro-capite, debiti ai fornitori e andamento 2017–2025 su un'unica schermata ed esportare la tabella in Word o PDF.
+        </div>
+
+        <div class="cmp-slot-bar">
+          <div id="cmp-chips" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"></div>
+          <div class="cmp-search-wrap">
+            <input type="text" id="cmp-add-search" placeholder="+ Aggiungi comune al confronto (max 4)..." autocomplete="off" />
+            <div id="cmp-add-dropdown" class="search-dropdown"></div>
+          </div>
+        </div>
+
+        <div class="preset-bar" style="margin-top:0;">
+          <span style="font-size:11.5px; font-weight:700; color:var(--subtle); text-transform:uppercase;">Confronti pronti:</span>
+          <button class="preset-chip" data-cmp-preset="sicilia_cap">Capoluoghi Sicilia (PA / CT / AG / SR)</button>
+          <button class="preset-chip" data-cmp-preset="top_pcc">Top ritardi PCC (Mazara / Noto / Modica / Capaccio)</button>
+          <button class="preset-chip" data-cmp-preset="grandi">Grandi città (Roma / Milano / Napoli / Torino)</button>
+          <button class="preset-chip" data-cmp-preset="lazio_nord">Casi Lazio (Priverno / Palombara / Civita / Jenne)</button>
+        </div>
+
+        <div id="cmp-content"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Watchlist &amp; Dossier personalizzato (salvato nel browser)</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="wl-dossier-title" value="Dossier Indagine Bilanci Comunali" style="padding:5px 10px; border:1px solid var(--border-strong); border-radius:6px; font-size:12.5px; width:235px;" />
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-watchlist" title="Aggiungi i comuni della Watchlist e le tue note a un tuo Report">+ Aggiungi a Report</button>
+            <button class="btn btn-outline btn-sm" id="btn-wl-export-json" title="Salva Watchlist, note e confronto in un file .json da inviare a un collega">Esporta .JSON</button>
+            <button class="btn btn-outline btn-sm" id="btn-wl-import-json" title="Carica un file .json ricevuto da un collega">Importa .JSON</button>
+            <input type="file" id="wl-import-file" accept=".json,application/json" style="display:none;" />
+            <button class="btn btn-outline btn-sm" id="btn-wl-clear">Svuota</button>
+          </div>
+        </div>
+        <p class="card-sub" style="margin-bottom:10px;">Clicca la stella <strong>&#9733;</strong> su qualsiasi comune (in Esploratore o nella Scheda) per aggiungerlo qui e scrivere note operative. Tutto resta salvato localmente sul tuo PC e viene incluso nel Dossier Word/PDF.</p>
+        <div id="wl-content"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: DOSSIER VERIFICATI & GUIDA ==================== -->
+    <section id="tab-dossiers" class="view-section">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>I 24 casi nazionali verificati al Livello 2B (Corte dei Conti, COSFEL/Viminale, atti locali)</span>
+          <div class="seg-control" id="dossier-filter-ctrl">
+            <button class="seg-btn active" data-cat="all">Tutti (24)</button>
+            <button class="seg-btn" data-cat="confermato">Confermati (11)</button>
+            <button class="seg-btn" data-cat="sommerso">Casi Sommersi (7)</button>
+            <button class="seg-btn" data-cat="spiegato">Spiegati / Contesto (6)</button>
+          </div>
+        </div>
+        <p class="section-intro" style="margin-bottom:14px;"><strong>Cosa sono i Dossier Verificati (Livello 2B):</strong> sono <strong>24 comuni prioritari</strong> che abbiamo già riscontrato manualmente su atti ufficiali della <strong>Corte dei Conti</strong>, decreti <strong>Viminale/COSFEL</strong> e delibere comunali, suddivisi in: <strong>Confermati</strong> (crisi o dissesto reale accertato), <strong>Casi Sommersi</strong> (comuni gravi mai finiti in dissesto formale) e <strong>Spiegati</strong> (anomalie contabili chiarite dagli atti). Clicca qualsiasi scheda per aprire l'audit completo.</p>
+        <div class="dossier-grid" id="dossier-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Glossario &amp; Guida in italiano semplice — Cosa significa ogni indicatore, come leggerlo ed evitare falsi positivi</span>
+        </div>
+        <div id="guide-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: I TUOI REPORT (STUDIO EDITORIALE COMPONIBILE) ==================== -->
+    <section id="tab-reports" class="view-section">
+      <div class="rep-studio">
+        <aside class="card rep-sidebar">
+          <div class="rep-side-head">
+            <div>
+              <h3 style="margin:0; font-size:15px; color:var(--navy-900);">I tuoi Report</h3>
+              <div class="card-sub">Salvati automaticamente sul tuo browser</div>
+            </div>
+            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-new">+ Nuovo</button>
+          </div>
+          <div class="rep-list" id="rep-list"></div>
+          <div class="rep-side-foot">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-export-json" title="Salva tutti i tuoi report in un file .json condivisibile">Esporta .JSON</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-import-json" title="Importa report da un file .json">Importa .JSON</button>
+            <input type="file" id="rep-import-file" accept=".json,application/json" style="display:none;" />
+          </div>
+        </aside>
+
+        <div class="rep-main" id="rep-main"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER LEGALE, LICENZE OPEN DATA & RETTIFICHE ==================== -->
+  <footer class="legal-footer">
+    <div class="legal-footer-inner">
+      <div class="legal-footer-copy">
+        <strong>Osservatorio Spesa Pubblica Italia</strong> — Progetto indipendente di ricerca e trasparenza civica basato esclusivamente su Open Data pubblici ufficiali.
+        <span>Gli indicatori elaborati (bilanci SIOPE, tempi/debiti PCC, statistiche gare ANAC) sono segnali statistici descrittivi e <strong>non costituiscono accertamento di illeciti né giudizi di responsabilità</strong>: ogni dato va sempre riscontrato sugli atti originali dell'ente.</span>
+        <span class="legal-sources">Fonti &amp; Licenze: Banca d'Italia SIOPE (2017–2026*) · MEF-RGS PCC &amp; BDAP-MOP · ANAC BDNCP Open Data 2019–2026 (licenza <strong>CC BY 4.0</strong>) · ISTAT (CC BY 4.0) · Corte dei Conti. Nessun dato di persone fisiche pubblicato (GDPR).</span>
+      </div>
+      <div class="legal-footer-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-legal">Note Legali, Privacy &amp; Licenze</button>
+        <a class="btn btn-outline btn-sm" href="https://github.com/Jacoposchenetti/osservatorio-spesa-pubblica/issues/new?title=Richiesta+di+rettifica+o+segnalazione+dati" target="_blank" rel="noopener">Segnala errore / Rettifica &nearr;</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODALE NOTE LEGALI, GDPR & DIRITTO DI RETTIFICA ==================== -->
+  <div class="rep-modal-backdrop" id="legal-modal-backdrop" style="display:none;">
+    <div class="rep-modal" style="max-width:660px;" role="dialog" aria-modal="true" aria-labelledby="legal-modal-heading">
+      <div class="rep-modal-head">
+        <div>
+          <div class="viz-kicker">TRASPARENZA · LICENZE OPEN DATA · CONFORMITÀ GDPR</div>
+          <h3 id="legal-modal-heading" style="margin:2px 0 0; font-size:17px; color:var(--navy-900);">Note Legali, Metodologia, Privacy e Rettifiche</h3>
+        </div>
+        <button type="button" class="drawer-close" id="legal-modal-close" title="Chiudi (Esc)" style="color:var(--navy-900); background:#f1f5f9;">&times;</button>
+      </div>
+      <div class="rep-modal-body legal-modal-text">
+        <h4>1. Natura del progetto e limiti degli indicatori statistici</h4>
+        <p><strong>Osservatorio Spesa Pubblica Italia</strong> è un progetto civico e di ricerca indipendente senza scopo di lucro che aggrega e visualizza esclusivamente banche dati pubbliche ufficiali. Gli indicatori calcolati (fidi di tesoreria, opacità contabile, ritardi PCC, affidamenti diretti ripetuti, gare a offerente unico, concentrazione fornitori, somme urgenze e varianti) rappresentano esclusivamente <strong>segnali statistici descrittivi</strong> elaborati secondo metodologie pubbliche (es. standard europei Opentender). Essi <strong>non costituiscono accuse, denunce né accertamenti di irregolarità o illeciti</strong>: scostamenti elevati possono avere spiegazioni tecniche, contabili, emergenziali o di mercato del tutto legittime e vanno sempre verificati sulle delibere e determine originali dell'ente.</p>
+
+        <h4>2. Fonti ufficiali e attribuzione licenze Open Data</h4>
+        <ul>
+          <li><strong>ANAC — Banca Dati Nazionale dei Contratti Pubblici (BDNCP 2019–2026):</strong> dati rilasciati in licenza aperta <em>Creative Commons Attribution 4.0 International (CC BY 4.0)</em>. Ogni singolo affidamento linka direttamente alla scheda CIG ufficiale su <code>dati.anticorruzione.it</code>.</li>
+          <li><strong>Banca d'Italia — SIOPE (2017–2026*):</strong> incassi e pagamenti degli enti territoriali e sanitari (dati pubblici ufficiali di finanza pubblica).</li>
+          <li><strong>MEF — Ragioneria Generale dello Stato (PCC e BDAP-MOP):</strong> tempi medi di pagamento/ritardo, stock debito commerciale scaduto e monitoraggio opere pubbliche.</li>
+          <li><strong>ISTAT:</strong> confini amministrativi e anagrafiche territoriali (licenza <em>CC BY 4.0</em>).</li>
+        </ul>
+        <p>Eventuali anomalie di inserimento o importi fuori scala originati nelle banche dati ufficiali sono riflessi fedelmente dalle fonti primarie senza alterazioni e sono evidenziati a scopo di controllo qualità.</p>
+
+        <h4>3. Privacy e conformità GDPR (Regolamento UE 2016/679)</h4>
+        <p>Il sito elabora esclusivamente dati relativi a <strong>pubbliche amministrazioni</strong> e a <strong>persone giuridiche</strong> (società, cooperative, consorzi identificati da P.IVA a 11 cifre). I nominativi e i Codici Fiscali a 16 caratteri riferiti a <strong>persone fisiche o ditte individuali</strong> sono oscurati e non sono memorizzati né pubblicati nei dataset dell'applicazione; resta consultabile il solo codice pubblico di gara (CIG) sul portale ufficiale ANAC. Il sito è 100% statico, non utilizza cookie di profilazione né servizi di tracciamento o analisi comportamentale (i Report personalizzati e la Watchlist restano esclusivamente nel <code>localStorage</code> del browser dell'utente).</p>
+
+        <h4>4. Diritto di rettifica, precisazione e segnalazione errori</h4>
+        <p>Qualora un ente pubblico, un operatore economico o un cittadino rilevi un dato inesatto, non aggiornato o ritenga necessaria una precisazione o rettifica, può inviare una segnalazione immediata indicando codice ISTAT, P.IVA o CIG attraverso il canale pubblico dedicato:</p>
+        <p style="margin-top:8px;">
+          <a class="btn btn-docx btn-sm" href="https://github.com/Jacoposchenetti/osservatorio-spesa-pubblica/issues/new?title=Richiesta+di+rettifica+o+segnalazione+dati" target="_blank" rel="noopener">Apri richiesta di rettifica / segnalazione su GitHub &nearr;</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE AGGIUNGI A REPORT ==================== -->
+  <div class="rep-modal-backdrop" id="rep-modal-backdrop" style="display:none;">
+    <div class="rep-modal" role="dialog" aria-modal="true" aria-labelledby="rep-modal-heading">
+      <div class="rep-modal-head">
+        <div>
+          <div class="viz-kicker" id="rep-modal-badge">PACCHETTO DATI</div>
+          <h3 id="rep-modal-heading" style="margin:2px 0 0; font-size:17px; color:var(--navy-900);">Aggiungi a un Report</h3>
+        </div>
+        <button type="button" class="drawer-close" id="rep-modal-close" title="Chiudi (Esc)" style="color:var(--navy-900); background:#f1f5f9;">&times;</button>
+      </div>
+      <div class="rep-modal-body">
+        <div class="rep-modal-preview" id="rep-modal-preview"></div>
+
+        <div class="rep-field">
+          <label for="rep-modal-title-in">Titolo della sezione nel report</label>
+          <input type="text" id="rep-modal-title-in" />
+        </div>
+        <div class="rep-field">
+          <label for="rep-modal-note-in">Commento / nota d'indagine (opzionale — modificabile anche dopo)</label>
+          <textarea id="rep-modal-note-in" rows="2" placeholder="Es. Evidenza anomala nella provincia di Roma su affidamenti diretti..."></textarea>
+        </div>
+
+        <div class="rep-modal-section-lbl">Scegli un report esistente</div>
+        <div class="rep-picker-list" id="rep-picker-list"></div>
+
+        <div class="rep-modal-section-lbl" style="margin-top:14px;">Oppure crea un nuovo report e aggiungi subito</div>
+        <div class="rep-new-inline">
+          <input type="text" id="rep-modal-new-name" placeholder="Es. Dossier Sanità Lazio 2019–2026" />
+          <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-modal-create">+ Crea e aggiungi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OVER SCHEDA COMUNE ==================== -->
+  <div class="drawer-backdrop" id="drawer-backdrop">
+    <aside class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <div>
+          <h2 id="dr-title">Comune</h2>
+          <div class="meta" id="dr-meta"></div>
+          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;" id="dr-badges"></div>
+        </div>
+        <button class="drawer-close" id="dr-close" title="Chiudi (Esc)">&times;</button>
+      </div>
+      <div class="drawer-actions">
+        <button class="btn-add-rep btn-add-rep-lg" id="dr-btn-report" title="Aggiungi questa Scheda Comune (dati + grafici) a un tuo Report">+ Aggiungi a Report</button>
+        <button class="btn btn-outline btn-sm btn-star" id="dr-btn-star" title="Salva nella Watchlist">&#9734; Watchlist</button>
+        <button class="btn btn-outline btn-sm btn-cmp" id="dr-btn-cmp" title="Aggiungi al Confronto affiancato">&#8644; Confronta</button>
+        <button class="btn btn-docx btn-sm" id="dr-btn-docx">Scheda .DOCX</button>
+        <button class="btn btn-pdf btn-sm" id="dr-btn-pdf">Scheda .PDF</button>
+      </div>
+      <div class="drawer-actions" style="background:#fff; padding-top:7px; padding-bottom:7px;">
+        <span style="font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase;">Fonti ufficiali:</span>
+        <div class="ext-links" id="dr-ext-links"></div>
+      </div>
+      <div class="drawer-body" id="dr-body"></div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Offline bundled dependencies & data -->
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="lib/jspdf.plugin.autotable.min.js"></script>
+  <script src="lib/docx_export.js"></script>
+  <script src="geo.js"></script>
+  <script src="data.js"></script>
+  <script src="history.js"></script>
+  <script src="extras.js"></script>
+  <script src="anac_radar.js"></script>
+  <script src="public_finance.js"></script>
+  <script src="sectors.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

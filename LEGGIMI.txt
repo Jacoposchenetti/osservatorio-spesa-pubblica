@@ -1,0 +1,32 @@
+======================================================================
+OSSERVATORIO SPESA PUBBLICA & APPALTI ITALIA (2017-2026)
+SIOPE Banca d'Italia + MEF-RGS PCC + ANAC BDNCP + BDAP-MOP + Lean 4
+======================================================================
+
+COME APRIRLO (nessuna installazione richiesta):
+1. Estrai l'intera cartella dello ZIP sul tuo computer.
+2. Fai doppio clic su "index.html" (si apre nel browser: Chrome, Edge, Firefox, Safari).
+3. Funziona al 100% anche OFFLINE (bilanci 2017-2025 di 7.896 comuni,
+   tempi e debiti commerciali PCC MEF-RGS, Radar Appalti ANAC BDNCP su
+   tutti gli enti pubblici italiani, grafici ed export .DOCX/.PDF/.CSV/.JSON).
+
+COSA PUOI FARE:
+- Mappa & Bilanci (7.896 Comuni, 2017..2025 + Play time-lapse):
+  * 13 proxy di gravita' (TUEL art. 222/204, opacita' SIOPE, contenziosi,
+    PCC ritardi/debiti fornitori, salti improvvisi, picco dicembre,
+    recidiva >= 4/9 anni, Red flag Appalti ANAC RF1-RF6, errori ANAC)
+  * Vista esplorativa "EUR/abitante" su Comuni, Province e Regioni
+- Radar Appalti (ANAC BDNCP 2025-2026 — TUTTI gli enti pubblici italiani):
+  * Copre Comuni, Regioni, ASL/Sanita', USR/Ricostruzione, Ministeri,
+    Province, Universita' e Partecipate su 6 red flag anticorruzione
+    (frazionamenti sotto soglia RF1, offerente unico RF2, monopolio
+    fornitore RF3, somma urgenza RF4, varianti RF5, bandi lampo RF6)
+  * 4 viste: Enti Pubblici, Frazionamenti RF1, Ricerca Imprese / P.IVA,
+    Singoli Bandi Sospetti (con link diretto al CIG ANAC) + export .DOCX/.PDF
+- Scheda Comune (clicca qualsiasi comune):
+  * Cronologia 2017-2025, PCC MEF, Radar Appalti ANAC Livello 3,
+    Spese 9 categorie + Entrate 7 fonti (Autonomia %) + Curva mensile,
+    6 link diretti alle fonti ufficiali, teoremi Lean 4, note personali
+- Confronto & Watchlist:
+  * Confronto affiancato 2-4 comuni + Watchlist con note salvate nel
+    browser, Dossier Word/PDF su misura e condivisione team .JSON.
