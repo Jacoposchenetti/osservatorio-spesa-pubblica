@@ -32,7 +32,7 @@
 
       <div class="global-search-wrap">
         <span class="search-ico">&#128269;</span>
-        <input id="global-search" class="global-search" type="text" placeholder="Cerca qualsiasi comune, provincia o CF..." autocomplete="off" />
+        <input id="global-search" class="global-search" type="text" placeholder="Cerca Comune, ASL, Impresa/P.IVA, CUP o CIG..." autocomplete="off" />
         <div id="global-dropdown" class="search-dropdown"></div>
       </div>
 
@@ -51,27 +51,27 @@
     <section class="quickstart-banner" id="quickstart-banner">
       <div class="quickstart-head">
         <div>
-          <h3>Benvenuto nell'Osservatorio Spesa Pubblica &amp; Appalti Italia — Come funziona in 30 secondi</h3>
-          <span class="card-sub">Tutti i dati sono ufficiali (Banca d'Italia SIOPE, MEF-RGS PCC, ANAC BDNCP, BDAP-MOP). Clicca una scheda qui sotto per andare subito alla sezione, oppure clicca <strong>?</strong> su qualsiasi indicatore per leggerlo in italiano semplice.</span>
+          <h3>Cosa vuoi controllare oggi? — Percorsi rapidi in 1 clic (oppure usa la Ricerca Universale in alto)</h3>
+          <span class="card-sub">Dati ufficiali SIOPE, MEF-RGS PCC, ANAC BDNCP, MEF Partecipate, MEF IRPEF, OpenCoesione UE, SOSE OpenCivitas, ISPRA &amp; Viminale.</span>
         </div>
         <button class="btn btn-outline btn-sm" id="btn-close-qs" title="Nascondi (puoi riaprirla dal tasto ? Guida in alto)">Nascondi &times;</button>
       </div>
       <div class="qs-grid">
-        <div class="qs-step" data-jump="overview">
-          <div><span class="qs-num">1</span><strong>Mappa &amp; Bilanci (7.896 Comuni)</strong></div>
-          <p>Accendi uno o più <strong>campanelli d'allarme</strong> (fidi bancari scoperti, spese opache, debiti ai fornitori, contenziosi) o passa alla vista <strong>€/abitante</strong>. Usa <strong>2017–2025</strong> e <strong>Play</strong> per vedere i cambiamenti nel tempo.</p>
+        <div class="qs-step" data-jump="explorer" data-jump-esv="fiscal">
+          <div><span class="qs-num">1</span><strong>Il mio Comune (Bilancio, Tasse &amp; Servizi)</strong></div>
+          <p>Controlla i <strong>7.896 Comuni</strong>: debiti PCC, opacità, Gemelli Statistici, <strong>Tasse IRPEF vs Qualità Servizi (SOSE + ISPRA)</strong>, Partecipate e <strong>Istanza FOIA</strong> con PEC pronta.</p>
         </div>
-        <div class="qs-step" data-jump="explorer">
-          <div><span class="qs-num">2</span><strong>Tabella Comuni &amp; Piste rapide</strong></div>
-          <p>Filtra per <strong>Regione, Provincia o dimensione</strong>, ordina cliccando le colonne oppure clicca una <strong>Pista rapida</strong> già pronta. Clicca qualsiasi riga per aprire la <strong>Scheda completa</strong> del Comune.</p>
+        <div class="qs-step" data-jump="appalti" data-jump-sv="entities">
+          <div><span class="qs-num">2</span><strong>La mia ASL, Regione o Ente Pubblico</strong></div>
+          <p>Esplora <strong>5,9M+ appalti ANAC (2019–2026)</strong>, debiti PCC sanitari/regionali, <strong>Galassia Partecipate TUSP</strong>, avanzamento <strong>PNRR</strong> e <strong>Fondi Europei OpenCoesione</strong>.</p>
         </div>
-        <div class="qs-step" data-jump="appalti">
-          <div><span class="qs-num">3</span><strong>Radar Appalti (TUTTI gli enti pubblici)</strong></div>
-          <p>Analizza <strong>oltre 5,4 milioni di appalti ANAC (2019–2026)</strong> di Comuni, ASL, Regioni, Ministeri, Ricostruzione e Partecipate: esplora <strong>affidamenti diretti ripetuti</strong>, <strong>gare a 1 solo offerente</strong>, <strong>somma urgenza</strong> e cerca per <strong>Ente o P.IVA</strong>.</p>
+        <div class="qs-step" data-jump="appalti" data-jump-sv="rigging">
+          <div><span class="qs-num">3</span><strong>Un'Impresa (P.IVA) &amp; Forense Appalti</strong></div>
+          <p>Apri il <strong>Dossier Unificato Impresa</strong> (appalti ANAC + <strong>Doppio Flusso UE</strong> + <strong>Grafo Relazioni</strong>) oppure analizza <strong>Concorrenza OCSE</strong>, <strong>Benford</strong>, <strong>Soglia 97–100%</strong> e <strong>CUP</strong>.</p>
         </div>
-        <div class="qs-step" data-jump="workspace">
-          <div><span class="qs-num">4</span><strong>Confronta, annota ed esporta Dossier</strong></div>
-          <p>Metti <strong>2–4 comuni fianco a fianco</strong>, clicca la stella <strong>&#9733;</strong> sui casi che stai studiando per scrivere <strong>note personali</strong>, condividi la ricerca in <strong>.JSON</strong> coi colleghi e scarica dossier <strong>Word (.docx) o PDF</strong>.</p>
+        <div class="qs-step" data-jump="appalti" data-jump-sv="sectors">
+          <div><span class="qs-num">4</span><strong>Un Settore Civico o un tuo Report</strong></div>
+          <p>Filtra <strong>12 materie civiche</strong> (es. <em>Sanità</em>, <em>Psicologia</em>, <em>Rifiuti</em>, <em>Edilizia</em>, <em>Informatica</em>), esporta grafici <strong>PNG 3&times;</strong> e componi dossier personalizzati in <strong>Word (.docx) o PDF</strong>.</p>
         </div>
       </div>
     </section>
@@ -236,7 +236,7 @@
               <button class="seg-btn active" data-esv="table">Tabella Comuni (7.896)</button>
               <button class="seg-btn" data-esv="peers">Gemelli Statistici (Z-score)</button>
               <button class="seg-btn" data-esv="elections">Ciclo Elettorale &amp; Commissariati</button>
-              <button class="seg-btn" data-esv="fiscal">Tasse vs Efficienza</button>
+              <button class="seg-btn" data-esv="fiscal">Tasse &amp; Servizi (SOSE/ISPRA)</button>
             </div>
             <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi i dati filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
             <button class="btn btn-outline btn-sm" id="btn-exp-csv">Esporta .CSV</button>
@@ -444,23 +444,33 @@
             <span>Radar Appalti &amp; Trasparenza — ANAC BDNCP 2019–2026 (8 anni · tutti gli enti pubblici)</span>
             <div class="card-sub">Comuni, Regioni, ASL/Sanità, USR/Ricostruzione, Ministeri, Province, Università e Partecipate · Analisi statistica CIG per CIG su 6 indicatori di concentrazione e concorrenza (standard europeo Opentender).</div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <div class="seg-control" id="anac-subview-ctrl">
-              <button class="seg-btn active" data-sv="entities">Appalti Enti (1.500)</button>
-              <button class="seg-btn" data-sv="macro">Bilanci &amp; Debiti ASL/Regioni/Enti</button>
-              <button class="seg-btn" data-sv="splits">Diretti Ripetuti (RF1)</button>
-              <button class="seg-btn" data-sv="sectors">Settori &amp; Materie (12)</button>
-              <button class="seg-btn" data-sv="suppliers">Imprese / P.IVA (800)</button>
-              <button class="seg-btn" data-sv="cases">Singoli Bandi (600 CIG)</button>
-              <button class="seg-btn" data-sv="econ">Effetto Soglia &amp; Ritardi</button>
-              <button class="seg-btn" data-sv="network">Grafo Relazioni</button>
-              <button class="seg-btn" data-sv="pnrr">Subappalti &amp; PNRR</button>
-              <button class="seg-btn" data-sv="rigging">Concorrenza &amp; Offerenti</button>
-              <button class="seg-btn" data-sv="partecipate">Galassia Partecipate</button>
-              <button class="seg-btn" data-sv="forensics">Benford, Soglie &amp; CUP</button>
-              <button class="seg-btn" data-sv="eurna">Fondi UE &amp; Doppio Flusso</button>
+          <div style="display:flex; flex-direction:column; gap:7px; width:100%; margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="anac-macro-bar" id="anac-macro-bar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span style="font-size:11px; font-weight:800; color:var(--subtle); text-transform:uppercase; margin-right:2px;">Area:</span>
+                <button type="button" class="preset-chip active" data-amgrp="core">1. Appalti &amp; Settori (5)</button>
+                <button type="button" class="preset-chip" data-amgrp="forensic">2. Forense &amp; Concorrenza (4)</button>
+                <button type="button" class="preset-chip" data-amgrp="eu">3. PNRR &amp; Fondi UE (2)</button>
+                <button type="button" class="preset-chip" data-amgrp="pa">4. Partecipate &amp; Bilanci PA (2)</button>
+                <button type="button" class="preset-chip" data-amgrp="all">Tutte (13)</button>
+              </div>
+              <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
             </div>
-            <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
+            <div class="seg-control" id="anac-subview-ctrl" style="flex-wrap:wrap;">
+              <button class="seg-btn active" data-sv="entities" data-mgrp="core">Appalti Enti (1.500)</button>
+              <button class="seg-btn" data-sv="splits" data-mgrp="core">Diretti Ripetuti (RF1)</button>
+              <button class="seg-btn" data-sv="sectors" data-mgrp="core">Settori &amp; Materie (12)</button>
+              <button class="seg-btn" data-sv="suppliers" data-mgrp="core">Imprese / P.IVA (800)</button>
+              <button class="seg-btn" data-sv="cases" data-mgrp="core">Singoli Bandi (600 CIG)</button>
+              <button class="seg-btn" data-sv="econ" data-mgrp="forensic">Effetto Soglia &amp; Ritardi</button>
+              <button class="seg-btn" data-sv="network" data-mgrp="forensic">Grafo Relazioni</button>
+              <button class="seg-btn" data-sv="rigging" data-mgrp="forensic">Concorrenza &amp; Offerenti</button>
+              <button class="seg-btn" data-sv="forensics" data-mgrp="forensic">Benford, Soglie &amp; CUP</button>
+              <button class="seg-btn" data-sv="pnrr" data-mgrp="eu">Subappalti &amp; PNRR</button>
+              <button class="seg-btn" data-sv="eurna" data-mgrp="eu">Fondi UE &amp; Doppio Flusso</button>
+              <button class="seg-btn" data-sv="partecipate" data-mgrp="pa">Galassia Partecipate</button>
+              <button class="seg-btn" data-sv="macro" data-mgrp="pa">Bilanci &amp; Debiti ASL/Regioni</button>
+            </div>
           </div>
         </div>
 
@@ -715,8 +725,9 @@
 
         <h4>4. Diritto di rettifica, precisazione e segnalazione errori</h4>
         <p>Qualora un ente pubblico, un operatore economico o un cittadino rilevi un dato inesatto, non aggiornato o ritenga necessaria una precisazione o rettifica, può inviare una segnalazione immediata indicando codice ISTAT, P.IVA o CIG attraverso il canale pubblico dedicato:</p>
-        <p style="margin-top:8px;">
+        <p style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
           <a class="btn btn-docx btn-sm" href="https://github.com/Jacoposchenetti/osservatorio-spesa-pubblica/issues/new?title=Richiesta+di+rettifica+o+segnalazione+dati" target="_blank" rel="noopener">Apri richiesta di rettifica / segnalazione su GitHub &nearr;</a>
+          <a class="btn btn-outline btn-sm" href="https://github.com/Jacoposchenetti/osservatorio-spesa-pubblica/blob/main/METHODOLOGY.md" target="_blank" rel="noopener">Nota Metodologica &amp; Data Dictionary &nearr;</a>
         </p>
       </div>
     </div>
@@ -851,6 +862,7 @@
   <script src="ipa_pec.js"></script>
   <script src="eu_cohesion.js"></script>
   <script src="fiscal_benchmark.js"></script>
+  <script src="services_outcome.js"></script>
   <script src="build_meta.js"></script>
   <script src="app.js"></script>
 </body>
