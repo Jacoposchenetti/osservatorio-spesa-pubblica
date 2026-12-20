@@ -61,9 +61,9 @@
           <div><span class="qs-num">1</span><strong>Il mio Comune (Bilancio, Tasse &amp; Servizi)</strong></div>
           <p>Controlla i <strong>7.896 Comuni</strong>: debiti PCC, opacità, Gemelli Statistici, <strong>Tasse IRPEF vs Qualità Servizi (SOSE + ISPRA)</strong>, Partecipate e <strong>Istanza FOIA</strong> con PEC pronta.</p>
         </div>
-        <div class="qs-step" data-jump="appalti" data-jump-sv="entities">
-          <div><span class="qs-num">2</span><strong>La mia ASL, Regione o Ente Pubblico</strong></div>
-          <p>Esplora <strong>5,9M+ appalti ANAC (2019–2026)</strong>, debiti PCC sanitari/regionali, <strong>Galassia Partecipate TUSP</strong>, avanzamento <strong>PNRR</strong> e <strong>Fondi Europei OpenCoesione</strong>.</p>
+        <div class="qs-step" data-jump="appalti" data-jump-sv="sanita">
+          <div><span class="qs-num">2</span><strong>Sanità Regionale, ASL &amp; Qualità LEA</strong></div>
+          <p>Confronta le <strong>21 Regioni/P.A.</strong> e <strong>204 ASL/Ospedali</strong>: punteggi <strong>NSG-LEA 2024</strong>, <strong>Mobilità (€ 5,15 Mld)</strong>, <strong>Gettonisti (3136)</strong>, <strong>Privato Accreditato</strong>, <strong>Malasanità (5597)</strong> e debiti PCC.</p>
         </div>
         <div class="qs-step" data-jump="appalti" data-jump-sv="rigging">
           <div><span class="qs-num">3</span><strong>Un'Impresa (P.IVA) &amp; Forense Appalti</strong></div>
@@ -451,8 +451,8 @@
                 <button type="button" class="preset-chip active" data-amgrp="core">1. Appalti &amp; Settori (5)</button>
                 <button type="button" class="preset-chip" data-amgrp="forensic">2. Forense &amp; Concorrenza (4)</button>
                 <button type="button" class="preset-chip" data-amgrp="eu">3. PNRR &amp; Fondi UE (2)</button>
-                <button type="button" class="preset-chip" data-amgrp="pa">4. Partecipate &amp; Bilanci PA (2)</button>
-                <button type="button" class="preset-chip" data-amgrp="all">Tutte (13)</button>
+                <button type="button" class="preset-chip" data-amgrp="pa">4. Sanità, Partecipate &amp; PA (3)</button>
+                <button type="button" class="preset-chip" data-amgrp="all">Tutte (14)</button>
               </div>
               <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
             </div>
@@ -468,6 +468,7 @@
               <button class="seg-btn" data-sv="forensics" data-mgrp="forensic">Benford, Soglie &amp; CUP</button>
               <button class="seg-btn" data-sv="pnrr" data-mgrp="eu">Subappalti &amp; PNRR</button>
               <button class="seg-btn" data-sv="eurna" data-mgrp="eu">Fondi UE &amp; Doppio Flusso</button>
+              <button class="seg-btn" data-sv="sanita" data-mgrp="pa">Sanità Regionale &amp; LEA (21 · 204 ASL)</button>
               <button class="seg-btn" data-sv="partecipate" data-mgrp="pa">Galassia Partecipate</button>
               <button class="seg-btn" data-sv="macro" data-mgrp="pa">Bilanci &amp; Debiti ASL/Regioni</button>
             </div>
@@ -863,6 +864,7 @@
   <script src="eu_cohesion.js"></script>
   <script src="fiscal_benchmark.js"></script>
   <script src="services_outcome.js"></script>
+  <script src="sanita_lea.js"></script>
   <script src="build_meta.js"></script>
   <script src="app.js"></script>
 </body>

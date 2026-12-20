@@ -17,6 +17,7 @@
 | **EU Structural & Cohesion Funds** | **OpenCoesione** (PCM / Dipartimento Politiche di Coesione) | 2014–2020 & 2021–2027 | 1.395M projects (`progetti_esteso` + `beneficiari`), 255 Double-Flow legal entities |
 | **Local Taxation & Income** | **MEF Dipartimento Finanze** (IRPEF Declarations) | Tax Year 2024 | 7,896/7,896 municipalities matched |
 | **Real Service Quality (Outcome)** | **ISPRA Catasto Nazionale Rifiuti** + **MEF/SOSE OpenCivitas** | ISPRA 2025 · SOSE 2023 | 7,779/7,896 municipalities (ISPRA RD% & kg/ab.) · 6,545 RSO municipalities (SOSE 4 functions) |
+| **Regional Healthcare & LEA** | **Ministry of Health (NSG-LEA & Mobility)** + **SIOPE `SAN`** + **PCC** | 2019–2025 (SIOPE) · 2023–2024 (LEA/Mob.) | 21 Regions / Autonomous Provinces · 204 active SSN provider entities (ASL, Hospitals, Policlinici, IRCCS) |
 | **Elections & Commissioners** | **Ministry of Interior DAIT** (Anagrafe Amministratori Locali) | 2017–2026 | Electoral dates + active extraordinary commissioners (art. 141/143 TUEL) |
 | **Institutional PEC Directory** | **AgID IndicePA (iPA)** | Current | 9,237 verified institutional PEC addresses (100% municipality coverage) for FOIA generation |
 
@@ -61,6 +62,10 @@ Computed over **71,084 competitive multi-bidder tenders** (`≥ 2` distinct bidd
 - **Local Fiscal Effort vs Service Outcome:**
   - *Fiscal Effort (%)* = Municipal own taxes per capita (SIOPE `IMU + TARI + Addizionale IRPEF`) divided by municipal median declared IRPEF income (MEF Finanze 2024).
   - *Real Service Quality:* Combines **ISPRA 2025** separate waste collection rate (`% RD`, legal target `65%`) and `kg/inhabitant` with **MEF/SOSE OpenCivitas 2023** official `COORD_OUT` (`1–10` output quality score) and `FL_SPESA_PIU_OUT_MENO` (`Spende+ / Servizi−` quadrant) across 4 core municipal functions (General Administration, Local Police, Waste Management, Roads & Mobility).
+
+### 2.6 Regional Healthcare (SSN), ASL/Hospitals & NSG-LEA Quality
+- **SIOPE `SAN` Provider Cash Breakdown (2019–2025):** Isolates active healthcare provider entities (`ASL`, `AZ_OSPEDALIERE`, `POLICLINICI_UN`, `GESTIONI_IRCCS`, regional health agencies — excluding `REG_GEST_SAN` pass-through transfers, treasury advance repayments `8100`, and intra-SSN transfers `4107–4110` to avoid double-counting). Tracks annual trends and entity-level spending for Personnel (`11xx–15xx`), Pharmaceuticals & Medical Devices (`2101–2112`), Accredited Private Healthcare (`3109/3112/3115/3118/3121/3124/3127/3130/3133`, including Private Residential Psychiatry `3121`), External Medical Contractors / *"Gettonisti"* (`3136`), Self-Insured Malpractice Settlements (`5597`), and Late-Payment / Treasury Interest (`5304 + 5306`), cross-linked via 11-digit CF with **MEF-RGS PCC** overdue debts and **ANAC BDNCP**.
+- **NSG-LEA & Interregional Mobility (21 Regions / Autonomous Provinces):** Integrates official Ministry of Health **Nuovo Sistema di Garanzia (NSG-LEA 2023 & 2024)** scores across all 3 statutory macro-areas (*Prevenzione*, *Distrettuale*, *Ospedaliera*; compliance threshold `≥ 60/100` in all three without compensation), **Piano di Rientro** status (7 Regions), and **2023 Interregional Healthcare Mobility** net balances (`€ 5.15B` total flows).
 
 ---
 

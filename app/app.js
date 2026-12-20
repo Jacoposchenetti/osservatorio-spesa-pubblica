@@ -18,6 +18,7 @@
   const EU_COH = window.EU_COHESION || { meta: {}, regions: [], themes: [], attuatori: [], stalled: [], doubleFlow: [] };
   const FISCAL_BENCH = window.FISCAL_BENCH || { meta: {}, regions: [], topQuad: [], scatter: [], byId: {} };
   const SRV_OUT = window.SERVICES_OUTCOME || { meta: {}, regions: [], topIneff: [], byId: {} };
+  const SAN_LEA = window.SANITA_LEA || { meta: {}, yearly: [], regions: [], entities: [] };
   let currentFoiaCtx = null;
   const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
   const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
@@ -435,6 +436,9 @@
     anacEuTbl: 'eu_double',
     anacEuC1Mode: 'reg',
     anacEuC2Mode: 'themes',
+    anacSanTbl: 'san_reg',
+    anacSanC1Mode: 'lea_mob',
+    anacSanC2Mode: 'trend',
     anacPage: 1,
     compareIds: loadLocalJson('obc_compare_v1', []),
     watchlist: loadLocalJson('obc_watchlist_v1', {}), // { id: { note: '', addedAt: ts } }
@@ -949,6 +953,8 @@
   let euThemeChart = null;
   let fiscalScatterChart = null;
   let fiscalRegChart = null;
+  let sanC1Chart = null;
+  let sanC2Chart = null;
 
   // =========================================================================
   // Editorial 2x Retina PNG Exporter (charts + Italy map with header/footer)
@@ -1445,7 +1451,13 @@
       let metricUnit = '€ M';
       let titleTxt = 'Top 10 nella selezione corrente';
       let barClr = '#1e3a8a';
-      if (sv === 'eurna') {
+      if (sv === 'sanita') {
+        const srows = getFilteredSanRows('san_asl').slice().sort((a, b) => (b.gett + b.ris) - (a.gett + a.ris)).slice(0, 10);
+        titleTxt = 'Top 10 ASL/Ospedali · Gettonisti (3136) + Risarcimenti (5597)';
+        metricUnit = '€ M';
+        barClr = '#dc2626';
+        items = srows.map(x => ({ lbl: x.n.slice(0, 24), val: +((x.gett + x.ris) / 1e6).toFixed(1), full: `${x.n} (${x.r}): Gettonisti ${fmtEur(x.gett)} + Risarcimenti ${fmtEur(x.ris)} · Debito PCC ${x.deb ? fmtEur(x.deb) : 'n/d'}` }));
+      } else if (sv === 'eurna') {
         const erows = getFilteredEuRows('eu_double').slice(0, 10);
         titleTxt = 'Top 10 Doppio Flusso · Fondi UE OpenCoesione (€ M)';
         metricUnit = '€ M';
@@ -7516,17 +7528,395 @@
     }
   }
 
+  // =========================================================================
+  // 10h. Sanità Regionale, ASL/Ospedali & Qualità NSG-LEA (2019–2025)
+  // =========================================================================
+  function sanRegMatch(itemReg, selReg) {
+    if (!selReg) return true;
+    if (itemReg === selReg) return true;
+    if (selReg === 'TRENTINO-ALTO ADIGE' && (itemReg === 'P.A. BOLZANO' || itemReg === 'P.A. TRENTO')) return true;
+    return false;
+  }
+
+  function getFilteredSanRows(tk) {
+    const rg = state.anacReg;
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    if (tk === 'san_reg') {
+      const base = (SAN_LEA.regions || []).filter(x => {
+        if (!sanRegMatch(x.r, rg)) return false;
+        if (q && !(`${x.r} ${x.pdr ? 'piano rientro' : ''}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      return applyAnacSort('san_reg', base);
+    }
+    if (tk === 'san_focus') {
+      const base = (SAN_LEA.entities || []).filter(x => {
+        if (!sanRegMatch(x.r, rg)) return false;
+        if (q && !(`${x.n} ${x.cf} ${x.r} ${x.t} ${x.pr}`).toLowerCase().includes(q)) return false;
+        return (x.gett >= 1_000_000) || (x.ris >= 1_000_000) || (x.psic >= 5_000_000) || (x.mora >= 500_000);
+      }).sort((a, b) => (b.gett + b.ris + b.mora) - (a.gett + a.ris + a.mora));
+      return applyAnacSort('san_focus', base);
+    }
+    const base = (SAN_LEA.entities || []).filter(x => {
+      if (!sanRegMatch(x.r, rg)) return false;
+      if (q && !(`${x.n} ${x.cf} ${x.r} ${x.t} ${x.pr}`).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return applyAnacSort('san_asl', base);
+  }
+
+  function openSanEntityDrawer(e) {
+    if (!e) return;
+    state.currentDrawerMuni = null;
+    state.currentDrawerAnac = null;
+    ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    const foiaBtn = document.getElementById('dr-btn-foia');
+    if (foiaBtn) {
+      foiaBtn.style.display = '';
+      foiaBtn.onclick = () => openFoiaModal({
+        entityName: e.n, cf: e.cf || '', region: e.r || '',
+        topic: `Spesa sanitaria SIOPE 2025 (${fmtEur(e.op25)}), gettonisti/interinali sanitari (${fmtEur(e.gett)}), risarcimenti danni (${fmtEur(e.ris)}) e debiti fornitori PCC (${e.deb != null ? fmtEur(e.deb) : 'n/d'})`
+      });
+    }
+    const radMatch = e.cf ? (RADAR.entities || []).find(x => x.cf === e.cf) : null;
+    const regObj = (SAN_LEA.regions || []).find(x => x.r === e.r);
+    document.getElementById('dr-title').textContent = e.n;
+    document.getElementById('dr-meta').textContent = `${e.t} · ${e.r}${e.pr ? ' (' + e.pr + ')' : ''} · CF: ${e.cf || '—'} · SIOPE Sanità 2025 + PCC + ANAC`;
+
+    const badges = [
+      `<span class="badge b-navy">Spesa Operativa 2025: ${fmtEur(e.op25)}</span>`,
+      e.privP >= 22 ? `<span class="badge b-amber">Privato Accreditato: ${e.privP}%</span>` : `<span class="badge b-slate">Privato Accr.: ${e.privP}%</span>`,
+      e.gett >= 3_000_000 ? `<span class="badge b-red">Gettonisti 3136: ${fmtEur(e.gett)}</span>` : '',
+      e.ris >= 3_000_000 ? `<span class="badge b-red">Risarcimenti 5597: ${fmtEur(e.ris)}</span>` : '',
+      e.tmr != null && e.tmr >= 15 ? `<span class="badge b-red">PCC: +${e.tmr} gg</span>` : '',
+      regObj && regObj.pdr ? `<span class="badge b-purple">Regione in Piano di Rientro</span>` : ''
+    ].filter(Boolean).join(' ');
+    document.getElementById('dr-badges').innerHTML = badges;
+
+    document.getElementById('dr-ext-links').innerHTML = `
+      <a class="ext-link" href="https://soldipubblici.gov.it/it/ricerca" target="_blank" rel="noopener">SoldiPubblici SIOPE &nearr;</a>
+      ${e.cf ? `<a class="ext-link" href="https://dati.anticorruzione.it/superset/dashboard/appalti/?native_filters_key=&cf=${encodeURIComponent(e.cf)}" target="_blank" rel="noopener">ANAC BDNCP &nearr;</a>` : ''}
+      ${radMatch ? `<button type="button" class="btn btn-outline btn-sm" id="dr-san-open-anac" style="padding:2px 8px;font-size:11px;border-color:#0284c7;color:#0284c7;font-weight:700;">Apri Scheda Appalti ANAC &rarr;</button>` : ''}
+    `;
+
+    const pct = v => e.op25 > 0 ? (100 * v / e.op25).toFixed(1) + '%' : '0%';
+    document.getElementById('dr-body').innerHTML = `
+      <div class="section-intro" style="margin-bottom:0;">
+        <strong>Radiografia Azienda Sanitaria SSN (SIOPE Banca d'Italia 2025 + MEF PCC + ANAC):</strong> scomposizione reale per cassa di personale, farmaci/dispositivi, sanità privata accreditata, gettonisti (<code>3136</code>), psichiatria privata (<code>3121</code>), risarcimenti autoassicurati (<code>5597</code>) e debiti commerciali.
+      </div>
+      <div class="diag-grid">
+        <div class="diag-card"><div class="diag-title">Personale Dipendente SSN</div><div class="diag-val">${fmtEur(e.pers)}</div><div class="diag-sub">${pct(e.pers)} della spesa operativa (cod. 11xx–15xx)</div></div>
+        <div class="diag-card"><div class="diag-title">Farmaci &amp; Dispositivi Medici</div><div class="diag-val">${fmtEur(e.farm)}</div><div class="diag-sub">${pct(e.farm)} della spesa operativa (cod. 2101–2112)</div></div>
+        <div class="diag-card ${e.privP >= 25 ? 'alert' : ''}"><div class="diag-title">Sanità Privata Accreditata</div><div class="diag-val">${fmtEur(e.priv)} (${e.privP}%)</div><div class="diag-sub">Ospedaliera, specialistica, riab., socio-san. · Psichiatria priv. 3121: <strong>${fmtEur(e.psic)}</strong></div></div>
+        <div class="diag-card ${e.gett >= 3_000_000 ? 'alert' : 'ok'}"><div class="diag-title">Gettonisti &amp; Interinale Sanitario (3136)</div><div class="diag-val">${fmtEur(e.gett)}</div><div class="diag-sub">${e.gettP}% del costo personale${e.gettD21 != null ? ` · Var. vs 2021: <strong>${e.gettD21 >= 0 ? '+' : ''}${e.gettD21}%</strong>` : ''}</div></div>
+        <div class="diag-card ${e.ris >= 3_000_000 ? 'alert' : 'ok'}"><div class="diag-title">Risarcimenti Autoassicurati / Malasanità (5597)</div><div class="diag-val">${fmtEur(e.ris)}</div><div class="diag-sub">Interessi mora / anticipazioni (5304+5306): <strong>${fmtEur(e.mora)}</strong></div></div>
+        <div class="diag-card ${e.tmr != null && e.tmr >= 15 ? 'alert' : 'ok'}"><div class="diag-title">Pagamenti &amp; Debito Fornitori (PCC 2025)</div><div class="diag-val">${e.tmr != null ? (e.tmr >= 0 ? '+' : '') + e.tmr + ' gg' : 'Dato n/d'}</div><div class="diag-sub">Debito scaduto 31/12/25: <strong>${e.deb != null ? fmtEur(e.deb) : 'n/d'}</strong> · Investimenti 2025: ${fmtEur(e.inv)}</div></div>
+        <div class="diag-card" style="grid-column:span 2;"><div class="diag-title">Appalti Pubblici ANAC (2019–2026) &amp; Contesto Regionale LEA 2024</div>
+          <div class="diag-val">${e.aEur > 0 ? `${fmtEur(e.aEur)} (${fmtInt(e.aCnt)} CIG · ${e.aDir}% diretti · Score ${e.aSc})` : 'Non presente nei top 1.500 ANAC'}</div>
+          <div class="diag-sub">${regObj ? `Regione ${escHtml(regObj.r)}: NSG-LEA 2024 <strong>Prev. ${regObj.l24[0]} · Dist. ${regObj.l24[1]} · Osp. ${regObj.l24[2]}</strong> (${regObj.ok24 ? 'Adempiente' : 'Sotto soglia 60'}) · Mobilità 2023: <strong>${regObj.mobM >= 0 ? '+' : ''}${regObj.mobM} M€ (${regObj.mobPc >= 0 ? '+' : ''}${regObj.mobPc} €/ab.)</strong>` : ''}</div>
+        </div>
+      </div>
+    `;
+    const btnA = document.getElementById('dr-san-open-anac');
+    if (btnA && radMatch) {
+      btnA.onclick = () => openAnacEntityDrawer(radMatch);
+    }
+    document.getElementById('drawer-backdrop').classList.add('open');
+  }
+
+  function renderSanitaLeaView(slot) {
+    const M = SAN_LEA.meta || {};
+    const rg = state.anacReg;
+    const tk = state.anacSanTbl || 'san_reg';
+    const c1m = state.anacSanC1Mode || 'lea_mob';
+    const c2m = state.anacSanC2Mode || 'trend';
+
+    const matchedRegs = (SAN_LEA.regions || []).filter(x => sanRegMatch(x.r, rg));
+    const scopeLbl = rg || 'Tutta Italia (21 Regioni / P.A.)';
+    const kLea = matchedRegs.length ? (matchedRegs.reduce((a, x) => a + x.leaAvg, 0) / matchedRegs.length).toFixed(1) : (M.leaAvg24 || 0);
+    const kOk = matchedRegs.filter(x => x.ok24 === 1).length;
+    const kMob = matchedRegs.reduce((a, x) => a + x.mobM, 0);
+    const kPriv = matchedRegs.reduce((a, x) => a + x.privM, 0);
+    const kGett = matchedRegs.reduce((a, x) => a + x.gettM, 0);
+    const kRis = matchedRegs.reduce((a, x) => a + x.risM, 0);
+    const kDeb = matchedRegs.reduce((a, x) => a + x.debM, 0);
+
+    const rows = getFilteredSanRows(tk);
+    let tblHtml = '';
+    if (tk === 'san_reg') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('san_reg', 'r', 'Regione / P.A.')}${thS('san_reg', 'ok24', 'Esito LEA 2024')}
+          ${thS('san_reg', 'leaAvg', 'Media LEA', 'num')}<th>Prev / Dist / Osp</th>
+          ${thS('san_reg', 'mobM', 'Mobilità 2023 (€M)', 'num')}${thS('san_reg', 'mobPc', 'Mob. €/ab.', 'num')}
+          ${thS('san_reg', 'opPc', 'Spesa SSN €/ab.', 'num')}${thS('san_reg', 'privP', 'Priv. Accr. %', 'num')}
+          ${thS('san_reg', 'gettM', 'Gettonisti 3136', 'num')}${thS('san_reg', 'risM', 'Risarc. 5597', 'num')}
+          ${thS('san_reg', 'debM', 'Deb. PCC 2025', 'num')}
+        </tr></thead>
+        <tbody>${rows.map(x => {
+          const scoreSpan = v => `<span style="color:${v < 60 ? 'var(--danger)' : (v >= 85 ? '#059669' : '#334155')}; font-weight:${v < 60 ? '800' : '600'};">${v}</span>`;
+          return `<tr data-san-reg="${escHtml(x.r)}" style="cursor:pointer;" title="Clicca per esplorare le ASL e gli Ospedali di ${escHtml(x.r)}">
+            <td><strong>${escHtml(x.r)}</strong>${x.pdr ? ' <span class="badge b-purple" title="Regione in Piano di Rientro sanitario">Piano Rientro</span>' : ''}</td>
+            <td><span class="badge ${x.ok24 ? 'b-green' : 'b-red'}">${x.ok24 ? 'Adempiente' : 'Sotto soglia &lt;60'}</span></td>
+            <td class="num"><strong>${x.leaAvg.toFixed(1)}</strong> <span style="font-size:10.5px;color:${x.leaDelta >= 0 ? '#059669' : 'var(--danger)'};">(${x.leaDelta >= 0 ? '+' : ''}${x.leaDelta})</span></td>
+            <td style="font-size:11.5px; white-space:nowrap;">${scoreSpan(x.l24[0])} · ${scoreSpan(x.l24[1])} · ${scoreSpan(x.l24[2])}</td>
+            <td class="num" style="color:${x.mobM >= 0 ? '#059669' : 'var(--danger)'}; font-weight:700;">${x.mobM >= 0 ? '+' : ''}${x.mobM.toFixed(1)} M€</td>
+            <td class="num" style="color:${x.mobPc >= 0 ? '#059669' : 'var(--danger)'};">${x.mobPc >= 0 ? '+' : ''}€ ${x.mobPc.toFixed(0)}</td>
+            <td class="num">€ ${fmtInt(x.opPc)}</td>
+            <td class="num" style="font-weight:${x.privP >= 22 ? '700' : '400'};">${x.privP.toFixed(1)}%</td>
+            <td class="num">€ ${x.gettM.toFixed(1)} M</td>
+            <td class="num">€ ${x.risM.toFixed(1)} M</td>
+            <td class="num" style="color:${x.debM >= 200 ? 'var(--danger)' : 'inherit'}; font-weight:${x.debM >= 200 ? '700' : '400'};">€ ${fmtInt(Math.round(x.debM))} M</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+    } else if (tk === 'san_focus') {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('san_focus', 'n', 'Azienda Sanitaria (ASL / Ospedale / IRCCS)')}${thS('san_focus', 'r', 'Regione')}
+          ${thS('san_focus', 'gett', 'Gettonisti 3136', 'num')}${thS('san_focus', 'gettD21', 'Var. 21→25', 'num')}
+          ${thS('san_focus', 'ris', 'Risarc. Malas. 5597', 'num')}${thS('san_focus', 'mora', 'Inter. Mora', 'num')}
+          ${thS('san_focus', 'psic', 'Psichiatria Priv. 3121', 'num')}${thS('san_focus', 'tmr', 'Rit. PCC', 'num')}
+          ${thS('san_focus', 'sc', 'Indice Tens.', 'num')}
+        </tr></thead>
+        <tbody>${rows.slice(0, 80).map((x, i) => `<tr data-san-idx="${i}" style="cursor:pointer;">
+          <td><strong>${escHtml(x.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(x.t)} · CF ${escHtml(x.cf || '—')}</span></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num" style="color:${x.gett >= 5e6 ? 'var(--danger)' : 'inherit'}; font-weight:${x.gett >= 5e6 ? '700' : '400'};">${fmtEur(x.gett)}</td>
+          <td class="num" style="color:${x.gettD21 != null && x.gettD21 > 50 ? 'var(--danger)' : 'var(--muted)'};">${x.gettD21 != null ? (x.gettD21 >= 0 ? '+' : '') + x.gettD21 + '%' : '—'}</td>
+          <td class="num" style="color:${x.ris >= 5e6 ? 'var(--danger)' : 'inherit'}; font-weight:${x.ris >= 5e6 ? '700' : '400'};">${fmtEur(x.ris)}</td>
+          <td class="num">${x.mora >= 10000 ? fmtEur(x.mora) : '—'}</td>
+          <td class="num">${x.psic >= 10000 ? fmtEur(x.psic) : '—'}</td>
+          <td class="num" style="color:${x.tmr != null && x.tmr >= 15 ? 'var(--danger)' : 'inherit'};">${x.tmr != null ? (x.tmr >= 0 ? '+' : '') + x.tmr + ' gg' : '—'}</td>
+          <td class="num"><span class="badge ${x.sc >= 5 ? 'b-red' : (x.sc >= 2.5 ? 'b-amber' : 'b-slate')}">${x.sc.toFixed(1)}/10</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      tblHtml = `<div class="table-wrap"><table class="data-tbl">
+        <thead><tr>
+          ${thS('san_asl', 'n', 'Azienda Sanitaria (ASL / Ospedale / IRCCS)')}${thS('san_asl', 'r', 'Regione')}
+          ${thS('san_asl', 'op25', 'Spesa SIOPE 2025', 'num')}${thS('san_asl', 'pers', 'Personale', 'num')}
+          ${thS('san_asl', 'farm', 'Farmaci+Disp.', 'num')}${thS('san_asl', 'privP', 'Priv. Accr. %', 'num')}
+          ${thS('san_asl', 'gett', 'Gettonisti 3136', 'num')}${thS('san_asl', 'ris', 'Risarc. 5597', 'num')}
+          ${thS('san_asl', 'tmr', 'PCC gg', 'num')}${thS('san_asl', 'deb', 'Debito PCC', 'num')}
+          ${thS('san_asl', 'sc', 'Tensione', 'num')}
+        </tr></thead>
+        <tbody>${rows.slice(0, 100).map((x, i) => `<tr data-san-idx="${i}" style="cursor:pointer;">
+          <td><strong>${escHtml(x.n)}</strong><br/><span style="font-size:10.5px;color:var(--subtle);">${escHtml(x.t)} · CF ${escHtml(x.cf || '—')}</span></td>
+          <td>${escHtml(x.r)}</td>
+          <td class="num"><strong>${fmtEur(x.op25)}</strong></td>
+          <td class="num">${fmtEur(x.pers)}</td>
+          <td class="num">${fmtEur(x.farm)}</td>
+          <td class="num" style="font-weight:${x.privP >= 22 ? '700' : '400'};">${x.privP.toFixed(1)}%</td>
+          <td class="num" style="color:${x.gett >= 5e6 ? 'var(--danger)' : 'inherit'};">${x.gett >= 10000 ? fmtEur(x.gett) : '—'}</td>
+          <td class="num" style="color:${x.ris >= 5e6 ? 'var(--danger)' : 'inherit'};">${x.ris >= 10000 ? fmtEur(x.ris) : '—'}</td>
+          <td class="num" style="color:${x.tmr != null && x.tmr >= 15 ? 'var(--danger)' : 'inherit'};">${x.tmr != null ? (x.tmr >= 0 ? '+' : '') + x.tmr + ' gg' : '—'}</td>
+          <td class="num" style="color:${x.deb != null && x.deb >= 50e6 ? 'var(--danger)' : 'inherit'}; font-weight:${x.deb != null && x.deb >= 50e6 ? '700' : '400'};">${x.deb != null ? fmtEur(x.deb) : '—'}</td>
+          <td class="num"><span class="badge ${x.sc >= 5 ? 'b-red' : (x.sc >= 2.5 ? 'b-amber' : 'b-slate')}">${x.sc.toFixed(1)}</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Qualità NSG-LEA 2024 (${escHtml(scopeLbl)})</div><div class="kpi-val" style="color:var(--navy-900);">${kLea}/100</div><div class="kpi-sub">Adempienti: <strong>${kOk}/${matchedRegs.length}</strong> (soglia &ge;60 su Prev/Dist/Osp · ${M.pdrCount || 7} Piani Rientro)</div></div>
+        <div class="kpi-card"><div class="kpi-label">${rg ? 'Saldo Mobilità Sanitaria 2023' : 'Mobilità Sanitaria Interregionale'}</div><div class="kpi-val" style="color:${rg ? (kMob >= 0 ? '#059669' : 'var(--danger)') : '#0284c7'};">${rg ? ((kMob >= 0 ? '+' : '') + kMob.toFixed(1) + ' M€') : ('€ ' + (M.mobTotalMld || 5.15).toFixed(2) + ' Mld')}</div><div class="kpi-sub">95,1% saldo attivo in Lom/ER/Ven · 78,2% passivo in 6 reg. Centro-Sud</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sanità Privata Accreditata (2025)</div><div class="kpi-val" style="color:#0f766e;">${kPriv >= 1000 ? '€ ' + (kPriv / 1000).toFixed(2) + ' Mld' : '€ ' + kPriv.toFixed(1) + ' M'}</div><div class="kpi-sub">SIOPE ASL/Ospedali (di cui Psichiatria priv. 3121: € ${(M.psic25Mln || 0).toFixed(0)} M)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Gettonisti (3136) &amp; Malasanità (5597)</div><div class="kpi-val" style="color:var(--danger);">€ ${kGett.toFixed(0)} M / € ${kRis.toFixed(0)} M</div><div class="kpi-sub">Interinale sanitario +33% dal 2023 · Risarcimenti quasi raddoppiati dal 2019</div></div>
+        <div class="kpi-card"><div class="kpi-label">Debito Fornitori PCC Sanità (2025)</div><div class="kpi-val" style="color:var(--warn);">${kDeb >= 1000 ? '€ ' + (kDeb / 1000).toFixed(2) + ' Mld' : '€ ' + fmtInt(Math.round(kDeb)) + ' M'}</div><div class="kpi-sub">204 ASL/Ospedali/IRCCS · Interessi mora/ant. SIOPE: € ${(M.mora25Mln || 0).toFixed(0)} M</div></div>
+      </div>
+
+      <div class="viz-grid-2" style="margin-bottom:14px;">
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">MINISTERO DELLA SALUTE NSG-LEA 2024 + MOBILITÀ SANITARIA 2023 · 21 REGIONI &amp; P.A.</div>
+              <div class="viz-title" id="san-c1-title">${c1m === 'scatter' ? 'Qualità LEA 2024 (Media) vs Fuga Pazienti / Mobilità (€/ab.)' : 'Punteggi NSG-LEA 2024 (Media) & Saldo Mobilità Sanitaria (€/ab.)'}</div>
+              <div class="viz-sub" id="san-c1-sub">${c1m === 'scatter' ? 'Correlazione diretta tra punteggi LEA più bassi e saldi passivi di mobilità sanitaria (fuga pazienti).' : 'Barre = Media LEA 2024 (soglia 60/100 in tutte 3 le aree), Linea = Saldo Mobilità €/abitante.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="san-c1-mode" class="viz-select" aria-label="Vista grafico LEA">
+                <option value="lea_mob" ${c1m === 'lea_mob' ? 'selected' : ''}>LEA &amp; Mobilità (21 Reg.)</option>
+                <option value="scatter" ${c1m === 'scatter' ? 'selected' : ''}>Scatter LEA vs Mobilità</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="sanC1" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="sanC1" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:270px;"><canvas id="san-c1-chart"></canvas></div>
+        </div>
+
+        <div class="viz-card">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">BANCA D'ITALIA SIOPE SANITÀ 2019–2025 · 204 ASL, OSPEDALI &amp; IRCCS</div>
+              <div class="viz-title" id="san-c2-title">${c2m === 'priv_reg' ? 'Incidenza Sanità Privata Accreditata (%) & Gettonisti (€/ab.) per Regione' : 'Trend 2019–2025: Gettonisti (3136) & Risarcimenti Malasanità (5597)'}</div>
+              <div class="viz-sub" id="san-c2-sub">${c2m === 'priv_reg' ? 'Barre = Quota % spesa ASL verso cliniche/strutture private accreditate (2025), Linea = Gettonisti €/ab.' : 'Flussi di cassa nazionali SIOPE (€ Milioni): nuova impennata gettonisti post-2023 e raddoppio risarcimenti.'}</div>
+            </div>
+            <div class="viz-actions">
+              <select id="san-c2-mode" class="viz-select" aria-label="Vista grafico SIOPE Sanità">
+                <option value="trend" ${c2m === 'trend' ? 'selected' : ''}>Trend 2019–25 (Gett. &amp; Risarc.)</option>
+                <option value="priv_reg" ${c2m === 'priv_reg' ? 'selected' : ''}>Privato Accr. &amp; Gett. per Regione</option>
+              </select>
+              <button type="button" class="btn-png" data-dl-chart="sanC2" title="Scarica infografica PNG">&#8595; PNG</button>
+              <button type="button" class="btn-add-rep" data-rep-chart="sanC2" title="Aggiungi a un tuo Report">+ Report</button>
+            </div>
+          </div>
+          <div class="viz-canvas-wrap" style="height:270px;"><canvas id="san-c2-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div class="seg-control" id="san-tbl-ctrl">
+          <button type="button" class="seg-btn ${tk === 'san_reg' ? 'active' : ''}" data-sk="san_reg">21 Regioni &amp; P.A. — LEA &amp; Mobilità (${getFilteredSanRows('san_reg').length})</button>
+          <button type="button" class="seg-btn ${tk === 'san_asl' ? 'active' : ''}" data-sk="san_asl">ASL, Ospedali &amp; IRCCS (${getFilteredSanRows('san_asl').length})</button>
+          <button type="button" class="seg-btn ${tk === 'san_focus' ? 'active' : ''}" data-sk="san_focus">Focus Gettonisti, Malasanità &amp; Psichiatria (${getFilteredSanRows('san_focus').length})</button>
+        </div>
+        <span style="font-size:11.5px; color:var(--muted);">${tk === 'san_reg' ? 'Clicca una Regione per filtrarne le ASL/Ospedali' : 'Clicca un\'Azienda Sanitaria per la radiografia completa + FOIA'}</span>
+      </div>
+
+      ${tblHtml}`;
+
+    const c1Sel = document.getElementById('san-c1-mode');
+    if (c1Sel) c1Sel.onchange = () => { state.anacSanC1Mode = c1Sel.value; renderAppaltiTab(); };
+    const c2Sel = document.getElementById('san-c2-mode');
+    if (c2Sel) c2Sel.onchange = () => { state.anacSanC2Mode = c2Sel.value; renderAppaltiTab(); };
+    slot.querySelectorAll('#san-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacSanTbl = b.dataset.sk; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('tbody tr[data-san-reg]').forEach(tr => {
+      tr.onclick = () => {
+        const picked = tr.dataset.sanReg;
+        const ddVal = (picked === 'P.A. BOLZANO' || picked === 'P.A. TRENTO') ? 'TRENTINO-ALTO ADIGE' : picked;
+        state.anacReg = ddVal;
+        const rSel = document.getElementById('anac-reg');
+        if (rSel) rSel.value = ddVal;
+        state.anacSanTbl = 'san_asl';
+        renderAppaltiTab();
+      };
+    });
+    slot.querySelectorAll('tbody tr[data-san-idx]').forEach(tr => {
+      tr.onclick = () => openSanEntityDrawer(rows[Number(tr.dataset.sanIdx)]);
+    });
+    bindAnacSortHeaders(slot);
+
+    // Chart 1: NSG-LEA vs Mobility
+    const c1 = document.getElementById('san-c1-chart');
+    if (c1) {
+      if (sanC1Chart) sanC1Chart.destroy();
+      const regs = (SAN_LEA.regions || []).slice().sort((a, b) => b.leaAvg - a.leaAvg);
+      if (c1m === 'scatter') {
+        const byA = { N: [], C: [], S: [] };
+        for (const r of regs) (byA[r.area] || byA.S).push({ x: r.leaAvg, y: r.mobPc, _r: r });
+        sanC1Chart = new Chart(c1.getContext('2d'), {
+          type: 'scatter',
+          data: {
+            datasets: [
+              { label: 'Nord', data: byA.N, backgroundColor: '#0284c7', pointRadius: 6 },
+              { label: 'Centro', data: byA.C, backgroundColor: '#d97706', pointRadius: 6 },
+              { label: 'Sud & Isole', data: byA.S, backgroundColor: '#dc2626', pointRadius: 6 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10.5 } } },
+              tooltip: { callbacks: { label: ctx => { const r = ctx.raw?._r; return r ? `${r.r}: Media LEA ${r.leaAvg} (${r.l24.join('/')}) · Mobilità ${r.mobPc >= 0 ? '+' : ''}€${r.mobPc}/ab. (${r.mobM >= 0 ? '+' : ''}${r.mobM}M€)` : ''; } } }
+            },
+            scales: {
+              x: { min: 55, max: 100, title: { display: true, text: 'Punteggio Medio NSG-LEA 2024 (0–100)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y: { title: { display: true, text: 'Saldo Mobilità Sanitaria 2023 (€/abitante)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } }
+            }
+          }
+        });
+      } else {
+        sanC1Chart = new Chart(c1.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.').replace('VALLE D\'AOSTA', 'V. AOSTA')),
+            datasets: [
+              { label: 'Media NSG-LEA 2024', data: regs.map(x => x.leaAvg), backgroundColor: regs.map(x => sanRegMatch(x.r, rg) && rg ? '#0b1f3a' : (x.ok24 ? '#0f766e' : '#dc2626')), borderRadius: 4, yAxisID: 'y', order: 2 },
+              { type: 'line', label: 'Saldo Mobilità (€/ab.)', data: regs.map(x => x.mobPc), borderColor: '#0284c7', backgroundColor: '#ffffff', borderWidth: 2.3, pointRadius: 3.5, tension: 0.2, yAxisID: 'y1', order: 1 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: { size: 8.5 }, maxRotation: 50 } },
+              y: { beginAtZero: true, max: 100, position: 'left', title: { display: true, text: 'LEA /100', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { position: 'right', title: { display: true, text: 'Mobilità €/ab.', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      }
+    }
+
+    // Chart 2: SIOPE 2019–2025 Trend OR Regional Private Share + Gettonisti
+    const c2 = document.getElementById('san-c2-chart');
+    if (c2) {
+      if (sanC2Chart) sanC2Chart.destroy();
+      if (c2m === 'priv_reg') {
+        const regs = (SAN_LEA.regions || []).slice().sort((a, b) => b.privP - a.privP);
+        sanC2Chart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: regs.map(x => x.r.replace('FRIULI-VENEZIA GIULIA', 'FRIULI-VG').replace('EMILIA-ROMAGNA', 'EMILIA-ROM.').replace('VALLE D\'AOSTA', 'V. AOSTA')),
+            datasets: [
+              { label: 'Privato Accreditato (% spesa ASL)', data: regs.map(x => x.privP), backgroundColor: regs.map(x => sanRegMatch(x.r, rg) && rg ? '#0b1f3a' : '#7c3aed'), borderRadius: 4, yAxisID: 'y', order: 2 },
+              { type: 'line', label: 'Gettonisti 3136 (€/ab.)', data: regs.map(x => x.gettPc), borderColor: '#dc2626', backgroundColor: '#ffffff', borderWidth: 2.3, pointRadius: 3.5, tension: 0.2, yAxisID: 'y1', order: 1 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: { size: 8.5 }, maxRotation: 50 } },
+              y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Privato Accr. %', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Gettonisti €/ab.', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      } else {
+        const yrs = SAN_LEA.yearly || [];
+        sanC2Chart = new Chart(c2.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: yrs.map(x => String(x.y)),
+            datasets: [
+              { label: 'Gettonisti / Interinali 3136 (€ M)', data: yrs.map(x => x.gett), backgroundColor: '#dc2626', borderRadius: 4, order: 2 },
+              { label: 'Risarcimenti Malasanità 5597 (€ M)', data: yrs.map(x => x.risarc), backgroundColor: '#d97706', borderRadius: 4, order: 2 },
+              { type: 'line', label: 'Privato Accreditato (€ Mld)', data: yrs.map(x => x.priv), borderColor: '#0f766e', backgroundColor: '#ffffff', borderWidth: 2.5, pointRadius: 4, tension: 0.25, yAxisID: 'y1', order: 1 }
+            ]
+          },
+          options: {
+            devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, position: 'left', title: { display: true, text: '€ Milioni (Gett. / Risarc.)', font: { size: 10, weight: '700' } }, grid: { color: '#f1f5f9' } },
+              y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Privato Accr. (€ Mld)', font: { size: 10, weight: '700' } }, grid: { drawOnChartArea: false } }
+            }
+          }
+        });
+      }
+    }
+  }
+
   function renderAppaltiTab() {
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna') ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita') ? 'none' : '';
     document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
     if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
     const chipsEl = document.getElementById('anac-active-chips');
-    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna') {
+    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita') {
       if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
     } else {
       renderAnacTaxonomyUI();
@@ -7551,7 +7941,8 @@
       rigging: `<strong>Screen Concorrenza &amp; Offerenti (Standard OCSE / AGCM su ANAC Partecipanti 2019–2026):</strong> analizza esclusivamente <strong>gare competitive multi-offerente (&ge; 2 offerenti indipendenti, &ge; € 40k)</strong> escludendo affidamenti diretti, Convenzioni/AQ e partner RTI/ausiliari. Evidenzia <strong>co-partecipazioni asimmetriche</strong> (<em>cover bidding</em>), <strong>rotazione tra concorrenti</strong> e <strong>tassi di vittoria statisticamente anomali</strong> (confronto con attesa <code>1/k</code>, <code>p &lt; 0,001</code>). <em>Sono indicatori statistici descrittivi, non accertamenti di intese o illeciti.</em>`,
       partecipate: `<strong>Galassia Partecipate (MEF Dipartimento dell'Economia / Tesoro · Censimento 2023 + incrocio ANAC):</strong> mappa <strong>53.656 partecipazioni</strong> di <strong>8.360 PA</strong> (7.085 Comuni) in <strong>7.979 società</strong> e applica i parametri di legge <strong>TUSP (D.Lgs. 175/2016 art. 20 co. 2)</strong>: perdite in &ge; 4 esercizi su 5 (lett. e), patrimonio netto negativo, società attive con 0 dipendenti o più amministratori che dipendenti (lett. b), liquidazioni e incrocio diretto con gli appalti ANAC.`,
       forensics: `<strong>Audit Forense — Legge di Benford, Soglia Chirurgica (97–100%) &amp; Aggregazione CUP (ANAC 2019–2026):</strong> applica il test matematico di <strong>Benford (MAD Nigrini)</strong> sulla 1ª cifra degli importi, isola gli affidamenti diretti negli ultimi 3% prima del tetto legale (<em>€ 135,8–140k</em> servizi, <em>€ 145,5–150k</em> lavori) e ricompone l'<strong>intero costo di un'opera tramite il CUP</strong> per scovare progetti spezzettati in molteplici affidamenti diretti.`,
-      eurna: `<strong>Fondi Europei OpenCoesione (2014–2027) &amp; Doppio Flusso Pubblico (UE + ANAC):</strong> monitora l'assorbimento reale (pagamenti/finanziamenti) dei fondi FESR, FSE, FSC e JTF per Regione, Tema e Soggetto Attuatore, evidenzia i <strong>grandi progetti UE (&ge; € 5M) lenti o fermi</strong> e incrocia per <strong>P.IVA</strong> (solo persone giuridiche, GDPR 0 CF) le imprese che ricevono <strong>sia fondi UE sia appalti pubblici ANAC</strong>.`
+      eurna: `<strong>Fondi Europei OpenCoesione (2014–2027) &amp; Doppio Flusso Pubblico (UE + ANAC):</strong> monitora l'assorbimento reale (pagamenti/finanziamenti) dei fondi FESR, FSE, FSC e JTF per Regione, Tema e Soggetto Attuatore, evidenzia i <strong>grandi progetti UE (&ge; € 5M) lenti o fermi</strong> e incrocia per <strong>P.IVA</strong> (solo persone giuridiche, GDPR 0 CF) le imprese che ricevono <strong>sia fondi UE sia appalti pubblici ANAC</strong>.`,
+      sanita: `<strong>Sanità Regionale, ASL &amp; Qualità LEA (Ministero della Salute NSG-LEA 2023–2024 + Mobilità € 5,15 Mld + SIOPE Sanità 2019–2025 + PCC):</strong> confronta le <strong>21 Regioni/P.A.</strong> (punteggi Prevenzione, Distrettuale, Ospedaliera, Piani di Rientro e saldi di fuga pazienti) e radiografa <strong>204 ASL, Ospedali e IRCCS</strong> voce per voce: personale, farmaci, <strong>sanità privata accreditata</strong>, <strong>gettonisti/interinali (cod. 3136)</strong>, <strong>risarcimenti malasanità (cod. 5597)</strong>, <strong>psichiatria privata (3121)</strong> e debiti fornitori PCC.`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -7594,6 +7985,11 @@
     }
     if (sv === 'eurna') {
       renderEuCohesionView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'sanita') {
+      renderSanitaLeaView(slot);
       renderAnacVisuals([]);
       return;
     }
@@ -7841,6 +8237,27 @@
           x.l1 > 0 ? fmtEur(x.l1) : (x.nacPct > 0 ? x.nacPct.toFixed(1) + '%' : '—'),
           x.anacMask ? rfLabelsText(x.anacMask) : '—'
         ])
+      };
+    }
+    if (sv === 'sanita') {
+      const tk = state.anacSanTbl || 'san_reg';
+      const srows = getFilteredSanRows(tk);
+      const fd = `Sezione: Sanità Regionale & LEA (${tk})` + (state.anacReg ? ` | Regione: ${state.anacReg}` : ' | 21 Regioni & P.A.') + (state.anacSearch ? ` | Ricerca: "${state.anacSearch}"` : '');
+      if (tk === 'san_reg') {
+        return {
+          title: 'Sanità Regionale & Qualità NSG-LEA 2024 — 21 Regioni & P.A. (Mobilità, SIOPE, PCC)',
+          filtersDesc: fd, filename: 'Sanita_Regionale_LEA_Mobilita',
+          headers: ['Regione / P.A.', 'Esito LEA 2024', 'Media LEA', 'Prev/Dist/Osp', 'Mobilità 2023 (€M)', 'Spesa SSN €/ab.', 'Priv. Accr. %', 'Gettonisti 3136', 'Risarc. 5597', 'Deb. PCC 2025'],
+          widths: [2000, 1200, 900, 1300, 1300, 1200, 1000, 1200, 1200, 1200],
+          rows: srows.map(x => [`${x.r}${x.pdr ? ' (PdR)' : ''}`, x.ok24 ? 'Adempiente' : 'Sotto soglia <60', x.leaAvg.toFixed(1), x.l24.join(' / '), `${x.mobM >= 0 ? '+' : ''}${x.mobM.toFixed(1)} M€`, `€ ${fmtInt(x.opPc)}`, `${x.privP.toFixed(1)}%`, `€ ${x.gettM.toFixed(1)} M`, `€ ${x.risM.toFixed(1)} M`, `€ ${fmtInt(Math.round(x.debM))} M`])
+        };
+      }
+      return {
+        title: tk === 'san_focus' ? 'Aziende Sanitarie SSN — Focus Gettonisti (3136), Malasanità (5597) & Psichiatria Privata' : 'Aziende Sanitarie SSN (ASL, Ospedali, IRCCS) — Bilanci SIOPE 2025 & Debiti PCC',
+        filtersDesc: fd, filename: tk === 'san_focus' ? 'Sanita_Focus_Gettonisti_Risarcimenti' : 'Sanita_ASL_Ospedali_SIOPE_PCC',
+        headers: ['Azienda Sanitaria', 'Regione', 'Spesa SIOPE 2025', 'Priv. Accr. %', 'Gettonisti 3136', 'Risarc. 5597', 'Psichiatria 3121', 'PCC gg', 'Debito PCC'],
+        widths: [3100, 1200, 1500, 1000, 1300, 1300, 1300, 900, 1500],
+        rows: srows.slice(0, 100).map(x => [x.n, x.r, fmtEur(x.op25), `${x.privP.toFixed(1)}%`, fmtEur(x.gett), fmtEur(x.ris), fmtEur(x.psic), x.tmr != null ? `${x.tmr >= 0 ? '+' : ''}${x.tmr} gg` : '—', x.deb != null ? fmtEur(x.deb) : '—'])
       };
     }
     if (sv === 'eurna') {
@@ -8945,7 +9362,7 @@
       entities: 'core', splits: 'core', sectors: 'core', suppliers: 'core', cases: 'core',
       econ: 'forensic', network: 'forensic', rigging: 'forensic', forensics: 'forensic',
       pnrr: 'eu', eurna: 'eu',
-      partecipate: 'pa', macro: 'pa'
+      sanita: 'pa', partecipate: 'pa', macro: 'pa'
     };
     window.syncAnacMacroGroup = function syncAnacMacroGroup(forcedGrp) {
       const grp = forcedGrp || ANAC_SV_TO_MGRP[state.anacSubView] || 'core';
@@ -9297,6 +9714,22 @@
           subtitle: document.getElementById('fisc-reg-sub')?.textContent || '',
           source: 'Fonte: MEF Dipartimento Finanze (IRPEF 2024) · Banca d\'Italia SIOPE · MEF-RGS PCC',
           filename: 'Osservatorio_Tasse_vs_Efficienza_Regioni'
+        });
+      } else if (key === 'sanC1') {
+        downloadEditorialPng(document.getElementById('san-c1-chart'), {
+          kicker: 'MINISTERO DELLA SALUTE NSG-LEA 2024 + MOBILITÀ SANITARIA 2023',
+          title: document.getElementById('san-c1-title')?.textContent || 'Qualità NSG-LEA 2024 & Mobilità Sanitaria',
+          subtitle: document.getElementById('san-c1-sub')?.textContent || '',
+          source: 'Fonte: Ministero della Salute (NSG-LEA 2023–2024 & Mobilità 2023) · Banca d\'Italia SIOPE',
+          filename: `Osservatorio_Sanita_LEA_${state.anacSanC1Mode}`
+        });
+      } else if (key === 'sanC2') {
+        downloadEditorialPng(document.getElementById('san-c2-chart'), {
+          kicker: 'BANCA D\'ITALIA SIOPE SANITÀ 2019–2025 · 204 ASL & OSPEDALI',
+          title: document.getElementById('san-c2-title')?.textContent || 'SIOPE Sanità: Gettonisti, Risarcimenti & Privato Accreditato',
+          subtitle: document.getElementById('san-c2-sub')?.textContent || '',
+          source: 'Fonte: Banca d\'Italia SIOPE (2019–2025) · MEF-RGS PCC',
+          filename: `Osservatorio_Sanita_SIOPE_${state.anacSanC2Mode}`
         });
       } else if (key === 'expDist') {
         downloadEditorialPng(document.getElementById('exp-dist-chart'), {
@@ -9700,6 +10133,26 @@
         source: 'MEF Dipartimento Finanze (IRPEF 2024) · SIOPE · MEF-RGS PCC'
       };
     }
+    if (key === 'sanC1') {
+      return {
+        canvas: document.getElementById('san-c1-chart'),
+        badge: 'Sanità Regionale · NSG-LEA',
+        kicker: 'MINISTERO DELLA SALUTE NSG-LEA 2024 + MOBILITÀ SANITARIA 2023',
+        title: document.getElementById('san-c1-title')?.textContent || 'Qualità NSG-LEA 2024 & Mobilità Sanitaria',
+        subtitle: document.getElementById('san-c1-sub')?.textContent || '',
+        source: 'Ministero della Salute (NSG-LEA 2023–2024 & Mobilità 2023) · SIOPE'
+      };
+    }
+    if (key === 'sanC2') {
+      return {
+        canvas: document.getElementById('san-c2-chart'),
+        badge: 'Sanità SSN · SIOPE 2019–25',
+        kicker: 'BANCA D\'ITALIA SIOPE SANITÀ 2019–2025 · 204 ASL & OSPEDALI',
+        title: document.getElementById('san-c2-title')?.textContent || 'SIOPE Sanità: Gettonisti, Risarcimenti & Privato Accreditato',
+        subtitle: document.getElementById('san-c2-sub')?.textContent || '',
+        source: 'Banca d\'Italia SIOPE (2019–2025) · MEF-RGS PCC'
+      };
+    }
     if (key === 'drHist') {
       const m = state.currentDrawerMuni;
       return {
@@ -9938,7 +10391,8 @@
       rigging: 'Screen OCSE · Concorrenza & Offerenti',
       partecipate: 'MEF Tesoro · Galassia Partecipate',
       forensics: 'Audit Forense · Benford, Soglie & CUP',
-      eurna: 'OpenCoesione · Fondi UE & Doppio Flusso'
+      eurna: 'OpenCoesione · Fondi UE & Doppio Flusso',
+      sanita: 'Sanità Regionale & Qualità NSG-LEA'
     };
     const kpis = [];
     if (state.anacSubView === 'sectors') {
