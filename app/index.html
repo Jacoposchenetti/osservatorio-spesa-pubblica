@@ -28,7 +28,7 @@
         <button class="nav-tab" data-tab="appalti">Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
         <button class="nav-tab" data-tab="workspace">Confronto<span class="tab-badge" id="ws-tab-badge">0</span></button>
         <button class="nav-tab" data-tab="dossiers">Dossier</button>
-        <button class="nav-tab" data-tab="tutorials">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">3</span></button>
+        <button class="nav-tab" data-tab="tutorials">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">9</span></button>
       </nav>
 
       <div class="global-search-wrap">
@@ -57,7 +57,7 @@
           <span class="card-sub">Dati ufficiali SIOPE, MEF-RGS PCC, ANAC BDNCP, MEF Partecipate, MEF IRPEF, OpenCoesione UE, SOSE OpenCivitas, ISPRA &amp; Viminale.</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button class="btn btn-docx btn-sm" id="btn-qs-tutorials" type="button" title="Guarda i 3 video tutorial guidati per Sanità, Comuni e Appalti">&#9654; Guarda i 3 Video Tutorial</button>
+          <button class="btn btn-docx btn-sm" id="btn-qs-tutorials" type="button" title="Guarda i 9 video tutorial guidati (3 Casi d'Uso + 6 Deep-Dive)">&#9654; Guarda i 9 Video Tutorial</button>
           <button class="btn btn-outline btn-sm" id="btn-close-qs" title="Nascondi (puoi riaprirla dal tasto ? Guida in alto)">Nascondi &times;</button>
         </div>
       </div>
@@ -701,29 +701,52 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 6: VIDEO TUTORIAL GUIDATI PER GRUPPI E CASI D'USO ==================== -->
+    <!-- ==================== TAB 6: VIDEO TUTORIAL (CASI D'USO + SEZIONI & FEATURE) ==================== -->
     <section id="tab-tutorials" class="view-section">
       <div class="tut-hero card">
         <div class="tut-hero-top">
           <div>
-            <div class="viz-kicker">VIDEO GUIDE PRATICHE · FULL HD 1080p · VOCE ITALIANA &amp; SOTTOTITOLI</div>
-            <h2 style="margin:4px 0 6px; font-size:22px; color:var(--navy-900);">Come usare l'Osservatorio: 3 percorsi guidati per gruppo di lavoro</h2>
-            <p class="card-sub" style="margin:0; max-width:860px; font-size:13.5px; line-height:1.5;">
-              Scegli il caso d'uso più vicino alla tua attività: <strong>Commissione Sanità &amp; Regioni</strong>, <strong>Consiglieri Comunali &amp; Circoli Territoriali</strong>, oppure <strong>Lavori Pubblici, Economia &amp; Vigilanza Civica</strong>. Clicca qualsiasi capitolo sotto il video per saltare al punto esatto, condividi il link diretto con il tuo gruppo oppure apri subito la sezione reale nell'app.
+            <div class="viz-kicker">ACCADEMIA VIDEO · FULL HD 1080p · VOCE ITALIANA &amp; SOTTOTITOLI SINCRONIZZATI</div>
+            <h2 style="margin:4px 0 6px; font-size:22px; color:var(--navy-900);">Video Tutorial dell'Osservatorio: Casi d'Uso &amp; Guida Completa alle Funzionalità</h2>
+            <p class="card-sub" style="margin:0; max-width:900px; font-size:13.5px; line-height:1.5;">
+              Nella parte superiore trovi i <strong>3 Casi d'Uso Pratici</strong> pensati per gruppi di lavoro (Sanità, Comuni, Appalti &amp; Vigilanza); nella parte inferiore trovi i <strong>6 Deep-Dive tecnici</strong> che spiegano nel dettaglio ogni singola sezione e funzionalità della piattaforma. Clicca qualsiasi scheda per avviare il video nel player qui sotto e saltare tra i capitoli.
             </p>
           </div>
           <div class="tut-hero-badges">
-            <span class="badge b-navy">3 Video · ~8 min totali</span>
-            <span class="badge b-slate">Dati reali 2017–2026</span>
+            <span class="badge b-navy">9 Video · ~19 min totali</span>
+            <span class="badge b-slate">3 Casi d'Uso + 6 Deep-Dive</span>
           </div>
         </div>
       </div>
 
-      <!-- Selector Cards (3 use-cases) -->
-      <div class="tut-cards-grid" id="tut-cards-grid"></div>
-
       <!-- Featured Theater Player + Interactive Chapters & Deep-Jump -->
-      <div class="card tut-theater-card" id="tut-theater-slot"></div>
+      <div class="card tut-theater-card" id="tut-theater-slot" style="margin-bottom:20px;"></div>
+
+      <!-- PARTE SUPERIORE: CASI D'USO PRATICI (3 VIDEO) -->
+      <div class="tut-group-section tut-group-usecases" id="tut-sec-usecases">
+        <div class="tut-group-head">
+          <div>
+            <span class="tut-group-kicker tut-k-blue">PARTE 1 · CASI D'USO PRATICI (PER GRUPPO DI LAVORO)</span>
+            <h3>Esempi reali dall'inizio alla fine per commissioni, circoli e redazioni</h3>
+            <p>Percorsi completi su dati reali: parti da una domanda concreta del tuo gruppo e arriva fino all'istanza FOIA con PEC o al dossier Word/PDF.</p>
+          </div>
+          <span class="badge b-navy">3 Video · ~8 min</span>
+        </div>
+        <div class="tut-cards-grid" id="tut-usecases-grid"></div>
+      </div>
+
+      <!-- PARTE INFERIORE: SINGOLE SEZIONI & FUNZIONALITÀ (6 DEEP-DIVE) -->
+      <div class="tut-group-section tut-group-features" id="tut-sec-features">
+        <div class="tut-group-head">
+          <div>
+            <span class="tut-group-kicker tut-k-teal">PARTE 2 · SINGOLE SEZIONI &amp; FUNZIONALITÀ IN DETTAGLIO</span>
+            <h3>Guida approfondita modulo per modulo su tutta la piattaforma</h3>
+            <p>Ogni scheda, filtro, grafico forense e strumento operativo spiegato nei dettagli: mappa 2017–2026, 14 indicatori, Gemelli Statistici, tassonomia ANAC, Benford, Grafo Relazioni, Partecipate TUSP, Fondi UE, BYOK e Studio Report.</p>
+          </div>
+          <span class="badge b-purple">6 Video · ~10,5 min</span>
+        </div>
+        <div class="tut-cards-grid" id="tut-features-grid"></div>
+      </div>
     </section>
   </main>
 
