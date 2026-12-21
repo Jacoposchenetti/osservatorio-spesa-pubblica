@@ -408,6 +408,8 @@
     anacMacroGrp: 'core', // 'core' | 'forensic' | 'eu' | 'pa' | 'all'
     dossierCat: 'all',
     currentDrawerMuni: null,
+    currentDrawerAnac: null,
+    currentDrawerSan: null,
     drawerHistMetric: 'l1',
     drawerFinTab: 'spend', // 'spend' | 'rev' | 'monthly'
     drawerSpendMode: 'pc', // 'pc' (€/ab vs peers) or 'eur' (totale €)
@@ -3435,6 +3437,7 @@
     });
     state.currentDrawerMuni = m;
     state.currentDrawerAnac = null;
+    state.currentDrawerSan = null;
     state.currentDrawerShare = { comune: m.ist || m.id };
     const yv = getYrView(m, state.year);
     const elInfo = PEERS_EL.elections ? PEERS_EL.elections[m.id] : null;
@@ -4753,6 +4756,7 @@
     if (e.cid) { openDrawerById(e.cid); return; }
     state.currentDrawerMuni = null;
     state.currentDrawerAnac = e;
+    state.currentDrawerSan = null;
     state.currentDrawerShare = e.cf ? { ente: e.cf } : null;
     ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
@@ -4832,6 +4836,7 @@
   function openAnacSupplierDrawer(s) {
     state.currentDrawerMuni = null;
     state.currentDrawerAnac = null;
+    state.currentDrawerSan = null;
     ['dr-btn-report', 'dr-btn-foia', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -7668,19 +7673,14 @@
     if (!e) return;
     state.currentDrawerMuni = null;
     state.currentDrawerAnac = null;
+    state.currentDrawerSan = e;
     state.currentDrawerShare = e.cf ? { asl: e.cf } : null;
     ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
     const foiaBtn = document.getElementById('dr-btn-foia');
-    if (foiaBtn) {
-      foiaBtn.style.display = '';
-      foiaBtn.onclick = () => openFoiaModal({
-        entityName: e.n, cf: e.cf || '', region: e.r || '',
-        topic: `Spesa sanitaria SIOPE 2025 (${fmtEur(e.op25)}), gettonisti/interinali sanitari (${fmtEur(e.gett)}), risarcimenti danni (${fmtEur(e.ris)}) e debiti fornitori PCC (${e.deb != null ? fmtEur(e.deb) : 'n/d'})`
-      });
-    }
+    if (foiaBtn) foiaBtn.style.display = '';
     const radMatch = e.cf ? (RADAR.entities || []).find(x => x.cf === e.cf) : null;
     const regObj = (SAN_LEA.regions || []).find(x => x.r === e.r);
     document.getElementById('dr-title').textContent = e.n;
@@ -8240,6 +8240,7 @@
     // If also present in ANAC_RADAR.entities, reuse full ANAC+PCC drawer and enrich!
     const anacEnt = RADAR.entities.find(e => e.cf === x.cf);
     state.currentDrawerMuni = null;
+    state.currentDrawerSan = null;
     state.currentDrawerShare = x.cf ? { ente: x.cf } : null;
     ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
@@ -11485,7 +11486,15 @@
             ente: e.n,
             cf: e.cf || '',
             defaultTpl: 'appalti',
-            details: `Con riferimento ai dati pubblici ANAC BDNCP (2019–2026) relativi a ${e.n} (C.F. ${e.cf}, ${fmtInt(e.cnt)} procedure per ${fmtEur(e.eur)}), in particolare agli indicatori: ${rfLabelsText(e.mask) || 'procedure di affidamento e varianti'}.`
+            details: `Con riferimento ai dati pubblici ANAC BDNCP (2017–2026) relativi a ${e.n} (C.F. ${e.cf}, ${fmtInt(e.cnt)} procedure per ${fmtEur(e.eur)}), in particolare agli indicatori: ${rfLabelsText(e.mask) || 'procedure di affidamento e varianti'}.`
+          });
+        } else if (state.currentDrawerSan) {
+          const e = state.currentDrawerSan;
+          openFoiaModal({
+            ente: e.n,
+            cf: e.cf || '',
+            defaultTpl: 'bilancio',
+            details: `Con riferimento ai dati pubblici ufficiali (Banca d'Italia SIOPE Sanità 2025 e MEF-RGS PCC) relativi a ${e.n} (${e.r}, C.F. ${e.cf || 'n/d'}), in particolare su spesa operativa (${fmtEur(e.op25)}), consulenze/interinali sanitari cod. 3136 (${fmtEur(e.gett)}), risarcimenti danni cod. 5597 (${fmtEur(e.ris)}) e debito fornitori PCC (${e.deb != null ? fmtEur(e.deb) : 'n/d'}).`
           });
         }
       };
