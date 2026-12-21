@@ -23,11 +23,12 @@
       </div>
 
       <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-tab="overview">Mappa &amp; Bilanci</button>
-        <button class="nav-tab" data-tab="explorer">Comuni (7.896)</button>
-        <button class="nav-tab" data-tab="appalti">Radar Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
-        <button class="nav-tab" data-tab="workspace">Confronto &amp; Watchlist<span class="tab-badge" id="ws-tab-badge">0</span></button>
-        <button class="nav-tab" data-tab="dossiers">Dossier &amp; Guida</button>
+        <button class="nav-tab active" data-tab="overview">Mappa</button>
+        <button class="nav-tab" data-tab="explorer">Comuni</button>
+        <button class="nav-tab" data-tab="appalti">Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
+        <button class="nav-tab" data-tab="workspace">Confronto<span class="tab-badge" id="ws-tab-badge">0</span></button>
+        <button class="nav-tab" data-tab="dossiers">Dossier</button>
+        <button class="nav-tab" data-tab="tutorials">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">3</span></button>
       </nav>
 
       <div class="global-search-wrap">
@@ -55,7 +56,10 @@
           <h3>Cosa vuoi controllare oggi? — Percorsi rapidi in 1 clic (oppure usa la Ricerca Universale in alto)</h3>
           <span class="card-sub">Dati ufficiali SIOPE, MEF-RGS PCC, ANAC BDNCP, MEF Partecipate, MEF IRPEF, OpenCoesione UE, SOSE OpenCivitas, ISPRA &amp; Viminale.</span>
         </div>
-        <button class="btn btn-outline btn-sm" id="btn-close-qs" title="Nascondi (puoi riaprirla dal tasto ? Guida in alto)">Nascondi &times;</button>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-docx btn-sm" id="btn-qs-tutorials" type="button" title="Guarda i 3 video tutorial guidati per Sanità, Comuni e Appalti">&#9654; Guarda i 3 Video Tutorial</button>
+          <button class="btn btn-outline btn-sm" id="btn-close-qs" title="Nascondi (puoi riaprirla dal tasto ? Guida in alto)">Nascondi &times;</button>
+        </div>
       </div>
       <div class="qs-grid">
         <div class="qs-step" data-jump="explorer" data-jump-esv="fiscal">
@@ -695,6 +699,31 @@
 
         <div class="rep-main" id="rep-main"></div>
       </div>
+    </section>
+
+    <!-- ==================== TAB 6: VIDEO TUTORIAL GUIDATI PER GRUPPI E CASI D'USO ==================== -->
+    <section id="tab-tutorials" class="view-section">
+      <div class="tut-hero card">
+        <div class="tut-hero-top">
+          <div>
+            <div class="viz-kicker">VIDEO GUIDE PRATICHE · FULL HD 1080p · VOCE ITALIANA &amp; SOTTOTITOLI</div>
+            <h2 style="margin:4px 0 6px; font-size:22px; color:var(--navy-900);">Come usare l'Osservatorio: 3 percorsi guidati per gruppo di lavoro</h2>
+            <p class="card-sub" style="margin:0; max-width:860px; font-size:13.5px; line-height:1.5;">
+              Scegli il caso d'uso più vicino alla tua attività: <strong>Commissione Sanità &amp; Regioni</strong>, <strong>Consiglieri Comunali &amp; Circoli Territoriali</strong>, oppure <strong>Lavori Pubblici, Economia &amp; Vigilanza Civica</strong>. Clicca qualsiasi capitolo sotto il video per saltare al punto esatto, condividi il link diretto con il tuo gruppo oppure apri subito la sezione reale nell'app.
+            </p>
+          </div>
+          <div class="tut-hero-badges">
+            <span class="badge b-navy">3 Video · ~8 min totali</span>
+            <span class="badge b-slate">Dati reali 2017–2026</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selector Cards (3 use-cases) -->
+      <div class="tut-cards-grid" id="tut-cards-grid"></div>
+
+      <!-- Featured Theater Player + Interactive Chapters & Deep-Jump -->
+      <div class="card tut-theater-card" id="tut-theater-slot"></div>
     </section>
   </main>
 

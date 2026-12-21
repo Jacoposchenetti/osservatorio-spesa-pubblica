@@ -2,6 +2,7 @@
 data/
 *.zip
 *.mp4
+!app/videos/*.mp4
 __pycache__/
 *.pyc
 .DS_Store
