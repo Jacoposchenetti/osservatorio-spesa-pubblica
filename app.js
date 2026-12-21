@@ -410,6 +410,7 @@
     currentDrawerMuni: null,
     currentDrawerAnac: null,
     currentDrawerSan: null,
+    activeTutorial: 'sanita',
     drawerHistMetric: 'l1',
     drawerFinTab: 'spend', // 'spend' | 'rev' | 'monthly'
     drawerSpendMode: 'pc', // 'pc' (€/ab vs peers) or 'eur' (totale €)
@@ -8980,7 +8981,215 @@
     });
   }
 
+  const TUTORIAL_VIDEOS = [
+    {
+      id: 'sanita',
+      audience: 'Commissione Sanità & Regioni',
+      title: 'Sanità Regionale, 17 ASL del Lazio, LEA & Appalti',
+      duration: '3:05',
+      src: 'videos/tutorial_sanita_lazio.mp4',
+      poster: 'videos/poster_sanita.jpg',
+      downloadName: 'Tutorial_Commissione_Sanita_Lazio.mp4',
+      desc: 'Come confrontare qualità NSG-LEA e fuga pazienti tra le 21 Regioni, radiografare ASL e Ospedali (gettonisti, malasanità, debiti PCC), filtrare appalti Sanità e Psicologia e generare istanze FOIA con PEC ufficiale.',
+      tags: ['NSG-LEA 2022–24', '204 ASL/AO', 'Gettonisti 3136', 'Appalti Sanità & Psicologia', 'FOIA + PEC'],
+      useCaseTip: 'Ideale per gruppi sanità, consiglieri regionali, comitati ospedalieri e professionisti sociosanitari. Mostra un percorso completo sul Lazio replicabile in 1 clic su qualsiasi altra Regione.',
+      jumpLabel: 'Apri Sanità Regionale & ASL Lazio →',
+      jumpAction: () => {
+        populateAnacRegDropdown();
+        state.anacReg = 'LAZIO';
+        const arSel = document.getElementById('anac-reg');
+        if (arSel) arSel.value = 'LAZIO';
+        state.anacSubView = 'sanita';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('pa');
+        switchTab('appalti');
+      },
+      chapters: [
+        { t: 0, lbl: 'Introduzione e fonti ufficiali' },
+        { t: 14.9, lbl: 'Accesso e Ricerca Universale' },
+        { t: 39.2, lbl: 'Quadro Regionale LEA e Mobilità' },
+        { t: 77.8, lbl: 'Radiografia 17 ASL Lazio, Gettonisti e Malasanità' },
+        { t: 120.7, lbl: 'Appalti Sanità e Salute Mentale nel Lazio' },
+        { t: 150.8, lbl: 'FOIA con PEC IndicePA, Link diretto e Report' }
+      ]
+    },
+    {
+      id: 'comuni',
+      audience: 'Consiglieri Comunali & Circoli Territoriali',
+      title: 'Bilanci Comunali, Tasse IRPEF & Qualità Servizi',
+      duration: '2:23',
+      src: 'videos/tutorial_comuni_tasse_servizi.mp4',
+      poster: 'videos/poster_comuni.jpg',
+      downloadName: 'Tutorial_Comuni_Tasse_Servizi.mp4',
+      desc: 'Come esaminare qualsiasi dei 7.896 Comuni dal 2017 al 2026: attivare i 14 indicatori contabili, aprire la Scheda Comune, incrociare IRPEF e tributi con ISPRA Rifiuti e SOSE OpenCivitas, confrontare i Gemelli Statistici e preparare dossier per il Consiglio.',
+      tags: ['7.896 Comuni', '14 Indicatori SIOPE/PCC', 'ISPRA + SOSE', 'Gemelli Statistici', 'Ciclo Elettorale'],
+      useCaseTip: 'Pensato per consiglieri comunali, circoli locali, comitati di quartiere e cittadini attivi che vogliono verificare se i tributi pagati nel proprio Comune corrispondono a servizi adeguati.',
+      jumpLabel: 'Apri Tasse & Servizi (7.896 Comuni) →',
+      jumpAction: () => {
+        state.expSubView = 'fiscal';
+        document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.esv === 'fiscal'));
+        switchTab('explorer');
+      },
+      chapters: [
+        { t: 0, lbl: 'Introduzione: controllo sui 7.896 Comuni' },
+        { t: 19.9, lbl: 'Mappa Storica 2017–2026 e 14 Indicatori' },
+        { t: 49.4, lbl: 'Scheda Comune (Roma Capitale) e Confronto Pari' },
+        { t: 80.2, lbl: 'Tasse IRPEF vs Qualità Servizi (ISPRA & SOSE)' },
+        { t: 112.5, lbl: 'Gemelli Statistici, Ciclo Elettorale, FOIA e Report' }
+      ]
+    },
+    {
+      id: 'appalti',
+      audience: 'Lavori Pubblici, Economia & Vigilanza Civica',
+      title: 'Appalti ANAC, Analisi Forense, Fondi UE & Imprese',
+      duration: '2:40',
+      src: 'videos/tutorial_appalti_ue_imprese.mp4',
+      poster: 'videos/poster_appalti.jpg',
+      downloadName: 'Tutorial_Appalti_UE_Imprese.mp4',
+      desc: 'Come investigare 6 milioni di appalti ANAC (2017–2026) con i 6 indicatori europei, scoprire le soglie chirurgiche 97–100% e la Legge di Benford, monitorare opere PNRR/OpenCoesione e il Doppio Flusso fino al Dossier Unificato Impresa (P.IVA).',
+      tags: ['6M CIG ANAC', 'Soglie 97–100%', 'Concorrenza OCSE', 'OpenCoesione UE', 'Dossier P.IVA'],
+      useCaseTip: 'Perfetto per dipartimenti Lavori Pubblici ed Economia, giornalisti d\'inchiesta, ricercatori e osservatori anticorruzione che monitorano bandi, PNRR, fondi europei e grandi fornitori.',
+      jumpLabel: 'Apri Radar Forense (Benford & Soglie) →',
+      jumpAction: () => {
+        state.anacSubView = 'forensics';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('forensic');
+        switchTab('appalti');
+      },
+      chapters: [
+        { t: 0, lbl: 'Introduzione: 10 anni di appalti e fondi UE' },
+        { t: 19.8, lbl: 'Radar ANAC e i 6 Indicatori Europei (RF1–RF6)' },
+        { t: 55.1, lbl: 'Forense: Muro Chirurgico 97–100%, Benford e OCSE' },
+        { t: 90.6, lbl: 'Fondi UE OpenCoesione, PNRR e Doppio Flusso' },
+        { t: 127.1, lbl: 'Dossier Unificato Impresa (P.IVA), Link e Report' }
+      ]
+    }
+  ];
+
+  function fmtTutTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function renderTutorialsTab() {
+    const grid = document.getElementById('tut-cards-grid');
+    const slot = document.getElementById('tut-theater-slot');
+    if (!grid || !slot) return;
+
+    const cur = TUTORIAL_VIDEOS.find(v => v.id === state.activeTutorial) || TUTORIAL_VIDEOS[0];
+    state.activeTutorial = cur.id;
+
+    grid.innerHTML = TUTORIAL_VIDEOS.map(v => {
+      const isAct = v.id === cur.id;
+      return `
+        <article class="tut-card ${isAct ? 'active' : ''}" data-tut-id="${v.id}" role="button" tabindex="0">
+          <div class="tut-thumb-wrap">
+            <img src="${v.poster}" alt="${escHtml(v.title)}" loading="lazy" />
+            <div class="tut-play-pill"><div class="tut-play-circle">&#9654;</div></div>
+            ${isAct ? '<span class="tut-active-tag">In riproduzione</span>' : ''}
+            <span class="tut-dur-tag">${v.duration} · HD</span>
+          </div>
+          <div class="tut-card-body">
+            <div class="tut-audience">${escHtml(v.audience)}</div>
+            <div class="tut-card-title">${escHtml(v.title)}</div>
+            <p class="tut-card-desc">${escHtml(v.desc)}</p>
+            <div class="tut-card-tags">${v.tags.map(t => `<span>${escHtml(t)}</span>`).join('')}</div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.tut-card').forEach(card => {
+      const activate = () => {
+        const vidId = card.dataset.tutId;
+        if (state.activeTutorial !== vidId) {
+          state.activeTutorial = vidId;
+          renderTutorialsTab();
+          const theater = document.getElementById('tut-theater-slot');
+          if (theater) theater.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      };
+      card.onclick = activate;
+      card.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activate(); } };
+    });
+
+    slot.innerHTML = `
+      <div class="tut-theater-layout">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+            <div>
+              <span class="tut-audience">${escHtml(cur.audience)}</span>
+              <h3 style="margin:2px 0 0; font-size:18px; color:var(--navy-900);">${escHtml(cur.title)}</h3>
+            </div>
+            <span class="badge b-navy">Full HD 1080p · ${cur.duration}</span>
+          </div>
+          <div class="tut-video-frame">
+            <video id="tut-player" class="tut-video-el" controls preload="metadata" playsinline poster="${cur.poster}">
+              <source src="${cur.src}" type="video/mp4" />
+              Il tuo browser non supporta la riproduzione video HTML5. <a href="${cur.src}" download="${cur.downloadName}">Scarica il video MP4</a>.
+            </video>
+          </div>
+          <div class="tut-actions-bar">
+            <button type="button" class="btn btn-docx" id="tut-btn-jump">${escHtml(cur.jumpLabel)}</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="tut-btn-share" style="border-color:#0284c7; color:#0284c7; font-weight:700;">&#128279; Copia link a questo tutorial</button>
+              <a class="btn btn-outline btn-sm" href="${cur.src}" download="${cur.downloadName}">&#11015; Scarica .MP4</a>
+            </div>
+          </div>
+        </div>
+
+        <aside class="tut-chapters-box">
+          <div class="tut-chapters-head">
+            <span>Indice Capitoli (clicca per saltare)</span>
+            <span style="font-size:11px; color:var(--subtle); font-weight:600;">${cur.chapters.length} tappe</span>
+          </div>
+          <div class="tut-chapters-list" id="tut-chapters-list">
+            ${cur.chapters.map((ch, idx) => `
+              <button type="button" class="tut-ch-btn ${idx === 0 ? 'playing' : ''}" data-seek="${ch.t}">
+                <span class="tut-ch-time">${fmtTutTime(ch.t)}</span>
+                <span>${escHtml(ch.lbl)}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="tut-usecase-note">
+            <strong>A chi è utile:</strong> ${escHtml(cur.useCaseTip)}
+          </div>
+        </aside>
+      </div>
+    `;
+
+    const player = document.getElementById('tut-player');
+    const chBtns = Array.from(slot.querySelectorAll('.tut-ch-btn'));
+    chBtns.forEach(btn => {
+      btn.onclick = () => {
+        if (!player) return;
+        const sec = Number(btn.dataset.seek || 0);
+        try { player.currentTime = sec; } catch {}
+        player.play().catch(() => {});
+        chBtns.forEach(b => b.classList.toggle('playing', b === btn));
+      };
+    });
+    if (player) {
+      player.addEventListener('timeupdate', () => {
+        const t = player.currentTime || 0;
+        let activeIdx = 0;
+        cur.chapters.forEach((ch, idx) => { if (t >= ch.t - 0.3) activeIdx = idx; });
+        chBtns.forEach((b, idx) => b.classList.toggle('playing', idx === activeIdx));
+      });
+    }
+
+    const bJump = document.getElementById('tut-btn-jump');
+    if (bJump) bJump.onclick = () => { if (player) player.pause(); cur.jumpAction(); };
+
+    const bShare = document.getElementById('tut-btn-share');
+    if (bShare) {
+      bShare.onclick = () => copyShareLink(buildShareUrl({ tab: 'tutorials', vid: cur.id }), `Video Tutorial (${cur.audience})`);
+    }
+  }
+
   function switchTab(tab) {
+    if (state.activeTab === 'tutorials' && tab !== 'tutorials') {
+      const vp = document.getElementById('tut-player');
+      if (vp && !vp.paused) vp.pause();
+    }
     state.activeTab = tab;
     document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     const repNavBtn = document.getElementById('btn-nav-reports');
@@ -8988,12 +9197,18 @@
     document.querySelectorAll('.view-section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
     const pp = document.querySelector('.proxy-panel');
     if (pp) pp.style.display = (tab === 'overview' || tab === 'explorer') ? '' : 'none';
+    const qsEl = document.getElementById('quickstart-banner');
+    if (qsEl) {
+      if (tab === 'tutorials') qsEl.style.display = 'none';
+      else if (localStorage.getItem('obc_qs_hidden_v1') !== '1') qsEl.style.display = '';
+    }
     if (tab === 'overview') { renderMap(); renderRegionChart(); renderOverviewVisuals(); }
     if (tab === 'explorer') renderExplorerTable();
     if (tab === 'appalti') renderAppaltiTab();
     if (tab === 'workspace') renderWorkspace();
     if (tab === 'dossiers') renderDossiers();
     if (tab === 'reports') renderReportsStudio();
+    if (tab === 'tutorials') renderTutorialsTab();
   }
 
   function refreshAll() {
@@ -9467,8 +9682,10 @@
     };
     const btnTQs = document.getElementById('btn-toggle-qs');
     const btnCQs = document.getElementById('btn-close-qs');
+    const btnQsTut = document.getElementById('btn-qs-tutorials');
     if (btnTQs) btnTQs.onclick = () => toggleQs();
     if (btnCQs) btnCQs.onclick = () => toggleQs(false);
+    if (btnQsTut) btnQsTut.onclick = () => switchTab('tutorials');
 
     // ANAC Radar 4-macro-group visibility helper
     const ANAC_SV_TO_MGRP = {
@@ -11662,6 +11879,8 @@
       if (state.anacSubView) p.sv = state.anacSubView;
       if (state.anacReg) p.reg = state.anacReg;
       if (state.anacSearch) p.q = state.anacSearch;
+    } else if (state.activeTab === 'tutorials') {
+      if (state.activeTutorial) p.vid = state.activeTutorial;
     }
     return p;
   }
@@ -11695,6 +11914,8 @@
     const aslParam = (usp.get('asl') || '').trim();
     const enteParam = (usp.get('ente') || '').trim();
     const pivaParam = (usp.get('piva') || '').trim();
+    const vidParam = (usp.get('vid') || '').trim().toLowerCase();
+    if (vidParam && TUTORIAL_VIDEOS.some(v => v.id === vidParam)) state.activeTutorial = vidParam;
 
     if (yr && YEARS.includes(yr)) state.year = yr;
     if (reg) {
@@ -11725,7 +11946,7 @@
         if (esEl) esEl.value = q;
       }
       switchTab('explorer');
-    } else if (tab && ['overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports'].includes(tab)) {
+    } else if (tab && ['overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports', 'tutorials'].includes(tab)) {
       if (tab === 'explorer' && q) {
         state.expSearch = q;
         const esEl = document.getElementById('exp-search');

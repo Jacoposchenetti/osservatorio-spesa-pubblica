@@ -1395,3 +1395,110 @@ th[title] { text-decoration: underline dotted #94a3b8; text-underline-offset: 3p
 @media (max-width: 768px) {
   .net-stage { height: 360px; }
 }
+
+/* ==================== VIDEO TUTORIAL HUB ==================== */
+.tut-hero {
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 60%, #f0f9ff 100%);
+  border-color: #cbd5e1;
+  margin-bottom: 16px;
+}
+.tut-hero-top {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+}
+.tut-hero-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.tut-cards-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px;
+}
+.tut-card {
+  background: #fff; border: 2px solid var(--border); border-radius: 12px;
+  overflow: hidden; cursor: pointer; transition: all 0.18s ease;
+  display: flex; flex-direction: column; box-shadow: var(--shadow-sm);
+}
+.tut-card:hover { border-color: #38bdf8; transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.tut-card.active { border-color: var(--navy-900); box-shadow: 0 0 0 3px rgba(11,31,58,0.14); }
+.tut-thumb-wrap {
+  position: relative; aspect-ratio: 16 / 9; background: #0b1f3a; overflow: hidden;
+}
+.tut-thumb-wrap img {
+  width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.25s ease;
+}
+.tut-card:hover .tut-thumb-wrap img { transform: scale(1.03); }
+.tut-play-pill {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: linear-gradient(180deg, rgba(11,31,58,0.08) 0%, rgba(11,31,58,0.45) 100%);
+}
+.tut-play-circle {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: rgba(11,31,58,0.88); color: #fff; border: 2px solid rgba(255,255,255,0.85);
+  display: grid; place-items: center; font-size: 18px; padding-left: 3px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35); transition: transform 0.18s ease, background 0.18s ease;
+}
+.tut-card:hover .tut-play-circle, .tut-card.active .tut-play-circle {
+  background: #0284c7; transform: scale(1.08);
+}
+.tut-dur-tag {
+  position: absolute; bottom: 8px; right: 8px;
+  background: rgba(11,31,58,0.9); color: #fff; font-size: 11px; font-weight: 700;
+  padding: 2px 7px; border-radius: 5px; letter-spacing: 0.02em;
+}
+.tut-active-tag {
+  position: absolute; top: 8px; left: 8px;
+  background: #0284c7; color: #fff; font-size: 10.5px; font-weight: 800;
+  padding: 3px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.tut-card-body { padding: 13px 15px 15px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.tut-audience {
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #0369a1;
+}
+.tut-card-title { font-size: 15px; font-weight: 800; color: var(--navy-900); line-height: 1.25; }
+.tut-card-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin: 0; }
+.tut-card-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.tut-card-tags span {
+  font-size: 10.5px; font-weight: 600; background: #f1f5f9; color: #334155;
+  padding: 2px 7px; border-radius: 5px; border: 1px solid #e2e8f0;
+}
+
+.tut-theater-card { padding: 18px 20px; }
+.tut-theater-layout {
+  display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 20px; align-items: start;
+}
+.tut-video-frame {
+  background: #071326; border-radius: 12px; overflow: hidden;
+  border: 1px solid #1e293b; box-shadow: 0 10px 28px rgba(11,31,58,0.18);
+}
+.tut-video-el {
+  width: 100%; aspect-ratio: 16 / 9; display: block; background: #071326;
+}
+.tut-actions-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.tut-chapters-box {
+  background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+}
+.tut-chapters-head {
+  font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--navy-900); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+}
+.tut-chapters-list { display: flex; flex-direction: column; gap: 6px; }
+.tut-ch-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff;
+  cursor: pointer; transition: all 0.14s ease; font-size: 12.5px; color: var(--text);
+}
+.tut-ch-btn:hover { border-color: #0284c7; background: #f0f9ff; }
+.tut-ch-btn.playing { border-color: #0284c7; background: #e0f2fe; font-weight: 700; color: var(--navy-900); }
+.tut-ch-time {
+  font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; font-weight: 700;
+  color: #0369a1; background: #e0f2fe; padding: 2px 6px; border-radius: 5px; flex-shrink: 0;
+}
+.tut-usecase-note {
+  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  background: #fff; border: 1px solid #e2e8f0; font-size: 12px; color: var(--muted); line-height: 1.48;
+}
+
+@media (max-width: 1024px) {
+  .tut-cards-grid { grid-template-columns: 1fr; }
+  .tut-theater-layout { grid-template-columns: 1fr; }
+}
