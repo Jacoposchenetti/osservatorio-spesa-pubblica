@@ -8982,9 +8982,11 @@
   }
 
   const TUTORIAL_VIDEOS = [
+    // ==================== PARTE 1: CASI D'USO PRATICI ====================
     {
       id: 'sanita',
-      audience: 'Commissione Sanità & Regioni',
+      group: 'usecase',
+      audience: 'Caso d\'Uso · Commissione Sanità & Regioni',
       title: 'Sanità Regionale, 17 ASL del Lazio, LEA & Appalti',
       duration: '3:05',
       src: 'videos/tutorial_sanita_lazio.mp4',
@@ -9014,7 +9016,8 @@
     },
     {
       id: 'comuni',
-      audience: 'Consiglieri Comunali & Circoli Territoriali',
+      group: 'usecase',
+      audience: 'Caso d\'Uso · Consiglieri Comunali & Circoli Territoriali',
       title: 'Bilanci Comunali, Tasse IRPEF & Qualità Servizi',
       duration: '2:23',
       src: 'videos/tutorial_comuni_tasse_servizi.mp4',
@@ -9039,7 +9042,8 @@
     },
     {
       id: 'appalti',
-      audience: 'Lavori Pubblici, Economia & Vigilanza Civica',
+      group: 'usecase',
+      audience: 'Caso d\'Uso · Lavori Pubblici, Economia & Vigilanza Civica',
       title: 'Appalti ANAC, Analisi Forense, Fondi UE & Imprese',
       duration: '2:40',
       src: 'videos/tutorial_appalti_ue_imprese.mp4',
@@ -9061,6 +9065,150 @@
         { t: 90.6, lbl: 'Fondi UE OpenCoesione, PNRR e Doppio Flusso' },
         { t: 127.1, lbl: 'Dossier Unificato Impresa (P.IVA), Link e Report' }
       ]
+    },
+
+    // ==================== PARTE 2: SINGOLE SEZIONI & FUNZIONALITÀ (DEEP-DIVE) ====================
+    {
+      id: 'dd01',
+      group: 'feature',
+      audience: 'Feature 01 · Sezione Mappa & Bilanci',
+      title: 'Mappa Interattiva 2017–2026, Time-Lapse & 14 Indicatori',
+      duration: '1:37',
+      src: 'videos/dd01_mappa_indicatori.mp4',
+      poster: 'videos/poster_dd01.jpg',
+      downloadName: 'DeepDive_01_Mappa_14_Indicatori.mp4',
+      desc: 'Guida completa alla schermata principale: il menu compatto dei 14 indicatori divisi in 3 categorie, cambio metrica sulla mappa (gravità, debiti PCC, spesa corrente), vista Comuni/Province/Regioni, Time-Lapse Play ed export PNG 3×.',
+      tags: ['14 Indicatori', 'Time-Lapse Play', 'Comuni/Prov/Reg', 'Export PNG 3×'],
+      useCaseTip: 'Spiega come combinare gli indicatori contabili e usare i filtri geografici direttamente sulla mappa per creare infografiche pronte per presentazioni.',
+      jumpLabel: 'Apri Mappa & Bilanci →',
+      jumpAction: () => switchTab('overview'),
+      chapters: [
+        { t: 0, lbl: 'Panoramica Mappa 2017–2026 e 14 Indicatori' },
+        { t: 20.0, lbl: 'Il menu compatto dei 14 indicatori (3 gruppi)' },
+        { t: 45.6, lbl: 'Viste metriche, Comuni/Province/Regioni e Time-Lapse' },
+        { t: 69.3, lbl: 'Grafici dinamici, Export PNG 3× e + Report' }
+      ]
+    },
+    {
+      id: 'dd02',
+      group: 'feature',
+      audience: 'Feature 02 · Sezione Comuni (7.896)',
+      title: 'Esploratore Comuni: Piste Rapide, Gemelli, Elezioni & Servizi',
+      duration: '1:52',
+      src: 'videos/dd02_esploratore_comuni.mp4',
+      poster: 'videos/poster_dd02.jpg',
+      downloadName: 'DeepDive_02_Esploratore_Comuni.mp4',
+      desc: 'Tutte e 4 le sotto-viste dell\'Esploratore: filtri multipli, Piste Rapide in 1 clic ed export CSV, Gemelli Statistici (Z-score robusto MAD su 15 cluster), Ciclo Elettorale Viminale (7.770 enti, 94 commissariati) e Tasse IRPEF vs ISPRA/SOSE.',
+      tags: ['Piste Rapide', 'Z-score Gemelli', 'Viminale DAIT', 'ISPRA + SOSE'],
+      useCaseTip: 'Indispensabile per chi vuole padroneggiare ordinamenti, filtri demografici e benchmarking rigoroso tra Comuni omogenei.',
+      jumpLabel: 'Apri Esploratore Comuni →',
+      jumpAction: () => {
+        state.expSubView = 'table';
+        document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.esv === 'table'));
+        switchTab('explorer');
+      },
+      chapters: [
+        { t: 0, lbl: 'Panoramica Esploratore 7.896 Comuni' },
+        { t: 18.3, lbl: 'Filtri multipli, Piste Rapide e ordinamento colonne' },
+        { t: 47.2, lbl: 'Gemelli Statistici (Z-score) e Ciclo Elettorale' },
+        { t: 76.7, lbl: 'Tasse IRPEF vs Servizi ISPRA e SOSE OpenCivitas' }
+      ]
+    },
+    {
+      id: 'dd03',
+      group: 'feature',
+      audience: 'Feature 03 · Radar Appalti (Core)',
+      title: 'Radar Appalti ANAC: Tassonomia Enti, RF1–RF6 & 12 Settori',
+      duration: '1:43',
+      src: 'videos/dd03_radar_tassonomia.mp4',
+      poster: 'videos/poster_dd03.jpg',
+      downloadName: 'DeepDive_03_Radar_Appalti_Tassonomia.mp4',
+      desc: 'Come navigare i 6 milioni di appalti ANAC (2017–2026): selettore gerarchico ad albero su 28 sottotipi fino al singolo ente, i 6 riquadri RF1–RF6, Diretti Ripetuti ripuliti da Consip, 12 Settori Civici e Singoli Bandi con link ANAC.',
+      tags: ['Albero 28 Sottotipi', 'RF1–RF6 Opentender', '12 Settori Civici', 'Singoli CIG ANAC'],
+      useCaseTip: 'Mostra come isolare con precisione chirurgica una singola categoria di enti (es. solo Ospedali, solo Commissari Ricostruzione o singoli enti specifici).',
+      jumpLabel: 'Apri Radar Appalti (Enti & Settori) →',
+      jumpAction: () => {
+        state.anacSubView = 'entities';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('core');
+        switchTab('appalti');
+      },
+      chapters: [
+        { t: 0, lbl: 'Panoramica Radar ANAC (6M CIG · 2017–2026)' },
+        { t: 18.6, lbl: 'Selettore granulare Tipologie e Singoli Enti' },
+        { t: 41.9, lbl: 'I 6 Indicatori Europei (RF1–RF6) e Diretti Ripetuti' },
+        { t: 74.1, lbl: '12 Settori Civici e verifica Singoli Bandi CIG' }
+      ]
+    },
+    {
+      id: 'dd04',
+      group: 'feature',
+      audience: 'Feature 04 · Area Forense & Concorrenza',
+      title: 'Forense & Concorrenza: Soglie, Benford, OCSE & Grafo',
+      duration: '1:34',
+      src: 'videos/dd04_forense_grafo.mp4',
+      poster: 'videos/poster_dd04.jpg',
+      downloadName: 'DeepDive_04_Forense_OCSE_Grafo.mp4',
+      desc: 'I 4 moduli econometrici e visuali: Effetto Soglia e ritardi di esecuzione (1,77M contratti), Legge di Benford e Muro Chirurgico 97–100% (€ 139k / € 149k) con CUP OpenCUP, screen Concorrenza OCSE/AGCM e Grafo Relazioni Ente↔Impresa.',
+      tags: ['Effetto Soglia', 'Benford & 139k/149k', 'Screen OCSE/AGCM', 'Grafo Relazioni'],
+      useCaseTip: 'Spiega come leggere correttamente gli indicatori econometrici (e come ruotare il Grafo Relazioni su qualsiasi ente o impresa) evitando falsi positivi.',
+      jumpLabel: 'Apri Area Forense & Concorrenza →',
+      jumpAction: () => {
+        state.anacSubView = 'forensics';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('forensic');
+        switchTab('appalti');
+      },
+      chapters: [
+        { t: 0, lbl: 'Panoramica Area Forense, Concorrenza e Grafo' },
+        { t: 18.0, lbl: 'Effetto Soglia e ritardi di esecuzione lavori' },
+        { t: 40.5, lbl: 'Legge di Benford, Muro 97–100% e CUP Frammentati' },
+        { t: 65.7, lbl: 'Concorrenza OCSE e Grafo Relazioni Ente–Impresa' }
+      ]
+    },
+    {
+      id: 'dd05',
+      group: 'feature',
+      audience: 'Feature 05 · Galassia PA, Partecipate & UE',
+      title: 'Sanità & LEA, Partecipate TUSP, PNRR & Fondi UE',
+      duration: '1:56',
+      src: 'videos/dd05_galassia_pa.mp4',
+      poster: 'videos/poster_dd05.jpg',
+      downloadName: 'DeepDive_05_Galassia_PA_Partecipate_UE.mp4',
+      desc: 'Le grandi dorsali nazionali integrate: 21 Regioni e 204 ASL/Ospedali (€ 123 Mld SIOPE + NSG-LEA), Galassia Partecipate MEF TUSP (7.979 società, 250 perdite croniche, 1.127 scatole vuote), 313k CIG PNRR e 1,39M progetti OpenCoesione UE.',
+      tags: ['204 ASL & LEA', 'MEF Partecipate TUSP', '313k CIG PNRR', 'OpenCoesione UE'],
+      useCaseTip: 'Perfetto per chi vuole uscire dai soli bilanci comunali e controllare società partecipate, sanità regionale e stato reale dei cantieri PNRR ed europei.',
+      jumpLabel: 'Apri Galassia Partecipate (MEF TUSP) →',
+      jumpAction: () => {
+        state.anacSubView = 'partecipate';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('pa');
+        switchTab('appalti');
+      },
+      chapters: [
+        { t: 0, lbl: 'Panoramica Galassia PA, Sanità, Partecipate e UE' },
+        { t: 17.3, lbl: 'Sanità Regionale, 204 ASL e Focus Gettonisti/Malasanità' },
+        { t: 46.9, lbl: 'Galassia Partecipate PA (MEF Tesoro TUSP)' },
+        { t: 82.5, lbl: 'Subappalti, PNRR e Fondi UE OpenCoesione' }
+      ]
+    },
+    {
+      id: 'dd06',
+      group: 'feature',
+      audience: 'Feature 06 · Strumenti Operativi & Azione',
+      title: 'Dossier Impresa (BYOK), Confronto, FOIA PEC & Report',
+      duration: '1:46',
+      src: 'videos/dd06_strumenti_azione.mp4',
+      poster: 'videos/poster_dd06.jpg',
+      downloadName: 'DeepDive_06_Strumenti_FOIA_Report.mp4',
+      desc: 'Tutti gli strumenti operativi trasversali: Ricerca Universale, Dossier Unificato Impresa con modulo Registro Imprese on-demand (BYOK), Confronto fino a 4 Comuni e Watchlist, Dossier Corte dei Conti / Lean 4, FOIA PEC IndicePA, Deep-Link e Studio Report.',
+      tags: ['Ricerca Unica', 'Registro Imprese BYOK', 'FOIA + PEC IndicePA', 'Studio Report DOCX/PDF'],
+      useCaseTip: 'Il tutorial definitivo per produrre atti concreti: visure aziendali private, istanze FOIA gratuite ex D.Lgs. 33/2013, link condivisibili e report componibili.',
+      jumpLabel: 'Apri Studio Editoriale I tuoi Report →',
+      jumpAction: () => switchTab('reports'),
+      chapters: [
+        { t: 0, lbl: 'Panoramica Strumenti Operativi, FOIA e Report' },
+        { t: 17.7, lbl: 'Ricerca Universale e Dossier Impresa (con BYOK)' },
+        { t: 47.7, lbl: 'Confronto Comuni, Watchlist e Dossier Corte dei Conti' },
+        { t: 75.1, lbl: 'Generatore FOIA PEC, Link diretto e I tuoi Report' }
+      ]
     }
   ];
 
@@ -9070,14 +9218,15 @@
   }
 
   function renderTutorialsTab() {
-    const grid = document.getElementById('tut-cards-grid');
+    const ucGrid = document.getElementById('tut-usecases-grid');
+    const ftGrid = document.getElementById('tut-features-grid');
     const slot = document.getElementById('tut-theater-slot');
-    if (!grid || !slot) return;
+    if (!ucGrid || !ftGrid || !slot) return;
 
     const cur = TUTORIAL_VIDEOS.find(v => v.id === state.activeTutorial) || TUTORIAL_VIDEOS[0];
     state.activeTutorial = cur.id;
 
-    grid.innerHTML = TUTORIAL_VIDEOS.map(v => {
+    const renderCard = (v) => {
       const isAct = v.id === cur.id;
       return `
         <article class="tut-card ${isAct ? 'active' : ''}" data-tut-id="${v.id}" role="button" tabindex="0">
@@ -9095,28 +9244,40 @@
           </div>
         </article>
       `;
-    }).join('');
+    };
 
-    grid.querySelectorAll('.tut-card').forEach(card => {
-      const activate = () => {
-        const vidId = card.dataset.tutId;
-        if (state.activeTutorial !== vidId) {
-          state.activeTutorial = vidId;
-          renderTutorialsTab();
+    ucGrid.innerHTML = TUTORIAL_VIDEOS.filter(v => v.group === 'usecase').map(renderCard).join('');
+    ftGrid.innerHTML = TUTORIAL_VIDEOS.filter(v => v.group === 'feature').map(renderCard).join('');
+
+    [ucGrid, ftGrid].forEach(container => {
+      container.querySelectorAll('.tut-card').forEach(card => {
+        const activate = () => {
+          const vidId = card.dataset.tutId;
+          if (state.activeTutorial !== vidId) {
+            state.activeTutorial = vidId;
+            renderTutorialsTab();
+          }
           const theater = document.getElementById('tut-theater-slot');
-          if (theater) theater.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      };
-      card.onclick = activate;
-      card.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activate(); } };
+          if (theater) theater.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        card.onclick = activate;
+        card.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activate(); } };
+      });
     });
+
+    const grpBadge = cur.group === 'usecase'
+      ? '<span class="tut-group-kicker tut-k-blue">CASO D\'USO PRATICO</span>'
+      : '<span class="tut-group-kicker tut-k-teal">DEEP-DIVE SEZIONE &amp; FEATURE</span>';
 
     slot.innerHTML = `
       <div class="tut-theater-layout">
         <div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
             <div>
-              <span class="tut-audience">${escHtml(cur.audience)}</span>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:3px;">
+                ${grpBadge}
+                <span class="tut-audience">${escHtml(cur.audience)}</span>
+              </div>
               <h3 style="margin:2px 0 0; font-size:18px; color:var(--navy-900);">${escHtml(cur.title)}</h3>
             </div>
             <span class="badge b-navy">Full HD 1080p · ${cur.duration}</span>
@@ -9150,7 +9311,7 @@
             `).join('')}
           </div>
           <div class="tut-usecase-note">
-            <strong>A chi è utile:</strong> ${escHtml(cur.useCaseTip)}
+            <strong>Cosa impari:</strong> ${escHtml(cur.useCaseTip)}
           </div>
         </aside>
       </div>
@@ -9181,7 +9342,7 @@
 
     const bShare = document.getElementById('tut-btn-share');
     if (bShare) {
-      bShare.onclick = () => copyShareLink(buildShareUrl({ tab: 'tutorials', vid: cur.id }), `Video Tutorial (${cur.audience})`);
+      bShare.onclick = () => copyShareLink(buildShareUrl({ tab: 'tutorials', vid: cur.id }), `Video Tutorial (${cur.title})`);
     }
   }
 
