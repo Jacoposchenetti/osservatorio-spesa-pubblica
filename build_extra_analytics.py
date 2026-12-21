@@ -168,12 +168,48 @@ def parse_pcc_debito(path):
     return by_ipa, by_name
 
 
+def parse_pcc_tempi_hist(path):
+    """Parse 2019-2023 historical PCC Excel files (6-column format: Amm IPA, N, Dov, Pag, TMP, TMR)."""
+    if not os.path.exists(path):
+        return {}, {}
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    by_ipa = {}
+    by_name = {}
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        if not r or len(r) < 6 or not r[0]:
+            continue
+        label = str(r[0]).strip()
+        if "amministrazione" in label.lower():
+            continue
+        tmr = to_float(r[5])
+        if tmr is None:
+            continue
+        tmr_r = round(tmr, 1)
+        m_code = re.search(r"\(([^()]+)\)\s*$", label)
+        ipa = m_code.group(1).strip().lower() if m_code else ""
+        if ipa:
+            by_ipa[ipa] = tmr_r
+        if label.lower().startswith("comune di"):
+            nn = norm_name(label)
+            if nn:
+                by_name[nn] = tmr_r
+    wb.close()
+    return by_ipa, by_name
+
+
 t26_ipa, t26_name = parse_pcc_tempi(os.path.join(PCC_DIR, "pcc_tempi_2026_s1.xlsx")) if os.path.exists(os.path.join(PCC_DIR, "pcc_tempi_2026_s1.xlsx")) else ({}, {})
 d26_ipa, d26_name = parse_pcc_debito(os.path.join(PCC_DIR, "pcc_debito_2026_s1.xlsx")) if os.path.exists(os.path.join(PCC_DIR, "pcc_debito_2026_s1.xlsx")) else ({}, {})
 t25_ipa, t25_name = parse_pcc_tempi(os.path.join(PCC_DIR, "pcc_tempi_2025.xlsx"))
 t24_ipa, t24_name = parse_pcc_tempi(os.path.join(PCC_DIR, "pcc_tempi_2024.xlsx"))
 d25_ipa, d25_name = parse_pcc_debito(os.path.join(PCC_DIR, "pcc_debito_2025.xlsx"))
 d24_ipa, d24_name = parse_pcc_debito(os.path.join(PCC_DIR, "pcc_debito_2024.xlsx"))
+t23_ipa, t23_name = parse_pcc_tempi_hist(os.path.join(PCC_DIR, "pcc_tempi_2023.xlsx"))
+t22_ipa, t22_name = parse_pcc_tempi_hist(os.path.join(PCC_DIR, "pcc_tempi_2022.xlsx"))
+t21_ipa, t21_name = parse_pcc_tempi_hist(os.path.join(PCC_DIR, "pcc_tempi_2021.xlsx"))
+t20_ipa, t20_name = parse_pcc_tempi_hist(os.path.join(PCC_DIR, "pcc_tempi_2020.xlsx"))
+t19_ipa, t19_name = parse_pcc_tempi_hist(os.path.join(PCC_DIR, "pcc_tempi_2019.xlsx"))
+print(f"   PCC hist matched (ipa/name): 2023={len(t23_ipa)}/{len(t23_name)}, 2022={len(t22_name)}, 2021={len(t21_name)}, 2020={len(t20_name)}, 2019={len(t19_name)}", flush=True)
 
 pcc_by_id = {}
 pcc_stats = {
@@ -254,8 +290,15 @@ for m in comuni:
     if pcc_flag:
         pcc_stats["pccFlagged"] += 1
 
-    # Compact array: [tmp25, tmr25, pct25, deb25, tmp24, tmr24, deb24, debNote, pccFlag, dov25, tmp26, tmr26, deb26]
-    pcc_by_id[mid] = [tmp25, tmr25, pct25, deb25, tmp24, tmr24, deb24, deb_note, pcc_flag, dov25, tmp26, tmr26, deb26]
+    # Historical TMR 2019-2023
+    tmr23 = t23_ipa.get(ipa) if ipa in t23_ipa else (t23_name.get(nn) if unique_name else None)
+    tmr22 = t22_ipa.get(ipa) if ipa in t22_ipa else (t22_name.get(nn) if unique_name else None)
+    tmr21 = t21_ipa.get(ipa) if ipa in t21_ipa else (t21_name.get(nn) if unique_name else None)
+    tmr20 = t20_ipa.get(ipa) if ipa in t20_ipa else (t20_name.get(nn) if unique_name else None)
+    tmr19 = t19_ipa.get(ipa) if ipa in t19_ipa else (t19_name.get(nn) if unique_name else None)
+
+    # Compact array: [tmp25, tmr25, pct25, deb25, tmp24, tmr24, deb24, debNote, pccFlag, dov25, tmp26, tmr26, deb26, tmr23, tmr22, tmr21, tmr20, tmr19]
+    pcc_by_id[mid] = [tmp25, tmr25, pct25, deb25, tmp24, tmr24, deb24, deb_note, pcc_flag, dov25, tmp26, tmr26, deb26, tmr23, tmr22, tmr21, tmr20, tmr19]
 
 print(f"   PCC matched 2026 S1: {pcc_stats['matched26']}/{len(comuni)} tempi, {pcc_stats['matchedDeb26']} debito (EUR {pcc_stats['debTot26']:,.0f})", flush=True)
 
@@ -561,7 +604,7 @@ print(f"   Total sudden-shock comuni: {len(shocks_by_id)} -> {dict(shock_counts)
 # ============================================================================
 extras_obj = {
     "meta": {
-        "pccSource": "MEF-RGS Piattaforma Crediti Commerciali (PCC) - Fatture 2025/2024 & Debito scaduto 31/12/2025 e 31/12/2024",
+        "pccSource": "MEF-RGS Piattaforma Crediti Commerciali (PCC) - Tempi 2019–2026 S1 (8 anni) & Debito scaduto 2024–2026 S1",
         "pccStats": pcc_stats,
         "shockCounts": dict(shock_counts),
         "shockTotal": len(shocks_by_id),

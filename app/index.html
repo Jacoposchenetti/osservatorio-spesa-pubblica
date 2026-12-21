@@ -37,6 +37,7 @@
       </div>
 
       <div class="top-exports">
+        <button class="btn btn-help-top btn-sm" id="btn-share-view" title="Copia il link diretto alla vista e ai filtri correnti">&#128279; Condividi</button>
         <button class="btn btn-help-top btn-sm" id="btn-toggle-qs" title="Mostra o nascondi la guida rapida in 30 secondi">? Guida</button>
         <button class="btn btn-reports-top" id="btn-nav-reports" data-tab="reports" title="Apri la sezione I tuoi Report per comporre, modificare ed esportare dossier personalizzati">
           <span>I tuoi Report</span>
@@ -76,31 +77,45 @@
       </div>
     </section>
 
-    <!-- ==================== PROXY & YEAR SELECTOR (shared across Map & Explorer) ==================== -->
+    <!-- ==================== PROXY & YEAR SELECTOR (compact single-row + categorized popover) ==================== -->
     <section class="card proxy-panel">
       <div class="year-bar">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <strong style="font-size:13.5px; color:var(--navy-900);">Anno di bilancio (serie storica 2017–2025):</strong>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:13px; color:var(--navy-900);">Anno:</strong>
           <div class="year-pills" id="year-pills"></div>
-          <button class="btn btn-play btn-sm" id="btn-timelapse" title="Anima la mappa automaticamente dal 2017 al 2025">&#9654; Play 2017&rarr;2025</button>
+          <button class="btn btn-play btn-sm" id="btn-timelapse" title="Anima la mappa automaticamente dal 2017 al 2025">&#9654; Play</button>
         </div>
-        <span class="card-sub" id="year-context-note">Anno selezionato: <strong>2025</strong> (ultimo esercizio chiuso + cronicità 2026, PCC MEF, ANAC &amp; Lean 4)</span>
+        <span class="card-sub" id="year-context-note">Anno: <strong>2025</strong> (ultimo esercizio chiuso + cronicità 2026, PCC MEF, ANAC &amp; Lean 4)</span>
       </div>
 
-      <div class="proxy-header">
-        <div>
-          <strong style="font-size:13.5px; color:var(--navy-900);">Campanelli d'allarme sui bilanci (scegline uno o più)</strong>
-          <span class="card-sub" style="margin-left:8px;">Clicca un bottone per attivarlo/disattivarlo · Clicca il simbolo <strong>?</strong> per leggere cos'è e a cosa fare attenzione.</span>
+      <div class="proxy-compact-bar">
+        <div class="proxy-compact-left">
+          <button type="button" class="proxy-trigger-btn" id="btn-proxy-popover" aria-expanded="false" title="Apri il pannello per scegliere gli indicatori di rischio sui bilanci">
+            <span>&#9881; Indicatori</span>
+            <span class="proxy-trigger-cnt" id="proxy-count-badge">5/14</span>
+            <span class="proxy-trigger-caret">&#9662;</span>
+          </button>
+          <div class="proxy-active-chips" id="proxy-active-chips"></div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <div class="proxy-compact-right">
           <span id="geo-filter-slot"></span>
-          <button class="btn btn-outline btn-sm" id="btn-proxy-all">Attiva tutti (14)</button>
-          <button class="btn btn-outline btn-sm" id="btn-proxy-default">Default principali (5)</button>
-          <button class="btn btn-outline btn-sm" id="btn-reset-all">Azzera filtri</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-proxy-default" title="Ripristina i 5 indicatori principali">Default (5)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-proxy-all" title="Attiva tutti i 14 indicatori">Tutti (14)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-reset-all" title="Azzera tutti i filtri">Azzera</button>
         </div>
       </div>
-      <div class="proxy-pills" id="proxy-pills"></div>
-      <div class="proxy-explainer" id="proxy-explainer"></div>
+
+      <div class="proxy-popover" id="proxy-popover" hidden>
+        <div class="proxy-popover-head">
+          <div>
+            <strong style="font-size:13px; color:var(--navy-900);">Seleziona uno o più indicatori sui bilanci comunali</strong>
+            <span class="card-sub" style="margin-left:6px;">Clicca per attivare/disattivare · <code>Shift+clic</code> per isolarne uno · clicca <strong>?</strong> per leggere cos'è.</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-proxy-close">Chiudi &times;</button>
+        </div>
+        <div class="proxy-groups-grid" id="proxy-pills"></div>
+        <div class="proxy-explainer" id="proxy-explainer"></div>
+      </div>
     </section>
 
     <!-- ==================== TAB 1: MAPPA & PANORAMICA ==================== -->
@@ -484,21 +499,21 @@
             <span class="anac-range-lbl">Periodo appalti:</span>
             <label for="anac-yr-from">Da</label>
             <select id="anac-yr-from">
-              <option value="2019" selected>2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
+              <option value="2017" selected>2017</option><option value="2018">2018</option><option value="2019">2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
               <option value="2023">2023</option><option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
             </select>
             <label for="anac-yr-to">a</label>
             <select id="anac-yr-to">
-              <option value="2019">2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
+              <option value="2017">2017</option><option value="2018">2018</option><option value="2019">2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
               <option value="2023">2023</option><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option>
             </select>
           </div>
           <div class="anac-range-presets">
-            <button type="button" class="preset-chip active" data-yr-preset="2019-2026">Tutti (2019–2026)</button>
+            <button type="button" class="preset-chip active" data-yr-preset="2017-2026">Tutti (2017–2026)</button>
             <button type="button" class="preset-chip" data-yr-preset="2025-2026">Ultimo biennio (2025–2026)</button>
             <button type="button" class="preset-chip" data-yr-preset="2023-2026">Nuovo Codice (2023–2026)</button>
             <button type="button" class="preset-chip" data-yr-preset="2020-2022">Emergenza &amp; PNRR (2020–2022)</button>
-            <button type="button" class="preset-chip" data-yr-preset="2026-2026">Solo 2026</button>
+            <button type="button" class="preset-chip" data-yr-preset="2017-2019">Pre-Covid (2017–2019)</button>
           </div>
         </div>
 
@@ -826,6 +841,7 @@
       </div>
       <div class="drawer-actions">
         <button class="btn-add-rep btn-add-rep-lg" id="dr-btn-report" title="Aggiungi questa Scheda Comune (dati + grafici) a un tuo Report">+ Aggiungi a Report</button>
+        <button class="btn btn-outline btn-sm" id="dr-btn-share" style="border-color:#0284c7; color:#0284c7; font-weight:700;" title="Copia il link diretto a questa scheda (condivisibile su WhatsApp, email o articoli)">&#128279; Copia link</button>
         <button class="btn btn-outline btn-sm" id="dr-btn-foia" style="border-color:#0f766e; color:#0f766e; font-weight:700;" title="Prepara una bozza di Accesso Civico Generalizzato (FOIA, D.Lgs. 33/2013) con PEC ufficiale IndicePA">&#9993; Istanza FOIA</button>
         <button class="btn btn-outline btn-sm btn-star" id="dr-btn-star" title="Salva nella Watchlist">&#9734; Watchlist</button>
         <button class="btn btn-outline btn-sm btn-cmp" id="dr-btn-cmp" title="Aggiungi al Confronto affiancato">&#8644; Confronta</button>

@@ -54,6 +54,15 @@
     m.tmp26 = (pcc && pcc.length > 10) ? pcc[10] : null;
     m.tmr26 = (pcc && pcc.length > 11) ? pcc[11] : null;
     m.deb26 = (pcc && pcc.length > 12) ? pcc[12] : null;
+    m.tmrByYr = {
+      2026: m.tmr26, 2025: m.tmr25, 2024: m.tmr24,
+      2023: (pcc && pcc.length > 13) ? pcc[13] : null,
+      2022: (pcc && pcc.length > 14) ? pcc[14] : null,
+      2021: (pcc && pcc.length > 15) ? pcc[15] : null,
+      2020: (pcc && pcc.length > 16) ? pcc[16] : null,
+      2019: (pcc && pcc.length > 17) ? pcc[17] : null
+    };
+    m.pccLateYrs = Object.values(m.tmrByYr).filter(v => v != null && v >= 15).length;
 
     const pop = Math.max(m.pop, 1);
     m.spend = EXTRAS.spend[m.id] || null;
@@ -258,27 +267,31 @@
       short: 'Debiti PCC MEF',
       color: '#e11d48',
       weight: 2,
-      help: 'Dati ufficiali MEF-RGS Piattaforma Crediti Commerciali (2026 S1, 2025 e 2024): Tempo Medio di Ritardo ≥ +15 gg oltre la scadenza di legge, oppure debito commerciale scaduto ≥ € 100k e ≥ 10% U1 (o ≥ € 50/ab.).',
+      help: 'Dati ufficiali MEF-RGS Piattaforma Crediti Commerciali (8 anni: 2019–2026 S1): Tempo Medio di Ritardo ≥ +15 gg oltre la scadenza di legge, oppure debito commerciale scaduto ≥ € 100k e ≥ 10% U1 (o ≥ € 50/ab.).',
       isFlagged: (m, yv) => {
         if (yv.year === 2026) return (m.tmr26 != null && m.tmr26 >= 15) || (m.deb26 != null && m.deb26 >= 100000 && m.deb26 / Math.max(m.pop, 1) >= 50);
         if (yv.year === 2025) return m.pccF === 1;
         if (yv.year === 2024) return (m.tmr24 != null && m.tmr24 >= 15) || (m.deb24 != null && m.deb24 >= 100000 && m.deb24 / Math.max(m.pop, 1) >= 50);
+        if (yv.year >= 2019 && yv.year <= 2023) {
+          const t = m.tmrByYr ? m.tmrByYr[yv.year] : null;
+          return t != null && t >= 15;
+        }
         return false;
       },
       intensity: (m, yv) => {
-        const tmr = yv.year === 2026 ? m.tmr26 : (yv.year === 2024 ? m.tmr24 : m.tmr25);
-        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : m.deb25);
-        if (yv.year !== 2026 && yv.year !== 2025 && yv.year !== 2024) return 0;
+        const tmr = m.tmrByYr ? m.tmrByYr[yv.year] : null;
+        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : (yv.year === 2025 ? m.deb25 : null));
+        if (yv.year < 2019) return 0;
         const tScore = tmr != null && tmr > 0 ? Math.min(1, tmr / 75) : 0;
         const dScore = deb != null && deb > 0 ? Math.min(1, (deb / Math.max(m.pop, 1)) / 300) : 0;
         return Math.max(0.3, Math.max(tScore, dScore));
       },
       metricText: (m, yv) => {
-        if (yv.year !== 2026 && yv.year !== 2025 && yv.year !== 2024) return 'Solo 2024–2026';
-        const tmr = yv.year === 2026 ? m.tmr26 : (yv.year === 2024 ? m.tmr24 : m.tmr25);
-        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : m.deb25);
+        if (yv.year < 2019) return 'PCC dal 2019';
+        const tmr = m.tmrByYr ? m.tmrByYr[yv.year] : null;
+        const deb = yv.year === 2026 ? m.deb26 : (yv.year === 2024 ? m.deb24 : (yv.year === 2025 ? m.deb25 : null));
         const t = tmr != null ? `TMR ${tmr >= 0 ? '+' : ''}${tmr.toFixed(0)}gg` : 'TMR n/d';
-        return `${t} · Deb. ${deb != null ? fmtEur(deb) : 'n/d'}`;
+        return deb != null ? `${t} · Deb. ${fmtEur(deb)}` : `${t} (serie 2019–26)`;
       },
       legendLabels: ['In tempo', '+25 gg', '+75 gg / Deb. alto']
     },
@@ -408,7 +421,7 @@
     anacReg: '',
     anacRfFilter: '',
     anacSplitTier: 'clean',
-    anacYrFrom: 2019,
+    anacYrFrom: 2017,
     anacYrTo: 2026,
     anacSort: {}, // viewKey -> { col, dir: 'asc'|'desc' }
     anacSectorId: 'PSICOLOGIA',
@@ -813,22 +826,97 @@
     };
   }
 
+  const PROXY_GROUPS = [
+    { title: '1. Liquidità, Debiti & Crisi', ids: ['l1', 'l4', 'l3', 'pcc', 'osl'] },
+    { title: '2. Contabilità & Contenziosi', ids: ['op', 'cont', 'l2', 'pat', 'dec'] },
+    { title: '3. Appalti, Trend & Recidiva', ids: ['anac_rf', 'anac', 'shock', 'rec'] }
+  ];
+
+  function toggleProxyPopover(forceOpen) {
+    const pop = document.getElementById('proxy-popover');
+    const btn = document.getElementById('btn-proxy-popover');
+    if (!pop || !btn) return;
+    const willOpen = forceOpen !== undefined ? Boolean(forceOpen) : pop.hidden;
+    pop.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+
   function renderProxyPills() {
     const wrap = document.getElementById('proxy-pills');
+    const chipsWrap = document.getElementById('proxy-active-chips');
+    const cntBadge = document.getElementById('proxy-count-badge');
     const pool = getGeoFilteredComuni();
-    wrap.innerHTML = PROXIES.map(p => {
-      const active = state.selectedProxies.has(p.id);
+
+    const cntMap = {};
+    for (const p of PROXIES) {
       let cnt = 0;
       for (const m of pool) {
         const yv = getYrView(m, state.year);
         if (yv.hasData && p.isFlagged(m, yv)) cnt++;
       }
-      return `<button class="proxy-pill ${active ? 'active' : ''}" data-pid="${p.id}" title="Clicca per attivare/disattivare · Clicca ? per spiegazione completa">
-        <span class="dot" style="background:${p.color};"></span>
-        <span>${escHtml(p.label)}</span>
-        <span class="cnt">${fmtInt(cnt)}</span>
-        <span class="proxy-help" data-help="${p.id}" title="Clicca per leggere la spiegazione semplice di questo indicatore">?</span>
-      </button>`;
+      cntMap[p.id] = cnt;
+    }
+
+    if (cntBadge) cntBadge.textContent = `${state.selectedProxies.size}/${PROXIES.length}`;
+
+    // Single-row compact active chips summary
+    if (chipsWrap) {
+      const actList = PROXIES.filter(p => state.selectedProxies.has(p.id));
+      if (actList.length === PROXIES.length) {
+        chipsWrap.innerHTML = `<span class="proxy-mini-summary" id="proxy-open-summary" title="Clicca per modificare la selezione">Tutti i ${PROXIES.length} indicatori attivi</span>`;
+        const sumEl = document.getElementById('proxy-open-summary');
+        if (sumEl) sumEl.onclick = () => toggleProxyPopover(true);
+      } else {
+        const maxShow = 6;
+        const shown = actList.slice(0, maxShow).map(p => `
+          <span class="proxy-mini-chip" data-open-help="${p.id}" title="${escHtml(p.label)} (${fmtInt(cntMap[p.id])} comuni) — clicca per spiegazione">
+            <span class="dot" style="background:${p.color};"></span>
+            <span>${escHtml(p.short || p.label)}</span>
+            <button type="button" class="rm" data-rm-pid="${p.id}" title="Disattiva ${escHtml(p.short || p.label)}">&times;</button>
+          </span>`).join('');
+        const extra = actList.length > maxShow ? `<span class="proxy-mini-summary" id="proxy-open-more">+${actList.length - maxShow} altri</span>` : '';
+        chipsWrap.innerHTML = shown + extra;
+        chipsWrap.querySelectorAll('[data-rm-pid]').forEach(rb => {
+          rb.onclick = (e) => {
+            e.stopPropagation();
+            if (state.selectedProxies.size > 1) {
+              state.selectedProxies.delete(rb.dataset.rmPid);
+              refreshAll();
+            } else {
+              showToast('Mantieni almeno un indicatore attivo.');
+            }
+          };
+        });
+        chipsWrap.querySelectorAll('.proxy-mini-chip[data-open-help]').forEach(ch => {
+          ch.onclick = () => {
+            toggleProxyPopover(true);
+            showProxyExplainer(ch.dataset.openHelp);
+          };
+        });
+        const moreEl = document.getElementById('proxy-open-more');
+        if (moreEl) moreEl.onclick = () => toggleProxyPopover(true);
+      }
+    }
+
+    // 3-column categorized selector inside popover
+    wrap.innerHTML = PROXY_GROUPS.map(grp => {
+      const items = grp.ids.map(id => PROXY_MAP[id]).filter(Boolean);
+      return `<div class="proxy-grp-col">
+        <div class="proxy-grp-title">${escHtml(grp.title)}</div>
+        ${items.map(p => {
+          const active = state.selectedProxies.has(p.id);
+          return `<button type="button" class="proxy-pill ${active ? 'active' : ''}" data-pid="${p.id}" title="${escHtml(p.label)} — Shift+clic per isolarlo">
+            <span class="proxy-pill-left">
+              <span class="dot" style="background:${p.color};"></span>
+              <span class="proxy-pill-lbl">${escHtml(p.label)}</span>
+            </span>
+            <span class="proxy-pill-right">
+              <span class="cnt">${fmtInt(cntMap[p.id] || 0)}</span>
+              <span class="proxy-help" data-help="${p.id}" title="Spiegazione di questo indicatore">?</span>
+            </span>
+          </button>`;
+        }).join('')}
+      </div>`;
     }).join('');
 
     wrap.querySelectorAll('.proxy-help[data-help]').forEach(h => {
@@ -2469,7 +2557,7 @@
         ? `<div class="table-wrap"><table class="data-tbl">
           <thead><tr>
             ${thS('exp_srv', 'e', 'Comune (Servizi Bassi vs Spesa · SOSE/ISPRA)')}${thS('exp_srv', 'r', 'Regione')}${thS('exp_srv', 'pop', 'Abitanti', 'num')}
-            ${thS('exp_srv', 'rd', 'Diff. ISPRA 2025', 'num')}${thS('exp_srv', 'rif', 'Spesa Rifiuti €/ab.', 'num')}
+            ${thS('exp_srv', 'rd', 'Diff. ISPRA 2025', 'num')}${thS('exp_srv', 'rdD', 'Var. 17→25', 'num')}${thS('exp_srv', 'rif', 'Spesa Rifiuti €/ab.', 'num')}
             ${thS('exp_srv', 'sOut', 'Voto SOSE /10', 'num')}${thS('exp_srv', 'badQ', 'Spende+/Serv−', 'num')}
             ${thS('exp_srv', 'eff', 'Sforzo Fisc. %', 'num')}${thS('exp_srv', 'sc', 'Score Outcome', 'num')}
           </tr></thead>
@@ -2478,6 +2566,7 @@
             <td>${escHtml(x.r)}</td>
             <td class="num">${fmtInt(x.pop)}</td>
             <td class="num" style="color:${x.rd != null && x.rd < 50 ? 'var(--danger)' : (x.rd != null && x.rd >= 65 ? '#059669' : 'var(--warn)')};font-weight:700;">${x.rd != null ? x.rd.toFixed(1) + '%' : '—'}</td>
+            <td class="num" style="color:${x.rdD != null && x.rdD < 0 ? 'var(--danger)' : (x.rdD != null && x.rdD >= 10 ? '#059669' : 'var(--muted)')};">${x.rdD != null ? (x.rdD >= 0 ? '+' : '') + x.rdD.toFixed(1) + ' pp' : '—'}</td>
             <td class="num">${x.rif != null ? '€ ' + fmtInt(x.rif) : '—'}</td>
             <td class="num" style="color:${x.sOut != null && x.sOut < 5 ? 'var(--danger)' : 'inherit'};font-weight:${x.sOut != null && x.sOut < 5 ? '700' : '400'};">${x.sOut != null ? x.sOut.toFixed(2) + '/10' : '—'}</td>
             <td class="num">${x.badQ ? `<span class="badge ${x.badQ >= 2 ? 'b-red' : 'b-amber'}">${x.badQ}/${x.nF} funz.</span>` : '—'}</td>
@@ -3346,11 +3435,12 @@
     });
     state.currentDrawerMuni = m;
     state.currentDrawerAnac = null;
+    state.currentDrawerShare = { comune: m.ist || m.id };
     const yv = getYrView(m, state.year);
     const elInfo = PEERS_EL.elections ? PEERS_EL.elections[m.id] : null;
     const elMetaTxt = elInfo && elInfo[1] ? ` · Ultima elezione: ${elInfo[1]}` : '';
     const fb = FISCAL_BENCH.byId ? FISCAL_BENCH.byId[m.id] : null;
-    const fbMetaTxt = fb ? ` · IRPEF 2024: € ${fmtInt(fb[0])} (Add. ${fb[1].toFixed(2)}%, Sforzo ${fb[3].toFixed(1)}%)` : '';
+    const fbMetaTxt = fb ? ` · IRPEF 2024: € ${fmtInt(fb[0])}${fb[6] != null ? ` (${fb[6] >= 0 ? '+' : ''}${fb[6]}% vs 2017)` : ''} · Add. ${fb[1].toFixed(2)}%` : '';
     document.getElementById('dr-title').textContent = `${m.ente} (${m.prov})`;
     document.getElementById('dr-meta').textContent = `${m.reg} · ${fmtInt(m.pop)} ab. (fascia ${m.fa}) · CF: ${m.cf || '—'} · ISTAT: ${m.ist} · Anno: ${state.year}${elMetaTxt}${fbMetaTxt}`;
     syncDrawerButtons();
@@ -3540,14 +3630,17 @@
       </div>`);
     }
 
-    // Qualità Servizi vs Spesa (ISPRA Catasto Rifiuti 2025 + MEF/SOSE OpenCivitas 2023)
+    // Qualità Servizi vs Spesa (ISPRA Catasto Rifiuti 2017–2025 + MEF/SOSE OpenCivitas 2023)
     const sv = SRV_OUT.byId ? SRV_OUT.byId[m.id] : null;
     if (sv) {
-      const [rdPct, kgAb, sOut, sSpe, badQ, nF] = sv;
+      const [rdPct, kgAb, sOut, sSpe, badQ, nF, rd17, rdDelta, yLow] = sv;
       const rifPc = m.spend ? Math.round(m.spend[1] / Math.max(m.pop, 1)) : null;
       const svBadges = [];
       if (rdPct != null) {
         svBadges.push(`<span class="badge ${rdPct >= 65 ? 'b-green' : (rdPct >= 50 ? 'b-amber' : 'b-red')}">Diff. ISPRA: ${rdPct.toFixed(1)}%</span>`);
+      }
+      if (rdDelta != null) {
+        svBadges.push(`<span class="badge ${rdDelta >= 5 ? 'b-teal' : (rdDelta < 0 ? 'b-red' : 'b-slate')}">2017&rarr;25: ${rdDelta >= 0 ? '+' : ''}${rdDelta.toFixed(1)} pp</span>`);
       }
       if (sOut != null) {
         svBadges.push(`<span class="badge ${sOut >= 6 ? 'b-teal' : (sOut >= 4.5 ? 'b-amber' : 'b-red')}">Voto SOSE: ${sOut.toFixed(1)}/10</span>`);
@@ -3557,14 +3650,14 @@
       }
       parts.push(`<div style="background:#f8fafc; border:1px solid var(--border-strong); border-radius:9px; padding:11px 13px;">
         <div class="card-title" style="margin-bottom:6px; font-size:13px; flex-wrap:wrap; gap:6px;">
-          <span>Qualità Servizi vs Spesa (ISPRA 2025 + SOSE OpenCivitas 2023)</span>
+          <span>Qualità Servizi vs Spesa (ISPRA 2017–2025 + SOSE OpenCivitas 2023)</span>
           <div style="display:flex; gap:4px; flex-wrap:wrap;">${svBadges.join(' ')}</div>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px; font-size:12px;">
           <div style="background:#fff; border:1px solid var(--border); border-radius:7px; padding:8px 10px;">
-            <div style="font-size:10.5px; color:var(--subtle); text-transform:uppercase; font-weight:700;">Rifiuti ISPRA 2025</div>
+            <div style="font-size:10.5px; color:var(--subtle); text-transform:uppercase; font-weight:700;">Rifiuti ISPRA 2017–2025 (9 anni)</div>
             <div style="font-weight:800; color:${rdPct != null && rdPct < 50 ? 'var(--danger)' : 'var(--navy-900)'}; margin-top:2px;">${rdPct != null ? rdPct.toFixed(1) + '% diff.' : 'n/d'} ${kgAb != null ? `<span style="font-weight:500;color:var(--muted);">(${fmtInt(Math.round(kgAb))} kg/ab.)</span>` : ''}</div>
-            <div style="font-size:11px; color:var(--muted); margin-top:2px;">Target di legge: 65% · Spesa SIOPE: <strong>${rifPc != null ? '€ ' + fmtInt(rifPc) + '/ab.' : 'n/d'}</strong></div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">${rd17 != null ? `Nel 2017: <strong>${rd17.toFixed(1)}%</strong> (${yLow || 0}/9 anni &lt;50%) · ` : ''}Spesa SIOPE: <strong>${rifPc != null ? '€ ' + fmtInt(rifPc) + '/ab.' : 'n/d'}</strong></div>
           </div>
           <div style="background:#fff; border:1px solid var(--border); border-radius:7px; padding:8px 10px;">
             <div style="font-size:10.5px; color:var(--subtle); text-transform:uppercase; font-weight:700;">Valutazione SOSE OpenCivitas 2023</div>
@@ -3577,13 +3670,17 @@
 
     const pccTmrTxt = m.tmr25 != null ? `${m.tmr25 >= 0 ? '+' : ''}${m.tmr25.toFixed(1)} gg ritardo (TMP ${m.tmp25 != null ? m.tmp25.toFixed(1) + ' gg' : 'n/d'})` : 'Dato n/d';
     const pccDebTxt = m.deb25 != null ? `${fmtEur(m.deb25)} (€ ${(m.deb25 / Math.max(m.pop, 1)).toFixed(0)}/ab.)` : 'n/d';
+    const pccHist = [2019, 2020, 2021, 2022, 2023].map(y => {
+      const v = m.tmrByYr ? m.tmrByYr[y] : null;
+      return v != null ? `${String(y).slice(2)}:${v >= 0 ? '+' : ''}${v.toFixed(0)}gg` : null;
+    }).filter(Boolean).join(', ');
     const pccSub = [
       m.tmr26 != null ? `2026 S1: ${m.tmr26 >= 0 ? '+' : ''}${m.tmr26.toFixed(0)} gg` : null,
       m.deb26 != null ? `Deb. 30/06/26: ${fmtEur(m.deb26)}` : null,
       m.pagPct25 != null ? `Pagato 2025: ${m.pagPct25.toFixed(1)}%` : null,
       m.tmr24 != null ? `2024: ${m.tmr24 >= 0 ? '+' : ''}${m.tmr24.toFixed(0)} gg` : null,
-      m.deb24 != null ? `Deb. 2024: ${fmtEur(m.deb24)}` : null,
-      m.debNote === 2 ? 'calcolato PCC' : (m.debNote === 1 ? 'comunicato ente' : null)
+      m.pccLateYrs ? `Ritardi ≥15gg: ${m.pccLateYrs}/8 anni` : null,
+      pccHist ? `Storico TMR (${pccHist})` : null
     ].filter(Boolean).join(' · ');
 
     parts.push(`<div>
@@ -4141,7 +4238,7 @@
     }
   }
 
-  const ANAC_YEARS = (RADAR.meta && RADAR.meta.years) || [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+  const ANAC_YEARS = (RADAR.meta && RADAR.meta.years) || [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
   function anacRangeLabel() {
     return state.anacYrFrom === state.anacYrTo ? String(state.anacYrFrom) : `${state.anacYrFrom}–${state.anacYrTo}`;
   }
@@ -4656,6 +4753,7 @@
     if (e.cid) { openDrawerById(e.cid); return; }
     state.currentDrawerMuni = null;
     state.currentDrawerAnac = e;
+    state.currentDrawerShare = e.cf ? { ente: e.cf } : null;
     ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -4739,6 +4837,7 @@
       if (el) el.style.display = 'none';
     });
     const piva = String(s.cf || '').trim();
+    state.currentDrawerShare = piva ? { piva } : null;
     // Cross-reference ALL loaded modules for this legal entity (P.IVA)
     const net = getRelGraph();
     const nSup = net.sups.get(piva);
@@ -7569,6 +7668,7 @@
     if (!e) return;
     state.currentDrawerMuni = null;
     state.currentDrawerAnac = null;
+    state.currentDrawerShare = e.cf ? { asl: e.cf } : null;
     ['dr-btn-report', 'dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -7752,13 +7852,13 @@
         <div class="viz-card">
           <div class="viz-head">
             <div>
-              <div class="viz-kicker">BANCA D'ITALIA SIOPE SANITÀ 2019–2025 · 204 ASL, OSPEDALI &amp; IRCCS</div>
-              <div class="viz-title" id="san-c2-title">${c2m === 'priv_reg' ? 'Incidenza Sanità Privata Accreditata (%) & Gettonisti (€/ab.) per Regione' : 'Trend 2019–2025: Gettonisti (3136) & Risarcimenti Malasanità (5597)'}</div>
-              <div class="viz-sub" id="san-c2-sub">${c2m === 'priv_reg' ? 'Barre = Quota % spesa ASL verso cliniche/strutture private accreditate (2025), Linea = Gettonisti €/ab.' : 'Flussi di cassa nazionali SIOPE (€ Milioni): nuova impennata gettonisti post-2023 e raddoppio risarcimenti.'}</div>
+              <div class="viz-kicker">BANCA D'ITALIA SIOPE SANITÀ 2017–2025 (9 ANNI) · 204 ASL, OSPEDALI &amp; IRCCS</div>
+              <div class="viz-title" id="san-c2-title">${c2m === 'priv_reg' ? 'Incidenza Sanità Privata Accreditata (%) & Gettonisti (€/ab.) per Regione' : 'Trend 2017–2025: Gettonisti (3136) & Risarcimenti Malasanità (5597)'}</div>
+              <div class="viz-sub" id="san-c2-sub">${c2m === 'priv_reg' ? 'Barre = Quota % spesa ASL verso cliniche/strutture private accreditate (2025), Linea = Gettonisti €/ab.' : 'Flussi di cassa nazionali SIOPE su 9 anni (€ Milioni): risarcimenti quasi triplicati dal 2017 e gettonisti +62%.'}</div>
             </div>
             <div class="viz-actions">
               <select id="san-c2-mode" class="viz-select" aria-label="Vista grafico SIOPE Sanità">
-                <option value="trend" ${c2m === 'trend' ? 'selected' : ''}>Trend 2019–25 (Gett. &amp; Risarc.)</option>
+                <option value="trend" ${c2m === 'trend' ? 'selected' : ''}>Trend 2017–25 (Gett. &amp; Risarc.)</option>
                 <option value="priv_reg" ${c2m === 'priv_reg' ? 'selected' : ''}>Privato Accr. &amp; Gett. per Regione</option>
               </select>
               <button type="button" class="btn-png" data-dl-chart="sanC2" title="Scarica infografica PNG">&#8595; PNG</button>
@@ -8140,6 +8240,7 @@
     // If also present in ANAC_RADAR.entities, reuse full ANAC+PCC drawer and enrich!
     const anacEnt = RADAR.entities.find(e => e.cf === x.cf);
     state.currentDrawerMuni = null;
+    state.currentDrawerShare = x.cf ? { ente: x.cf } : null;
     ['dr-btn-star', 'dr-btn-cmp', 'dr-btn-docx', 'dr-btn-pdf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -9073,6 +9174,17 @@
 
     document.getElementById('btn-proxy-all').onclick = () => { state.selectedProxies = new Set(PROXIES.map(p => p.id)); refreshAll(); };
     document.getElementById('btn-proxy-default').onclick = () => { state.selectedProxies = new Set(['l1', 'l4', 'op', 'cont', 'anac']); refreshAll(); };
+    const btnProxyPop = document.getElementById('btn-proxy-popover');
+    if (btnProxyPop) btnProxyPop.onclick = (e) => { e.stopPropagation(); toggleProxyPopover(); };
+    const btnProxyCls = document.getElementById('btn-proxy-close');
+    if (btnProxyCls) btnProxyCls.onclick = () => toggleProxyPopover(false);
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('proxy-popover');
+      if (pop && !pop.hidden && !e.target.closest('.proxy-panel')) toggleProxyPopover(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') toggleProxyPopover(false);
+    });
     document.getElementById('btn-reset-all').onclick = () => {
       stopTimelapse();
       state.year = 2025;
@@ -11503,7 +11615,158 @@
     }
   }
 
+  // =========================================================================
+  // 14. Shareable URL Deep-Links (?comune=, ?asl=, ?ente=, ?piva=, ?tab=&sv=&reg=)
+  // =========================================================================
+  function buildShareUrl(paramsObj) {
+    const base = window.location.href.split('?')[0].split('#')[0];
+    const usp = new URLSearchParams();
+    for (const [k, v] of Object.entries(paramsObj || {})) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') usp.set(k, String(v).trim());
+    }
+    const qs = usp.toString();
+    return qs ? `${base}?${qs}` : base;
+  }
+
+  function copyShareLink(url, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url)
+        .then(() => showToast(`Link diretto copiato (${label})!`))
+        .catch(() => showToast(`Link: ${url}`));
+    } else {
+      showToast(`Link: ${url}`);
+    }
+    try {
+      if (window.location.protocol !== 'file:') window.history.replaceState(null, '', url);
+    } catch {}
+  }
+
+  function buildCurrentViewShareParams() {
+    const p = { tab: state.activeTab };
+    if (state.activeTab === 'overview' || state.activeTab === 'explorer') {
+      if (state.geoRegion) p.reg = state.geoRegion;
+      if (state.geoProvince) p.prov = state.geoProvince;
+      if (state.year && state.year !== 2025) p.yr = state.year;
+      if (state.activeTab === 'explorer' && state.expSubView && state.expSubView !== 'table') p.esv = state.expSubView;
+      if (state.activeTab === 'explorer' && state.expSearch) p.q = state.expSearch;
+    } else if (state.activeTab === 'appalti') {
+      if (state.anacSubView) p.sv = state.anacSubView;
+      if (state.anacReg) p.reg = state.anacReg;
+      if (state.anacSearch) p.q = state.anacSearch;
+    }
+    return p;
+  }
+
+  function wireDeepLinkButtons() {
+    const bView = document.getElementById('btn-share-view');
+    if (bView) {
+      bView.onclick = () => copyShareLink(buildShareUrl(buildCurrentViewShareParams()), 'vista corrente');
+    }
+    const bDr = document.getElementById('dr-btn-share');
+    if (bDr) {
+      bDr.onclick = () => {
+        const params = state.currentDrawerShare || buildCurrentViewShareParams();
+        copyShareLink(buildShareUrl(params), 'scheda corrente');
+      };
+    }
+  }
+
+  function applyUrlDeepLink() {
+    const rawSearch = window.location.search || (window.location.hash && window.location.hash.includes('=') ? '?' + window.location.hash.slice(1) : '');
+    if (!rawSearch || rawSearch.length < 2) return;
+    const usp = new URLSearchParams(rawSearch);
+    const reg = (usp.get('reg') || '').trim().toUpperCase();
+    const prov = (usp.get('prov') || '').trim();
+    const tab = (usp.get('tab') || '').trim().toLowerCase();
+    const sv = (usp.get('sv') || '').trim().toLowerCase();
+    const esv = (usp.get('esv') || '').trim().toLowerCase();
+    const q = (usp.get('q') || '').trim();
+    const yr = Number(usp.get('yr') || 0);
+    const comuneParam = (usp.get('comune') || '').trim();
+    const aslParam = (usp.get('asl') || '').trim();
+    const enteParam = (usp.get('ente') || '').trim();
+    const pivaParam = (usp.get('piva') || '').trim();
+
+    if (yr && YEARS.includes(yr)) state.year = yr;
+    if (reg) {
+      populateAnacRegDropdown();
+      state.geoRegion = reg;
+      state.anacReg = reg;
+      syncGeoDropdowns();
+      const arSel = document.getElementById('anac-reg');
+      if (arSel) arSel.value = reg;
+    }
+    if (prov) { state.geoProvince = prov; syncGeoDropdowns(); }
+
+    if (sv) {
+      state.anacSubView = sv;
+      if (q) {
+        state.anacSearch = q;
+        const asEl = document.getElementById('anac-search');
+        if (asEl) asEl.value = q;
+      }
+      if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup();
+      switchTab('appalti');
+    } else if (esv) {
+      state.expSubView = esv;
+      document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.esv === esv));
+      if (q) {
+        state.expSearch = q;
+        const esEl = document.getElementById('exp-search');
+        if (esEl) esEl.value = q;
+      }
+      switchTab('explorer');
+    } else if (tab && ['overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports'].includes(tab)) {
+      if (tab === 'explorer' && q) {
+        state.expSearch = q;
+        const esEl = document.getElementById('exp-search');
+        if (esEl) esEl.value = q;
+      } else if (tab === 'appalti' && q) {
+        state.anacSearch = q;
+        const asEl = document.getElementById('anac-search');
+        if (asEl) asEl.value = q;
+      }
+      switchTab(tab);
+    } else if (reg || prov || yr) {
+      refreshAll();
+    }
+
+    if (comuneParam) {
+      const nq = normTxt(comuneParam);
+      const m = COMUNI.find(x => x.ist === comuneParam || x.id === comuneParam || x.cf === comuneParam)
+        || COMUNI.find(x => normTxt(x.ente) === nq)
+        || COMUNI.find(x => normTxt(x.ente).startsWith(nq));
+      if (m) openDrawer(m);
+    } else if (aslParam) {
+      const sanEnt = (SAN_LEA.entities || []).find(x => x.cf === aslParam);
+      if (sanEnt) {
+        state.anacSubView = 'sanita';
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('pa');
+        switchTab('appalti');
+        openSanEntityDrawer(sanEnt);
+      }
+    } else if (enteParam) {
+      const aEnt = (RADAR.entities || []).find(x => x.cf === enteParam);
+      if (aEnt) {
+        switchTab('appalti');
+        openAnacEntityDrawer(aEnt);
+      } else {
+        const mEnt = (PUBFIN.macro || []).find(x => x.cf === enteParam);
+        if (mEnt) {
+          state.anacSubView = 'macro';
+          if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('pa');
+          switchTab('appalti');
+          openMacroEntityDrawer(mEnt);
+        }
+      }
+    } else if (pivaParam && /^\d{11}$/.test(pivaParam)) {
+      openUnifiedSupplierDossier(pivaParam);
+    }
+  }
+
   populateGeoDropdowns();
   initEvents();
+  wireDeepLinkButtons();
   refreshAll();
+  applyUrlDeepLink();
 })();

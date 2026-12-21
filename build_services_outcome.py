@@ -105,30 +105,47 @@ with zipfile.ZipFile(os.path.join(SRV_DIR, "Metadati_Enti_2023_IT.xlsx")) as z:
 
 print(f"  SOSE USERNAME->ISTAT mapped: {len(user_to_ist):,}", flush=True)
 
-# 2. Parse ISPRA Catasto Rifiuti 2025
-print("[2/3] Parsing ISPRA 2025 recycling CSV + 4 SOSE OpenCivitas 2023 CSVs...", flush=True)
-ispra_by_id = {}  # cid -> (rd_pct, kg_ab)
-with open(os.path.join(SRV_DIR, "ispra_rifiuti_2025.csv"), encoding="latin-1", newline="") as f:
-    r = csv.reader(f, delimiter=";")
-    next(r)  # title
-    hdr = next(r)
-    for row in r:
-        if len(row) < 25:
-            continue
-        raw_ist = row[0].strip()
-        # ISPRA IstatComune is 8 digits: 2-digit reg + 6-digit istat (e.g. 01001001 -> 001001)
-        ist6 = raw_ist[-6:].zfill(6) if len(raw_ist) >= 6 else raw_ist.zfill(6)
-        cm = by_ist.get(ist6) or by_np.get((norm_nm(row[3]), norm_nm(row[2])))
-        if not cm:
-            continue
-        rd_pct = pnum(row[24])
-        tot_ru_t = pnum(row[23])
-        pop = pnum(row[4]) or cm.get("pop") or 1
-        kg_ab = round(tot_ru_t * 1000.0 / max(pop, 1.0)) if (tot_ru_t is not None and tot_ru_t > 0) else None
-        if rd_pct is not None and 0.0 <= rd_pct <= 100.0:
-            ispra_by_id[cm["id"]] = (round(rd_pct, 1), kg_ab)
+# 2. Parse ISPRA Catasto Rifiuti 2017..2025 (9-year historical series!)
+print("[2/3] Parsing ISPRA 2017-2025 recycling CSVs + 4 SOSE OpenCivitas 2023 CSVs...", flush=True)
+ispra_by_id = {}  # cid -> (rd_pct_2025, kg_ab_2025)
+ispra_hist = defaultdict(dict)  # cid -> {yr: rd_pct}
+ispra_yearly = []
 
-print(f"  ISPRA 2025 matched: {len(ispra_by_id):,} / {len(comuni):,} comuni", flush=True)
+for yr in range(2017, 2026):
+    fp = os.path.join(SRV_DIR, f"ispra_rifiuti_{yr}.csv")
+    if not os.path.exists(fp):
+        continue
+    yr_rds = []
+    yr_low50 = 0
+    with open(fp, encoding="latin-1", newline="") as f:
+        r = csv.reader(f, delimiter=";")
+        next(r)  # title
+        next(r)  # header
+        for row in r:
+            if len(row) < 25:
+                continue
+            raw_ist = row[0].strip()
+            ist6 = raw_ist[-6:].zfill(6) if len(raw_ist) >= 6 else raw_ist.zfill(6)
+            cm = by_ist.get(ist6) or by_np.get((norm_nm(row[3]), norm_nm(row[2])))
+            if not cm:
+                continue
+            rd_pct = pnum(row[24])
+            if rd_pct is None or not (0.0 <= rd_pct <= 100.0):
+                continue
+            rd_r = round(rd_pct, 1)
+            ispra_hist[cm["id"]][yr] = rd_r
+            yr_rds.append(rd_r)
+            if rd_r < 50.0:
+                yr_low50 += 1
+            if yr == 2025:
+                tot_ru_t = pnum(row[23])
+                pop = pnum(row[4]) or cm.get("pop") or 1
+                kg_ab = round(tot_ru_t * 1000.0 / max(pop, 1.0)) if (tot_ru_t is not None and tot_ru_t > 0) else None
+                ispra_by_id[cm["id"]] = (rd_r, kg_ab)
+    if yr_rds:
+        ispra_yearly.append({"y": yr, "rdMed": round(statistics.median(yr_rds), 1), "nLow50": yr_low50, "n": len(yr_rds)})
+
+print(f"  ISPRA 2017-2025 parsed ({len(ispra_yearly)} years) | 2025 matched: {len(ispra_by_id):,} / {len(comuni):,} comuni", flush=True)
 
 # Parse 4 SOSE OpenCivitas 2023 CSVs
 # Track per comune_id -> list of (coord_out, coord_spesa, fl_sp_piu_out_meno, diff_out_pct)
@@ -190,6 +207,10 @@ for c in comuni:
     isp = ispra_by_id.get(cid)
     rd = isp[0] if isp else None
     kg = isp[1] if isp else None
+    h_rd = ispra_hist.get(cid, {})
+    rd17 = h_rd.get(2017)
+    rd_delta = round(rd - rd17, 1) if (rd is not None and rd17 is not None) else None
+    yrs_low50 = sum(1 for v in h_rd.values() if v < 50.0)
 
     sr = sose_raw.get(cid)
     outs = []
@@ -210,7 +231,7 @@ for c in comuni:
     s_spe = round(sum(spes) / len(spes), 1) if spes else None
 
     if rd is not None or s_out is not None:
-        by_id[cid] = [rd, kg, s_out, s_spe, bad_q, n_f]
+        by_id[cid] = [rd, kg, s_out, s_spe, bad_q, n_f, rd17, rd_delta, yrs_low50]
 
     reg = c.get("reg") or ""
     ra = reg_acc[reg]
@@ -245,7 +266,8 @@ for c in comuni:
         gap_score = (bad_q * 18.0) + (max(0.0, 65.0 - (rd if rd is not None else 65.0)) * 0.9) + (max(0.0, (rif_pc - 120) / 10.0)) + (eff * 2.5) + (crit * 0.35)
         top_ineff.append({
             "id": cid, "e": c["ente"], "pr": c.get("sigla") or "", "r": reg, "pop": pop,
-            "rd": rd, "rif": rif_pc, "sOut": s_out, "sSpe": s_spe, "badQ": bad_q, "nF": n_f,
+            "rd": rd, "rd17": rd17, "rdD": rd_delta, "yLow": yrs_low50,
+            "rif": rif_pc, "sOut": s_out, "sSpe": s_spe, "badQ": bad_q, "nF": n_f,
             "trib": trib, "eff": eff, "crit": crit, "sc": round(gap_score, 1),
         })
 
@@ -268,15 +290,17 @@ reg_rows.sort(key=lambda x: x["rdMed"])
 
 payload = {
     "meta": {
-        "source": "ISPRA Catasto Nazionale Rifiuti 2025 + MEF / SOSE OpenCivitas 2023 (4 Funzioni Fondamentali RSO) + SIOPE 2025",
+        "source": "ISPRA Catasto Nazionale Rifiuti 2017–2025 (9 anni) + MEF / SOSE OpenCivitas 2023 (4 Funzioni Fondamentali RSO) + SIOPE 2025",
         "ispraMatched": len(ispra_by_id),
         "soseMatched": len(sose_raw),
         "natRdMed": round(statistics.median(all_rd), 1) if all_rd else 0.0,
+        "natRdMed17": ispra_yearly[0]["rdMed"] if ispra_yearly else None,
         "natSoseOut": round(sum(all_sose_out) / max(len(all_sose_out), 1), 2),
         "totLowRd50": tot_low_rd,
         "totSoseBad2": tot_bad2,
         "totIneffFlagged": len(top_ineff),
     },
+    "yearly": ispra_yearly,
     "regions": reg_rows,
     "topIneff": top_ineff[:200],
     "byId": by_id,

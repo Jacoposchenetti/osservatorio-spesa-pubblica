@@ -42,7 +42,7 @@ BASE_DIR = r"c:\Users\jsche\Desktop\osservatorio-spesa-pubblica"
 ANAC_DIR = os.path.join(BASE_DIR, "data", "anac_bdncp")
 APP_DIR = os.path.join(BASE_DIR, "app")
 
-YEARS = list(range(2019, 2027))  # 2019..2026 (8 years, indices 0..7)
+YEARS = list(range(2017, 2027))  # 2017..2026 (10 years, indices 0..9)
 YR_IDX = {y: i for i, y in enumerate(YEARS)}
 N_YRS = len(YEARS)
 
@@ -313,11 +313,11 @@ print(f"   Varianti loaded: {len(var_cigs):,} CIGs", flush=True)
 # 3. Streaming Pass Over All 93 CIG Archives (2019-2026)
 # ============================================================================
 cig_files_by_year = {}
-for y in range(2019, 2026):
+for y in range(2017, 2026):
     cig_files_by_year[y] = sorted(glob.glob(os.path.join(ANAC_DIR, f"cig_csv_{y}_*.zip")))
 cig_files_by_year[2026] = sorted(glob.glob(os.path.join(ANAC_DIR, "2026*01-cig_csv.zip")))
 total_files = sum(len(v) for v in cig_files_by_year.values())
-print(f"3. Streaming {total_files} CIG archives across 2019-2026 (low-RAM single pass)...", flush=True)
+print(f"3. Streaming {total_files} CIG archives across 2017-2026 (low-RAM single pass)...", flush=True)
 
 # National per-year stats: yr -> dict
 nat_yr = {y: {
@@ -427,7 +427,7 @@ for file_yr in YEARS:
                 yr = file_yr
                 if len(dp) >= 4 and dp[:4].isdigit():
                     y_p = int(dp[:4])
-                    if 2019 <= y_p <= 2026:
+                    if 2017 <= y_p <= 2026:
                         yr = y_p
                 yi = YR_IDX[yr]
 
@@ -896,7 +896,7 @@ tot_cigs_nat = sum(v["cigs"] for v in nat_yr.values())
 tot_eur_nat = sum(v["eur"] for v in nat_yr.values())
 tot_dir_nat = sum(v["dirEur"] for v in nat_yr.values())
 meta = {
-    "source": "ANAC BDNCP Open Data (CC BY 4.0) — 8 anni 2019–2026 (CIG, Aggiudicazioni, Aggiudicatari, Varianti)",
+    "source": "ANAC BDNCP Open Data (CC BY 4.0) — 10 anni 2017–2026 (CIG, Aggiudicazioni, Aggiudicatari, Varianti)",
     "years": YEARS,
     "byYear": {str(y): nat_yr[y] for y in YEARS},
     "cigFiles": total_files,
@@ -1061,7 +1061,7 @@ for _s in out_sectors:
     _s["sups"] = [x for x in _s.get("sups", []) if not _CF16_RE.match(str(x.get("cf", "")).strip())]
 sec_payload = sanitize_gdpr({
     "meta": {"years": YEARS, "classifiedCigs": sum(s["cigs"] for s in out_sectors), "sectorsCount": len(out_sectors),
-             "source": "ANAC BDNCP 2019–2026 (8 anni · CPV europeo + oggetto pulito)"},
+             "source": "ANAC BDNCP 2017–2026 (10 anni · CPV europeo + oggetto pulito)"},
     "sectors": out_sectors,
 })
 sec_js = os.path.join(APP_DIR, "sectors.js")

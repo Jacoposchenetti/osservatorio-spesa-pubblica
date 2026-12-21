@@ -9,15 +9,15 @@
 | Domain | Official Source | Period / Snapshot | Granularity & Records |
 |---|---|---|---|
 | **Municipal Cash Accounting** | Bank of Italy / MEF-RGS **SIOPE** | 2017–2025 (closed) + 2026* | 7,896 Italian municipalities + 286 OSL (Dissesto) + macro-PA |
-| **Commercial Payment Delays & Debts** | MEF-RGS **PCC** (Piattaforma Crediti Commerciali) | 2024, 2025, 2026 S1 | 7,896 municipalities + Regions, ASL, Ministries, Universities |
+| **Commercial Payment Delays & Debts** | MEF-RGS **PCC** (Piattaforma Crediti Commerciali) | 2019–2026 S1 (8 yrs TMR) · 2024–2026 S1 (Stock) | 7,896 municipalities + Regions, ASL, Ministries, Universities |
 | **Public Works** | MEF-RGS **BDAP-MOP** | 2025–2026 | Municipal public works (CUP projects) |
 | **Formal Budget Certificates** | **Ministry of Interior (Viminale)** Consuntivi + **Lean 4.24** | 2016–2018 (109 capoluoghi) & 2025 SIOPE | 242 Lean 4 theorems (SIOPE) + 366,128 arithmetic consistency theorems |
-| **Public Procurement** | **ANAC BDNCP** Open Data (`cig`, `aggiudicatari`, `aggiudicazioni`, `partecipanti`, `varianti`, `subappalti`, `cup`, `pnrr`) | 2019–2026 | ~5.90M CIG lots (2019–2026); 13.93M bidder rows; 5.23M CIG→CUP links |
-| **State-Owned & Participated Firms** | **MEF Dipartimento dell'Economia / Tesoro** (TUSP Census) | FY 2023 | 53,656 PA–company links, 8,360 PAs (7,085 municipalities), 7,979 companies |
+| **Public Procurement** | **ANAC BDNCP** Open Data (`cig`, `aggiudicatari`, `aggiudicazioni`, `partecipanti`, `varianti`, `subappalti`, `cup`, `pnrr`) | 2017–2026 (10 yrs) | 117 monthly CIG archives (2017–2026); 13.93M bidder rows; 5.23M CIG→CUP links |
+| **State-Owned & Participated Firms** | **MEF Dipartimento dell'Economia / Tesoro** (TUSP Census) | FY 2023 (5-yr P&L 2019–2023) | 53,656 PA–company links, 8,360 PAs (7,085 municipalities), 7,979 companies |
 | **EU Structural & Cohesion Funds** | **OpenCoesione** (PCM / Dipartimento Politiche di Coesione) | 2014–2020 & 2021–2027 | 1.395M projects (`progetti_esteso` + `beneficiari`), 255 Double-Flow legal entities |
-| **Local Taxation & Income** | **MEF Dipartimento Finanze** (IRPEF Declarations) | Tax Year 2024 | 7,896/7,896 municipalities matched |
-| **Real Service Quality (Outcome)** | **ISPRA Catasto Nazionale Rifiuti** + **MEF/SOSE OpenCivitas** | ISPRA 2025 · SOSE 2023 | 7,779/7,896 municipalities (ISPRA RD% & kg/ab.) · 6,545 RSO municipalities (SOSE 4 functions) |
-| **Regional Healthcare & LEA** | **Ministry of Health (NSG-LEA & Mobility)** + **SIOPE `SAN`** + **PCC** | 2019–2025 (SIOPE) · 2023–2024 (LEA/Mob.) | 21 Regions / Autonomous Provinces · 204 active SSN provider entities (ASL, Hospitals, Policlinici, IRCCS) |
+| **Local Taxation & Income** | **MEF Dipartimento Finanze** (IRPEF Declarations) | 2017 & 2024 | 7,896/7,896 municipalities matched (including 2017→2024 income delta) |
+| **Real Service Quality (Outcome)** | **ISPRA Catasto Nazionale Rifiuti** + **MEF/SOSE OpenCivitas** | ISPRA 2017–2025 (9 yrs) · SOSE 2023 | 7,779/7,896 municipalities (ISPRA RD% 9-yr trend & kg/ab.) · 6,545 RSO municipalities (SOSE 4 functions) |
+| **Regional Healthcare & LEA** | **Ministry of Health (NSG-LEA & Mobility)** + **SIOPE `SAN`** + **PCC** | 2017–2025 (SIOPE, 9 yrs) · 2022–2024 (LEA) · 2023 (Mob.) | 21 Regions / Autonomous Provinces · 204 active SSN provider entities (ASL, Hospitals, Policlinici, IRCCS) |
 | **Elections & Commissioners** | **Ministry of Interior DAIT** (Anagrafe Amministratori Locali) | 2017–2026 | Electoral dates + active extraordinary commissioners (art. 141/143 TUEL) |
 | **Institutional PEC Directory** | **AgID IndicePA (iPA)** | Current | 9,237 verified institutional PEC addresses (100% municipality coverage) for FOIA generation |
 

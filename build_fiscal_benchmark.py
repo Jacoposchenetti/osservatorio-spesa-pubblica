@@ -23,6 +23,7 @@ from collections import defaultdict
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 IRPEF_ZIP = os.path.join(BASE_DIR, "data", "mef_finanze", "irpef_comuni_2024.zip")
+IRPEF_ZIP_2017 = os.path.join(BASE_DIR, "data", "mef_finanze", "irpef_comuni_2017.zip")
 APP_DIR = os.path.join(BASE_DIR, "app")
 t0 = time.time()
 
@@ -97,6 +98,34 @@ with zipfile.ZipFile(IRPEF_ZIP) as z:
 
 print(f"  MEF IRPEF 2024 parsed: {len(irpef_by_ist):,} comuni", flush=True)
 
+# Also parse MEF IRPEF 2017 (for 2017->2024 income & surtax growth delta)
+irpef17_by_ist = {}
+irpef17_by_np = {}
+if os.path.exists(IRPEF_ZIP_2017):
+    with zipfile.ZipFile(IRPEF_ZIP_2017) as z:
+        m17 = [n for n in z.namelist() if n.lower().endswith(".csv")][0]
+        with z.open(m17) as f:
+            txt = io.TextIOWrapper(f, encoding="utf-8", errors="replace", newline="")
+            r = csv.reader(txt, delimiter=";")
+            next(r)
+            for row in r:
+                if len(row) < 34:
+                    continue
+                ist = row[2].strip().zfill(6)
+                np_key = (norm_nm(row[3]), row[4].strip().upper())
+                n_contr = pnum(row[7])
+                imp_freq = pnum(row[22])
+                imp_eur = pnum(row[23])
+                add_base = pnum(row[29])
+                add_com = pnum(row[33])
+                if n_contr <= 0 or imp_eur <= 0:
+                    continue
+                avg_inc17 = imp_eur / max(imp_freq, n_contr, 1.0)
+                add_pct17 = min(1.0, max(0.0, (100.0 * add_com / add_base) if add_base > 0 else 0.0))
+                irpef17_by_ist[ist] = (avg_inc17, add_pct17)
+                irpef17_by_np[np_key] = (avg_inc17, add_pct17)
+    print(f"  MEF IRPEF 2017 parsed: {len(irpef17_by_ist):,} comuni", flush=True)
+
 print("[2/2] Computing Fiscal Pressure vs Spending Quality Index across 7,896 comuni...", flush=True)
 by_id = {}  # id -> [avgInc, addIrpefPct, tribPc, taxEffortPct, critIdx]
 reg_acc = defaultdict(lambda: [[], [], [], [], [], 0])  # [incomes, addPcts, tribPcs, efforts, crits, nHighTaxCrit]
@@ -116,6 +145,9 @@ for c in comuni:
     if not ir:
         continue
     avg_inc, add_pct, rc_eur, n_contr = ir
+    ir17 = irpef17_by_ist.get(ist) or irpef17_by_np.get((norm_nm(c.get("ente")), (c.get("sigla") or "").upper()))
+    inc17 = round(ir17[0]) if ir17 else None
+    inc_delta = round(100.0 * (avg_inc - ir17[0]) / ir17[0], 1) if (ir17 and ir17[0] > 0) else None
     rev = rev_map.get(cid)
     # rev[cid][0] in extras.js is TOTAL own tax revenues (EUR) -> divide by pop for per-capita!
     trib_tot = float(rev[0]) if (rev and len(rev) > 0 and rev[0] is not None and rev[0] >= 0) else 0.0
@@ -150,6 +182,8 @@ for c in comuni:
         round(trib_pc),
         round(tax_effort, 2),
         crit,
+        inc17,
+        inc_delta,
     ]
 
     all_inc.append(avg_inc)
@@ -175,7 +209,7 @@ for c in comuni:
         ra[5] += 1
         high_tax_crit.append({
             "id": cid, "e": c["ente"], "pr": c.get("sigla") or "", "r": reg, "ma": macro(reg),
-            "pop": pop, "inc": round(avg_inc), "add": round(add_pct, 2),
+            "pop": pop, "inc": round(avg_inc), "inc17": inc17, "incD": inc_delta, "add": round(add_pct, 2),
             "trib": round(trib_pc), "eff": round(tax_effort, 2),
             "crit": crit, "tmr": round(tmr, 1), "nac": round(nac, 1), "cont": round(cont, 1),
             "l1": has_l1,
@@ -206,7 +240,7 @@ reg_rows.sort(key=lambda x: (-x["effMed"], -x["critAvg"]))
 
 payload = {
     "meta": {
-        "source": "MEF Dipartimento Finanze — Redditi IRPEF Comunali (Anno d'imposta 2024) + Banca d'Italia SIOPE 2025 (Tributi Propri) + MEF-RGS PCC",
+        "source": "MEF Dipartimento Finanze — Redditi IRPEF Comunali (2017 & 2024) + Banca d'Italia SIOPE 2025 (Tributi Propri) + MEF-RGS PCC",
         "matchedComuni": len(by_id),
         "natIncMed": round(statistics.median(all_inc)) if all_inc else 0,
         "natAddAvg": round(sum(all_add) / max(len(all_add), 1), 2),

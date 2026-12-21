@@ -42,7 +42,7 @@ APP_DIR = ROOT / "app"
 SIOPE_BULK = ROOT / "data" / "siope_bulk"
 OUT_JS = APP_DIR / "sanita_lea.js"
 
-YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025]
+YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
 
 # Active SSN provider sub-compartments (excludes REG_GEST_SAN regional pass-through transfers to avoid double-counting)
 EROG_SUBCOMPS = {
@@ -57,31 +57,31 @@ EROG_SUBCOMPS = {
     "CENTRALI_ACQUIS",
 }
 
-# Official Ministry of Health NSG-LEA scores (2023 & 2024: [Prevenzione, Distrettuale, Ospedaliera]),
-# Official 2023 Interregional Healthcare Mobility Net Balance (EUR millions, Ministry of Health / GIMBE),
-# and Piano di Rientro status (7 Regions: Abruzzo, Calabria, Campania, Lazio, Molise, Puglia, Sicilia).
+# Official Ministry of Health NSG-LEA scores (2022, 2023 & 2024 — all 3 statutory binding NSG years:
+# [Prevenzione, Distrettuale, Ospedaliera]), Official 2023 Interregional Healthcare Mobility Net Balance
+# (EUR millions, Ministry of Health / GIMBE), and Piano di Rientro status (7 Regions).
 OFFICIAL_REG_HEALTH = {
-    "PIEMONTE":              {"lea23": [93, 90, 87], "lea24": [95, 90, 87], "mob23": -20.7,  "pdr": 0, "area": "N"},
-    "VALLE D'AOSTA":         {"lea23": [77, 35, 53], "lea24": [86, 64, 63], "mob23": -12.8,  "pdr": 0, "area": "N"},
-    "LOMBARDIA":             {"lea23": [95, 76, 86], "lea24": [96, 89, 85], "mob23": 645.8,  "pdr": 0, "area": "N"},
-    "P.A. BOLZANO":          {"lea23": [58, 82, 62], "lea24": [59, 83, 64], "mob23": -3.9,   "pdr": 0, "area": "N"},
-    "P.A. TRENTO":           {"lea23": [98, 83, 97], "lea24": [98, 79, 94], "mob23": 8.0,    "pdr": 0, "area": "N"},
-    "VENETO":                {"lea23": [98, 96, 94], "lea24": [96, 95, 97], "mob23": 212.1,  "pdr": 0, "area": "N"},
-    "FRIULI-VENEZIA GIULIA": {"lea23": [81, 81, 73], "lea24": [88, 85, 75], "mob23": -10.0,  "pdr": 0, "area": "N"},
-    "LIGURIA":               {"lea23": [54, 85, 80], "lea24": [93, 84, 73], "mob23": -74.4,  "pdr": 0, "area": "N"},
-    "EMILIA-ROMAGNA":        {"lea23": [97, 89, 92], "lea24": [97, 94, 91], "mob23": 564.9,  "pdr": 0, "area": "N"},
-    "TOSCANA":               {"lea23": [95, 95, 96], "lea24": [96, 94, 90], "mob23": 47.2,   "pdr": 0, "area": "C"},
-    "UMBRIA":                {"lea23": [93, 80, 84], "lea24": [95, 82, 77], "mob23": -55.8,  "pdr": 0, "area": "C"},
-    "MARCHE":                {"lea23": [74, 83, 91], "lea24": [65, 85, 87], "mob23": -54.7,  "pdr": 0, "area": "C"},
-    "LAZIO":                 {"lea23": [63, 68, 85], "lea24": [81, 75, 81], "mob23": -191.7, "pdr": 1, "area": "C"},
-    "ABRUZZO":               {"lea23": [54, 45, 83], "lea24": [80, 74, 75], "mob23": -86.9,  "pdr": 1, "area": "S"},
-    "MOLISE":                {"lea23": [58, 73, 62], "lea24": [70, 62, 60], "mob23": 18.6,   "pdr": 1, "area": "S"},
-    "CAMPANIA":              {"lea23": [62, 72, 72], "lea24": [61, 80, 68], "mob23": -306.3, "pdr": 1, "area": "S"},
-    "PUGLIA":                {"lea23": [74, 69, 85], "lea24": [85, 76, 81], "mob23": -253.2, "pdr": 1, "area": "S"},
-    "BASILICATA":            {"lea23": [68, 52, 69], "lea24": [70, 64, 71], "mob23": -77.9,  "pdr": 0, "area": "S"},
-    "CALABRIA":              {"lea23": [68, 40, 69], "lea24": [66, 52, 71], "mob23": -326.9, "pdr": 1, "area": "S"},
-    "SICILIA":               {"lea23": [49, 58, 74], "lea24": [49, 73, 74], "mob23": -246.7, "pdr": 1, "area": "S"},
-    "SARDEGNA":              {"lea23": [68, 65, 60], "lea24": [81, 65, 66], "mob23": -101.9, "pdr": 0, "area": "S"},
+    "PIEMONTE":              {"lea22": [88.8, 86.6, 87.1], "lea23": [93, 90, 87], "lea24": [95, 90, 87], "mob23": -20.7,  "pdr": 0, "area": "N"},
+    "VALLE D'AOSTA":         {"lea22": [48.5, 47.3, 55.2], "lea23": [77, 35, 53], "lea24": [86, 64, 63], "mob23": -12.8,  "pdr": 0, "area": "N"},
+    "LOMBARDIA":             {"lea22": [90.2, 94.7, 86.1], "lea23": [95, 76, 86], "lea24": [96, 89, 85], "mob23": 645.8,  "pdr": 0, "area": "N"},
+    "P.A. BOLZANO":          {"lea22": [54.1, 77.0, 75.2], "lea23": [58, 82, 62], "lea24": [59, 83, 64], "mob23": -3.9,   "pdr": 0, "area": "N"},
+    "P.A. TRENTO":           {"lea22": [94.3, 76.5, 98.4], "lea23": [98, 83, 97], "lea24": [98, 79, 94], "mob23": 8.0,    "pdr": 0, "area": "N"},
+    "VENETO":                {"lea22": [94.1, 96.4, 91.4], "lea23": [98, 96, 94], "lea24": [96, 95, 97], "mob23": 212.1,  "pdr": 0, "area": "N"},
+    "FRIULI-VENEZIA GIULIA": {"lea22": [71.2, 73.3, 75.3], "lea23": [81, 81, 73], "lea24": [88, 85, 75], "mob23": -10.0,  "pdr": 0, "area": "N"},
+    "LIGURIA":               {"lea22": [61.4, 86.8, 77.5], "lea23": [54, 85, 80], "lea24": [93, 84, 73], "mob23": -74.4,  "pdr": 0, "area": "N"},
+    "EMILIA-ROMAGNA":        {"lea22": [96.1, 95.6, 93.5], "lea23": [97, 89, 92], "lea24": [97, 94, 91], "mob23": 564.9,  "pdr": 0, "area": "N"},
+    "TOSCANA":               {"lea22": [86.6, 96.4, 91.2], "lea23": [95, 95, 96], "lea24": [96, 94, 90], "mob23": 47.2,   "pdr": 0, "area": "C"},
+    "UMBRIA":                {"lea22": [79.6, 83.9, 84.4], "lea23": [93, 80, 84], "lea24": [95, 82, 77], "mob23": -55.8,  "pdr": 0, "area": "C"},
+    "MARCHE":                {"lea22": [91.0, 89.4, 91.3], "lea23": [74, 83, 91], "lea24": [65, 85, 87], "mob23": -54.7,  "pdr": 0, "area": "C"},
+    "LAZIO":                 {"lea22": [74.1, 77.6, 81.3], "lea23": [63, 68, 85], "lea24": [81, 75, 81], "mob23": -191.7, "pdr": 1, "area": "C"},
+    "ABRUZZO":               {"lea22": [49.3, 62.2, 73.1], "lea23": [54, 45, 83], "lea24": [80, 74, 75], "mob23": -86.9,  "pdr": 1, "area": "S"},
+    "MOLISE":                {"lea22": [53.2, 65.4, 74.1], "lea23": [58, 73, 62], "lea24": [70, 62, 60], "mob23": 18.6,   "pdr": 1, "area": "S"},
+    "CAMPANIA":              {"lea22": [68.4, 57.5, 76.2], "lea23": [62, 72, 72], "lea24": [61, 80, 68], "mob23": -306.3, "pdr": 1, "area": "S"},
+    "PUGLIA":                {"lea22": [76.0, 70.0, 79.7], "lea23": [74, 69, 85], "lea24": [85, 76, 81], "mob23": -253.2, "pdr": 1, "area": "S"},
+    "BASILICATA":            {"lea22": [68.1, 64.2, 72.5], "lea23": [68, 52, 69], "lea24": [70, 64, 71], "mob23": -77.9,  "pdr": 0, "area": "S"},
+    "CALABRIA":              {"lea22": [36.6, 34.9, 63.8], "lea23": [68, 40, 69], "lea24": [66, 52, 71], "mob23": -326.9, "pdr": 1, "area": "S"},
+    "SICILIA":               {"lea22": [47.2, 58.0, 78.4], "lea23": [49, 58, 74], "lea24": [49, 73, 74], "mob23": -246.7, "pdr": 1, "area": "S"},
+    "SARDEGNA":              {"lea22": [46.6, 50.5, 69.1], "lea23": [68, 65, 60], "lea24": [81, 65, 66], "mob23": -101.9, "pdr": 0, "area": "S"},
 }
 
 
@@ -383,10 +383,13 @@ def main() -> None:
         ra = reg_agg[rk]
         l24 = off["lea24"]
         l23 = off["lea23"]
+        l22 = off["lea22"]
         avg24 = round(sum(l24) / 3.0, 1)
         avg23 = round(sum(l23) / 3.0, 1)
+        avg22 = round(sum(l22) / 3.0, 1)
         ok24 = 1 if min(l24) >= 60 else 0
         ok23 = 1 if min(l23) >= 60 else 0
+        ok22 = 1 if min(l22) >= 60 else 0
         mob_mln = off["mob23"]
         mob_pc = round((mob_mln * 1e6) / pop, 1)
 
@@ -405,10 +408,13 @@ def main() -> None:
             "pdr": off["pdr"],
             "l24": l24,
             "l23": l23,
+            "l22": l22,
             "leaAvg": avg24,
             "leaDelta": round(avg24 - avg23, 1),
+            "leaDelta22": round(avg24 - avg22, 1),
             "ok24": ok24,
             "ok23": ok23,
+            "ok22": ok22,
             "mobM": mob_mln,
             "mobPc": mob_pc,
             "nEnt": reg_cnt[rk],
@@ -438,7 +444,7 @@ def main() -> None:
 
     payload = {
         "meta": {
-            "source": "Ministero della Salute (NSG-LEA 2023–2024 & Mobilità 2023) · Banca d'Italia SIOPE Sanità 2019–2025 · MEF-RGS PCC · ANAC BDNCP",
+            "source": "Ministero della Salute (NSG-LEA 2022–2024 & Mobilità 2023) · Banca d'Italia SIOPE Sanità 2017–2025 · MEF-RGS PCC · ANAC BDNCP",
             "regionsCount": len(regions_out),
             "entitiesCount": len(entities_out),
             "leaOk24": tot_ok24,
