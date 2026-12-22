@@ -9360,12 +9360,13 @@
     if (pp) pp.style.display = (tab === 'overview' || tab === 'explorer') ? '' : 'none';
     const qsEl = document.getElementById('quickstart-banner');
     if (qsEl) {
-      if (tab === 'tutorials') qsEl.style.display = 'none';
+      if (tab === 'tutorials' || tab === 'cerca') qsEl.style.display = 'none';
       else if (localStorage.getItem('obc_qs_hidden_v1') !== '1') qsEl.style.display = '';
     }
     if (tab === 'overview') { renderMap(); renderRegionChart(); renderOverviewVisuals(); }
     if (tab === 'explorer') renderExplorerTable();
     if (tab === 'appalti') renderAppaltiTab();
+    if (tab === 'cerca' && window.CIG_SEARCH) window.CIG_SEARCH.init();
     if (tab === 'workspace') renderWorkspace();
     if (tab === 'dossiers') renderDossiers();
     if (tab === 'reports') renderReportsStudio();
@@ -11878,6 +11879,28 @@
       };
     }
 
+    // Bridges for external Cig Search 6M module
+    window.__ospOpenFoia = (ctx) => openFoiaModal(ctx);
+    window.__ospOpenSupplier = (piva) => openUnifiedSupplierDossier(piva);
+    window.__ospCopyShare = (params, label) => copyShareLink(buildShareUrl(params), label);
+    window.__ospAddSearchToReport = (d) => {
+      openReportPicker({
+        kind: 'table',
+        badge: 'RICERCA INTEGRALE 6M CIG',
+        title: d.title || 'Indagine Appalti 6M CIG',
+        subtitle: `Archivio ${String(d.reg || '').toUpperCase()} · Periodo ${d.yrFrom}–${d.yrTo} · ${fmtInt(d.kpi.cnt)} CIG (${fmtEur(d.kpi.tot_eur)})`,
+        metaChips: [
+          `CIG: ${fmtInt(d.kpi.cnt)}`,
+          `Valore: ${fmtEur(d.kpi.tot_eur)}`,
+          `Diretti: ${fmtInt(d.kpi.dir_cnt)}`,
+          `1-Off.: ${fmtInt(d.kpi.sb_cnt)}`,
+          `Soglia 97-100%: ${fmtInt(d.kpi.surg_cnt)}`
+        ],
+        headers: ['Data', 'Ente', 'Oggetto', 'Impresa', 'Importo', 'CIG'],
+        rows: (d.rows || []).map(r => [r.dt || r.yr, r.sa, (r.obj || '').slice(0, 90), r.w || '—', fmtEur(r.eur), r.cig])
+      });
+    };
+
     // Global click delegation (capture phase) for row-level FOIA buttons (CIG & CUP)
     document.addEventListener('click', (ev) => {
       const btnCig = ev.target.closest('[data-foia-cig]');
@@ -12042,6 +12065,14 @@
       if (state.anacSearch) p.q = state.anacSearch;
     } else if (state.activeTab === 'tutorials') {
       if (state.activeTutorial) p.vid = state.activeTutorial;
+    } else if (state.activeTab === 'cerca' && window.CIG_SEARCH) {
+      const cs = window.CIG_SEARCH.getState();
+      if (cs.reg) p.sreg = cs.reg;
+      if (cs.q) p.sq = cs.q;
+      if (cs.sa) p.ssa = cs.sa;
+      if (cs.win) p.swin = cs.win;
+      if (cs.yrFrom && cs.yrFrom !== 2017) p.sy1 = cs.yrFrom;
+      if (cs.yrTo && cs.yrTo !== 2026) p.sy2 = cs.yrTo;
     }
     return p;
   }
@@ -12107,6 +12138,18 @@
         if (esEl) esEl.value = q;
       }
       switchTab('explorer');
+    } else if (tab === 'cerca') {
+      switchTab('cerca');
+      if (window.CIG_SEARCH) {
+        window.CIG_SEARCH.init({
+          sreg: (usp.get('sreg') || '').trim().toLowerCase(),
+          sq: (usp.get('sq') || '').trim(),
+          ssa: (usp.get('ssa') || '').trim(),
+          swin: (usp.get('swin') || '').trim(),
+          sy1: usp.get('sy1'),
+          sy2: usp.get('sy2')
+        });
+      }
     } else if (tab && ['overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports', 'tutorials'].includes(tab)) {
       if (tab === 'explorer' && q) {
         state.expSearch = q;

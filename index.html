@@ -9,6 +9,7 @@
   <meta property="og:title" content="Osservatorio Spesa Pubblica Italia — Bilanci, Debiti PCC &amp; Appalti ANAC" />
   <meta property="og:description" content="Esplora 7.896 Comuni (2017–2025), debiti e ritardi di pagamento MEF-RGS PCC (Comuni, ASL, Regioni, Ministeri) e 3 milioni di appalti ANAC BDNCP su 25.691 enti pubblici." />
   <title>Osservatorio Spesa Pubblica Italia — Bilanci, Debiti PCC, Appalti ANAC &amp; Lean 4</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b1f3a'/><text x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='14' fill='%2338bdf8'>OS</text></svg>" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -26,6 +27,7 @@
         <button class="nav-tab active" data-tab="overview">Mappa</button>
         <button class="nav-tab" data-tab="explorer">Comuni</button>
         <button class="nav-tab" data-tab="appalti">Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
+        <button class="nav-tab" data-tab="cerca">Cerca CIG<span class="tab-badge" style="background:#059669;color:#fff;">6M</span></button>
         <button class="nav-tab" data-tab="workspace">Confronto<span class="tab-badge" id="ws-tab-badge">0</span></button>
         <button class="nav-tab" data-tab="dossiers">Dossier</button>
         <button class="nav-tab" data-tab="tutorials">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">9</span></button>
@@ -748,6 +750,11 @@
         <div class="tut-cards-grid" id="tut-features-grid"></div>
       </div>
     </section>
+
+    <!-- ==================== TAB 7: RICERCA INTEGRALE 6 MILIONI DI CIG (SQLITE FTS5 / FIREBASE) ==================== -->
+    <section id="tab-cerca" class="view-section">
+      <div id="tab-cerca-root"></div>
+    </section>
   </main>
 
   <!-- ==================== FOOTER LEGALE, LICENZE OPEN DATA & RETTIFICHE ==================== -->
@@ -934,6 +941,8 @@
   <script src="services_outcome.js"></script>
   <script src="sanita_lea.js"></script>
   <script src="build_meta.js"></script>
+  <script src="vendor/httpvfs/index.js"></script>
+  <script src="cig_search.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
