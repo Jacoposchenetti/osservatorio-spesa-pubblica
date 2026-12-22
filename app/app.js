@@ -19,6 +19,7 @@
   const FISCAL_BENCH = window.FISCAL_BENCH || { meta: {}, regions: [], topQuad: [], scatter: [], byId: {} };
   const SRV_OUT = window.SERVICES_OUTCOME || { meta: {}, regions: [], topIneff: [], byId: {} };
   const SAN_LEA = window.SANITA_LEA || { meta: {}, yearly: [], regions: [], entities: [] };
+  const CONC_DATA = window.CONCESSIONI_DATA || { meta: {}, yearly: [], domains: [], kinds: [], regions: [], entities: [], winners: [], cases: [] };
   let currentFoiaCtx = null;
   const SPEND_LABELS = EXTRAS.meta.spendLabels || [];
   const SPEND_KEYS = ['persPc', 'rifPc', 'uteManPc', 'contLegPc', 'nacPc', 'servAltroPc', 'trasfPc', 'debPc', 'invPc'];
@@ -410,6 +411,8 @@
     currentDrawerMuni: null,
     currentDrawerAnac: null,
     currentDrawerSan: null,
+    anacConcTbl: 'conc_cases', // 'conc_cases' | 'conc_ents' | 'conc_wins' | 'conc_regs'
+    anacConcDom: 'ALL',
     activeTutorial: 'sanita',
     drawerHistMetric: 'l1',
     drawerFinTab: 'spend', // 'spend' | 'rev' | 'monthly'
@@ -1548,6 +1551,12 @@
         metricUnit = '€ M';
         barClr = '#dc2626';
         items = srows.map(x => ({ lbl: x.n.slice(0, 24), val: +((x.gett + x.ris) / 1e6).toFixed(1), full: `${x.n} (${x.r}): Gettonisti ${fmtEur(x.gett)} + Risarcimenti ${fmtEur(x.ris)} · Debito PCC ${x.deb ? fmtEur(x.deb) : 'n/d'}` }));
+      } else if (sv === 'concessioni') {
+        const crows = getFilteredConcRows('conc_wins').slice(0, 10);
+        titleTxt = 'Top 10 Concessionari / Operatori PPP (€ M)';
+        metricUnit = '€ M';
+        barClr = '#0f766e';
+        items = crows.map(x => ({ lbl: x.n.slice(0, 24), val: +(x.eur / 1e6).toFixed(1), full: `${x.n} (P.IVA ${x.cf}): ${fmtInt(x.cnt)} concessioni per ${fmtEur(x.eur)} · ${fmtInt(x.ents)} enti · ${fmtInt(x.sb)} gare 1-off.` }));
       } else if (sv === 'eurna') {
         const erows = getFilteredEuRows('eu_double').slice(0, 10);
         titleTxt = 'Top 10 Doppio Flusso · Fondi UE OpenCoesione (€ M)';
@@ -8007,11 +8016,380 @@
     }
   }
 
+  let concC1Chart = null, concC2Chart = null;
+  const CONC_DOM_LABELS = {
+    ALL: 'Tutti i settori', SPORT: 'Sport & Piscine', BAR: 'Bar, Chioschi & Ristoro',
+    PARCHEGGI: 'Parcheggi & Trasporti', SPIAGGE: 'Spiagge, Demanio & Porti',
+    ENERGIA: 'Energia & Luce', CULTURA: 'Cultura, Musei & Turismo',
+    CIMITERI: 'Cimiteri & Funebri', SOCIALE: 'Sociale, Nidi & RSA',
+    AMBIENTE: 'Rifiuti, Acqua & Tributi', ALTRO: 'Altre Concessioni'
+  };
+
+  function getFilteredConcRows(tk) {
+    const q = (state.anacSearch || '').trim().toLowerCase();
+    const rg = (state.anacReg || '').trim().toUpperCase();
+    const dom = state.anacConcDom || 'ALL';
+    const regOk = (r) => !rg || String(r || '').toUpperCase().includes(rg) || rg.includes(String(r || '').toUpperCase());
+
+    if (tk === 'conc_regs') {
+      const base = (CONC_DATA.regions || []).filter(x => regOk(x.r) && (!q || x.r.toLowerCase().includes(q)));
+      return applyAnacSort('conc_regs', base);
+    }
+    if (tk === 'conc_ents') {
+      const base = (CONC_DATA.entities || []).filter(x => {
+        if (!regOk(x.r)) return false;
+        if (dom !== 'ALL' && x.dom !== dom) return false;
+        if (q && !(`${x.n} ${x.cf} ${x.r}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      return applyAnacSort('conc_ents', base);
+    }
+    if (tk === 'conc_wins') {
+      const base = (CONC_DATA.winners || []).filter(x => {
+        if (!regOk(x.r)) return false;
+        if (dom !== 'ALL' && x.dom !== dom) return false;
+        if (q && !(`${x.n} ${x.cf} ${x.r}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      return applyAnacSort('conc_wins', base);
+    }
+    const base = (CONC_DATA.cases || []).filter(x => {
+      if (!regOk(x.r)) return false;
+      if (dom !== 'ALL' && x.dom !== dom) return false;
+      if (q && !(`${x.sa} ${x.cfSa} ${x.w} ${x.cfW} ${x.obj} ${x.cig} ${x.cup} ${x.kind} ${x.r}`).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return applyAnacSort('conc_cases', base);
+  }
+
+  function renderConcessioniView(slot) {
+    const M = CONC_DATA.meta || {};
+    const doms = CONC_DATA.domains || [];
+    const yrs = CONC_DATA.yearly || [];
+    const tk = state.anacConcTbl || 'conc_cases';
+    const curDom = state.anacConcDom || 'ALL';
+
+    const cCases = getFilteredConcRows('conc_cases');
+    const cEnts = getFilteredConcRows('conc_ents');
+    const cWins = getFilteredConcRows('conc_wins');
+    const cRegs = getFilteredConcRows('conc_regs');
+
+    const domPills = [
+      `<button type="button" class="preset-chip ${curDom === 'ALL' ? 'active' : ''}" data-cdom="ALL">Tutti (${fmtInt(M.totCnt || 0)})</button>`,
+      ...doms.map(d => `<button type="button" class="preset-chip ${curDom === d.id ? 'active' : ''}" data-cdom="${d.id}">${escHtml(CONC_DOM_LABELS[d.id] || d.name)} (${fmtInt(d.cnt)})</button>`)
+    ].join('');
+
+    let tblHtml = '';
+    if (tk === 'conc_cases') {
+      tblHtml = `
+        <div class="tbl-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('conc_cases', 'dt', 'Data')}
+            ${thS('conc_cases', 'sa', 'Ente Concedente')}
+            <th>Oggetto, Settore &amp; Tipo</th>
+            ${thS('conc_cases', 'w', 'Concessionario (P.IVA)')}
+            ${thS('conc_cases', 'eur', 'Valore &amp; Gara', 'num')}
+            <th>Verifica &amp; FOIA</th>
+          </tr></thead>
+          <tbody>${cCases.slice(0, 120).map(x => {
+            const wCell = x.cfW && /^\d{8,11}$/.test(x.cfW)
+              ? `<a href="#" class="conc-open-piva" data-piva="${escHtml(x.cfW)}" style="font-weight:700; color:var(--navy-900); text-decoration:none;">${escHtml(x.w || x.cfW)}</a><div style="font-size:10.5px; color:var(--subtle);">P.IVA ${escHtml(x.cfW)}</div>`
+              : `<span style="color:var(--muted);">${escHtml(x.w || 'In gara / n.d.')}</span>`;
+            const flags = [
+              `<span class="badge b-slate">${escHtml(x.kind)}</span>`,
+              `<span class="badge b-navy">${escHtml(CONC_DOM_LABELS[x.dom] || x.dom)}</span>`,
+              x.sb ? '<span class="badge b-red">1-Offerente</span>' : '',
+              x.dir ? '<span class="badge b-amber">Senza gara</span>' : '',
+              x.var ? '<span class="badge b-purple">Variante</span>' : ''
+            ].filter(Boolean).join(' ');
+            return `
+              <tr>
+                <td style="white-space:nowrap; font-size:12px;"><strong>${escHtml(x.dt || x.yr)}</strong><div style="font-size:10.5px; color:var(--subtle);">${escHtml(x.r)}</div></td>
+                <td style="max-width:210px;">
+                  ${x.cid ? `<a href="#" class="conc-open-cid" data-cid="${escHtml(x.cid)}" style="font-weight:700; color:var(--navy-900); text-decoration:none;">${escHtml(x.sa)}</a>` : `<strong style="color:var(--navy-900);">${escHtml(x.sa)}</strong>`}
+                  <div style="font-size:10.5px; color:var(--subtle);">CF ${escHtml(x.cfSa)}</div>
+                </td>
+                <td style="max-width:340px;">
+                  <div style="font-size:12px; line-height:1.36; margin-bottom:4px;">${escHtml(x.obj)}</div>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">${flags}</div>
+                </td>
+                <td style="max-width:210px; font-size:12px;">${wCell}</td>
+                <td style="text-align:right; white-space:nowrap;">
+                  <strong style="color:var(--navy-900);">${fmtEur(x.eur)}</strong>
+                  <div style="font-size:10.5px; color:var(--subtle);">${x.off > 0 ? `${x.off} off.` : 'n.d.'}${x.rib != null ? ` · Rib. ${x.rib}%` : ''}</div>
+                </td>
+                <td style="white-space:nowrap;">
+                  <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                    <a class="cig-link" href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=${encodeURIComponent(x.cig)}" target="_blank" rel="noopener">${escHtml(x.cig)} &nearr;</a>
+                    ${x.cup ? `<a class="cig-link" style="background:#eef2ff; color:#3730a3; border-color:#c7d2fe;" href="https://opencup.gov.it/portale/web/opencup/home/progetto/-/cup/${encodeURIComponent(x.cup)}" target="_blank" rel="noopener">CUP ${escHtml(x.cup.slice(0, 8))}… &nearr;</a>` : ''}
+                    <button type="button" class="btn btn-outline btn-xs conc-foia-btn" data-cig="${escHtml(x.cig)}" style="border-color:#0f766e; color:#0f766e; font-weight:700; font-size:10.5px; padding:2px 6px;">&#9993; FOIA</button>
+                  </div>
+                </td>
+              </tr>`;
+          }).join('') || '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--muted);">Nessuna concessione trovata con i filtri attivi.</td></tr>'}</tbody>
+        </table></div>`;
+    } else if (tk === 'conc_ents') {
+      tblHtml = `
+        <div class="tbl-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('conc_ents', 'n', 'Ente Concedente')}
+            ${thS('conc_ents', 'r', 'Regione')}
+            ${thS('conc_ents', 'cnt', 'Concessioni', 'num')}
+            ${thS('conc_ents', 'eur', 'Valore Totale', 'num')}
+            ${thS('conc_ents', 'ppp', 'Lavori / PPP', 'num')}
+            ${thS('conc_ents', 'sb', '1-Offerente', 'num')}
+            ${thS('conc_ents', 'dir', 'Senza Gara', 'num')}
+            <th>Ambito prevalente</th>
+          </tr></thead>
+          <tbody>${cEnts.slice(0, 120).map(e => `
+            <tr ${e.cid ? `class="clickable-row conc-open-cid" data-cid="${escHtml(e.cid)}"` : ''}>
+              <td><strong style="color:var(--navy-900);">${escHtml(e.n)}</strong><div style="font-size:10.5px; color:var(--subtle);">CF ${escHtml(e.cf)}</div></td>
+              <td>${escHtml(e.r)}</td>
+              <td class="num"><strong>${fmtInt(e.cnt)}</strong></td>
+              <td class="num"><strong>${fmtEur(e.eur)}</strong></td>
+              <td class="num">${fmtInt(e.ppp)}</td>
+              <td class="num" style="color:${e.sb >= 5 ? '#b91c1c' : 'inherit'}; font-weight:${e.sb >= 5 ? '700' : '400'};">${fmtInt(e.sb)}</td>
+              <td class="num">${fmtInt(e.dir)}</td>
+              <td><span class="badge b-slate">${escHtml(CONC_DOM_LABELS[e.dom] || e.dom)}</span></td>
+            </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--muted);">Nessun ente trovato.</td></tr>'}</tbody>
+        </table></div>`;
+    } else if (tk === 'conc_wins') {
+      tblHtml = `
+        <div class="tbl-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('conc_wins', 'n', 'Concessionario (Persona Giuridica P.IVA)')}
+            ${thS('conc_wins', 'r', 'Regione prev.')}
+            ${thS('conc_wins', 'cnt', 'Concessioni', 'num')}
+            ${thS('conc_wins', 'ents', 'Enti serviti', 'num')}
+            ${thS('conc_wins', 'eur', 'Valore Totale', 'num')}
+            ${thS('conc_wins', 'sb', '1-Offerente', 'num')}
+            ${thS('conc_wins', 'ppp', 'Lavori / PPP', 'num')}
+            <th>Ambito prevalente</th>
+          </tr></thead>
+          <tbody>${cWins.slice(0, 120).map(w => `
+            <tr class="clickable-row conc-open-piva" data-piva="${escHtml(w.cf)}">
+              <td><strong style="color:var(--navy-900);">${escHtml(w.n)}</strong><div style="font-size:10.5px; color:var(--subtle);">P.IVA ${escHtml(w.cf)} · Clicca per Dossier Impresa</div></td>
+              <td>${escHtml(w.r || '—')}</td>
+              <td class="num"><strong>${fmtInt(w.cnt)}</strong></td>
+              <td class="num">${fmtInt(w.ents)}</td>
+              <td class="num"><strong>${fmtEur(w.eur)}</strong></td>
+              <td class="num" style="color:${w.sb >= 5 ? '#b91c1c' : 'inherit'}; font-weight:${w.sb >= 5 ? '700' : '400'};">${fmtInt(w.sb)}</td>
+              <td class="num">${fmtInt(w.ppp)}</td>
+              <td><span class="badge b-slate">${escHtml(CONC_DOM_LABELS[w.dom] || w.dom)}</span></td>
+            </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--muted);">Nessun concessionario trovato.</td></tr>'}</tbody>
+        </table></div>`;
+    } else {
+      tblHtml = `
+        <div class="tbl-wrap"><table class="data-tbl">
+          <thead><tr>
+            ${thS('conc_regs', 'r', 'Regione / Ambito')}
+            ${thS('conc_regs', 'cnt', 'Concessioni', 'num')}
+            ${thS('conc_regs', 'eur', 'Valore Totale', 'num')}
+            ${thS('conc_regs', 'pppCnt', 'Lavori / PPP', 'num')}
+            ${thS('conc_regs', 'sbCnt', 'Gare 1-Off.', 'num')}
+            <th>% 1-Offerente</th>
+            ${thS('conc_regs', 'dirCnt', 'Senza Gara', 'num')}
+            ${thS('conc_regs', 'varCnt', 'Varianti', 'num')}
+          </tr></thead>
+          <tbody>${cRegs.map(r => {
+            const sbP = r.compKn > 0 ? ((r.sbCnt / r.compKn) * 100).toFixed(1) + '%' : '—';
+            return `
+              <tr class="clickable-row" data-conc-reg="${escHtml(r.r)}">
+                <td><strong style="color:var(--navy-900);">${escHtml(r.r)}</strong></td>
+                <td class="num"><strong>${fmtInt(r.cnt)}</strong></td>
+                <td class="num"><strong>${fmtEur(r.eur)}</strong></td>
+                <td class="num">${fmtInt(r.pppCnt)}</td>
+                <td class="num">${fmtInt(r.sbCnt)}</td>
+                <td style="font-weight:700; color:${r.compKn > 0 && (r.sbCnt / r.compKn) >= 0.6 ? '#b91c1c' : '#0f766e'};">${sbP}</td>
+                <td class="num">${fmtInt(r.dirCnt)}</td>
+                <td class="num">${fmtInt(r.varCnt)}</td>
+              </tr>`;
+          }).join('')}</tbody>
+        </table></div>`;
+    }
+
+    slot.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card">
+          <div class="kpi-lbl">CONCESSIONI &amp; PPP (2017–2026)</div>
+          <div class="kpi-val">${fmtInt(M.totCnt || 0)}</div>
+          <div class="kpi-sub">${fmtInt(M.totEnts || 0)} enti · ${fmtInt(M.totWins || 0)} operatori P.IVA</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">VALORE COMPLESSIVO</div>
+          <div class="kpi-val" style="color:var(--navy-900);">${fmtEur(M.totEur || 0)}</div>
+          <div class="kpi-sub">Concessioni servizi, lavori &amp; project financing</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">LAVORI &amp; FINANZA DI PROGETTO</div>
+          <div class="kpi-val" style="color:#0369a1;">${fmtInt(M.totPpp || 0)}</div>
+          <div class="kpi-sub">Valore PPP/Lavori: ${fmtEur(M.totPppEur || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">GARE A 1 SOLO OFFERENTE</div>
+          <div class="kpi-val" style="color:#b91c1c;">${M.sbPct || 0}%</div>
+          <div class="kpi-sub">${fmtInt(M.totSb || 0)} gare su ${fmtInt(M.totCompKn || 0)} · ${fmtEur(M.totSbEur || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">SENZA GARA / CON VARIANTI</div>
+          <div class="kpi-val" style="color:#b45309;">${fmtInt(M.totDir || 0)} / ${fmtInt(M.totVar || 0)}</div>
+          <div class="kpi-sub">Aff. diretti: ${fmtEur(M.totDirEur || 0)} · GDPR 0 CF</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="card" style="padding:14px 16px;">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">ANAC BDNCP 2017–2026 · 10 AMBITI CIVICI</div>
+              <div class="viz-title">Concessioni per Settore: Volume (€ Mld) &amp; % Gare a 1 Offerente</div>
+            </div>
+            <button type="button" class="btn-png" id="conc-dl-c1">&#8595; PNG</button>
+          </div>
+          <div style="height:245px; position:relative;"><canvas id="conc-c1"></canvas></div>
+        </div>
+        <div class="card" style="padding:14px 16px;">
+          <div class="viz-head">
+            <div>
+              <div class="viz-kicker">EVOLUZIONE STORICA 10 ANNI</div>
+              <div class="viz-title">Trend 2017–2026: Concessioni (€ Mld) &amp; N° Bandi/PPP</div>
+            </div>
+            <button type="button" class="btn-png" id="conc-dl-c2">&#8595; PNG</button>
+          </div>
+          <div style="height:245px; position:relative;"><canvas id="conc-c2"></canvas></div>
+        </div>
+      </div>
+
+      <div style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:9px; padding:10px 14px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; color:#134e4a;">
+        <div>
+          <strong>Vuoi cercare una specifica concessione comunale (es. piscina, parcheggio, chiosco, spiagge, impianto sportivo) tra tutte le ${fmtInt(M.totCnt || 0)}?</strong>
+          Usa il motore integrale <em>Cerca CIG 6M</em>. <span style="opacity:0.85;">(MIT-SID Demanio Marittimo in attesa di rientro <code>dati.mit.gov.it</code> da HTTP 503.)</span>
+        </div>
+        <button type="button" class="btn btn-docx btn-sm" id="conc-jump-6m">Cerca nelle 84k Concessioni (6M CIG) &rarr;</button>
+      </div>
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:12px;" id="conc-dom-bar">
+        <span style="font-size:11px; font-weight:800; color:var(--subtle); text-transform:uppercase;">Ambito:</span>
+        ${domPills}
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="seg-control" id="conc-tbl-ctrl">
+          <button class="seg-btn ${tk === 'conc_cases' ? 'active' : ''}" data-ck="conc_cases">Singole Concessioni &amp; PPP (${fmtInt(cCases.length)})</button>
+          <button class="seg-btn ${tk === 'conc_ents' ? 'active' : ''}" data-ck="conc_ents">Enti Concedenti (${fmtInt(cEnts.length)})</button>
+          <button class="seg-btn ${tk === 'conc_wins' ? 'active' : ''}" data-ck="conc_wins">Grandi Concessionari P.IVA (${fmtInt(cWins.length)})</button>
+          <button class="seg-btn ${tk === 'conc_regs' ? 'active' : ''}" data-ck="conc_regs">Per Regione (${fmtInt(cRegs.length)})</button>
+        </div>
+        <span class="card-sub">Clicca una P.IVA per il Dossier Unificato Impresa · Clicca CIG &nearr; per ANAC o &#9993; FOIA.</span>
+      </div>
+      ${tblHtml}
+    `;
+
+    // Wire controls
+    slot.querySelectorAll('#conc-dom-bar [data-cdom]').forEach(b => {
+      b.onclick = () => { state.anacConcDom = b.dataset.cdom; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('#conc-tbl-ctrl .seg-btn').forEach(b => {
+      b.onclick = () => { state.anacConcTbl = b.dataset.ck; renderAppaltiTab(); };
+    });
+    slot.querySelectorAll('.conc-open-piva').forEach(el => {
+      el.onclick = (ev) => { ev.preventDefault(); openUnifiedSupplierDossier(el.dataset.piva); };
+    });
+    slot.querySelectorAll('.conc-open-cid').forEach(el => {
+      el.onclick = (ev) => {
+        ev.preventDefault();
+        const cm = COMUNI.find(m => m.id === el.dataset.cid);
+        if (cm) openDrawer(cm);
+      };
+    });
+    slot.querySelectorAll('tr[data-conc-reg]').forEach(tr => {
+      tr.onclick = () => {
+        state.anacReg = tr.dataset.concReg;
+        const sel = document.getElementById('anac-reg');
+        if (sel) sel.value = state.anacReg;
+        state.anacConcTbl = 'conc_cases';
+        renderAppaltiTab();
+      };
+    });
+    slot.querySelectorAll('.conc-foia-btn').forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const x = (CONC_DATA.cases || []).find(c => c.cig === btn.dataset.cig);
+        if (x && typeof window.__ospOpenFoia === 'function') {
+          window.__ospOpenFoia({
+            ente: x.sa, cf: x.cfSa, cig: x.cig, defaultTpl: 'appalti',
+            details: `Con riferimento alla ${x.kind.toLowerCase()} CIG ${x.cig} (${x.dt || x.yr}, valore ${fmtEur(x.eur)}) di ${x.sa} avente ad oggetto "${x.obj}"${x.w ? ', affidata a ' + x.w : ''}.`
+          });
+        }
+      };
+    });
+    const bJ6 = document.getElementById('conc-jump-6m');
+    if (bJ6) {
+      bJ6.onclick = () => {
+        switchTab('cerca');
+        if (window.CIG_SEARCH) window.CIG_SEARCH.applyPreset('lazio_concessioni');
+      };
+    }
+
+    // Charts
+    if (concC1Chart) { try { concC1Chart.destroy(); } catch {} }
+    if (concC2Chart) { try { concC2Chart.destroy(); } catch {} }
+    const c1 = document.getElementById('conc-c1');
+    if (c1 && doms.length) {
+      const dSorted = doms.filter(d => d.id !== 'ALTRO');
+      concC1Chart = new Chart(c1.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: dSorted.map(d => (CONC_DOM_LABELS[d.id] || d.id).replace(' & ', '/').slice(0, 18)),
+          datasets: [
+            { label: 'Valore (€ Mld)', data: dSorted.map(d => +(d.eur / 1e9).toFixed(2)), backgroundColor: '#0f766e', borderRadius: 4, yAxisID: 'y' },
+            { type: 'line', label: '% Gare 1-Offerente', data: dSorted.map(d => d.compKn > 0 ? +((d.sbCnt / d.compKn) * 100).toFixed(1) : 0), borderColor: '#dc2626', backgroundColor: '#fff', borderWidth: 2.5, pointRadius: 4, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 35 } },
+            y: { beginAtZero: true, title: { display: true, text: '€ Miliardi', font: { size: 10, weight: '700' } } },
+            y1: { beginAtZero: true, max: 100, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '% 1-Offerente', font: { size: 10, weight: '700' } } }
+          }
+        }
+      });
+    }
+    const c2 = document.getElementById('conc-c2');
+    if (c2 && yrs.length) {
+      concC2Chart = new Chart(c2.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: yrs.map(y => String(y.yr)),
+          datasets: [
+            { label: 'Valore Concessioni (€ Mld)', data: yrs.map(y => +(y.eur / 1e9).toFixed(2)), backgroundColor: '#1d4ed8', borderRadius: 4, yAxisID: 'y' },
+            { type: 'line', label: 'N° Concessioni & PPP', data: yrs.map(y => y.cnt), borderColor: '#d97706', backgroundColor: '#fff', borderWidth: 2.5, pointRadius: 4, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          devicePixelRatio: 3, animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, title: { display: true, text: '€ Miliardi', font: { size: 10, weight: '700' } } },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'N° CIG', font: { size: 10, weight: '700' } } }
+          }
+        }
+      });
+    }
+    const dl1 = document.getElementById('conc-dl-c1');
+    if (dl1) dl1.onclick = () => downloadChartPng('conc-c1', 'Concessioni_PPP_Settori.png', 'Concessioni & PPP per Settore Civico (2017-2026)', 'ANAC BDNCP CC BY 4.0');
+    const dl2 = document.getElementById('conc-dl-c2');
+    if (dl2) dl2.onclick = () => downloadChartPng('conc-c2', 'Concessioni_PPP_Trend_2017_2026.png', 'Evoluzione Concessioni & PPP (2017-2026)', 'ANAC BDNCP CC BY 4.0');
+  }
+
   function renderAppaltiTab() {
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita') ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'concessioni') ? 'none' : '';
     document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
@@ -8043,7 +8421,8 @@
       partecipate: `<strong>Galassia Partecipate (MEF Dipartimento dell'Economia / Tesoro · Censimento 2023 + incrocio ANAC):</strong> mappa <strong>53.656 partecipazioni</strong> di <strong>8.360 PA</strong> (7.085 Comuni) in <strong>7.979 società</strong> e applica i parametri di legge <strong>TUSP (D.Lgs. 175/2016 art. 20 co. 2)</strong>: perdite in &ge; 4 esercizi su 5 (lett. e), patrimonio netto negativo, società attive con 0 dipendenti o più amministratori che dipendenti (lett. b), liquidazioni e incrocio diretto con gli appalti ANAC.`,
       forensics: `<strong>Audit Forense — Legge di Benford, Soglia Chirurgica (97–100%) &amp; Aggregazione CUP (ANAC 2019–2026):</strong> applica il test matematico di <strong>Benford (MAD Nigrini)</strong> sulla 1ª cifra degli importi, isola gli affidamenti diretti negli ultimi 3% prima del tetto legale (<em>€ 135,8–140k</em> servizi, <em>€ 145,5–150k</em> lavori) e ricompone l'<strong>intero costo di un'opera tramite il CUP</strong> per scovare progetti spezzettati in molteplici affidamenti diretti.`,
       eurna: `<strong>Fondi Europei OpenCoesione (2014–2027) &amp; Doppio Flusso Pubblico (UE + ANAC):</strong> monitora l'assorbimento reale (pagamenti/finanziamenti) dei fondi FESR, FSE, FSC e JTF per Regione, Tema e Soggetto Attuatore, evidenzia i <strong>grandi progetti UE (&ge; € 5M) lenti o fermi</strong> e incrocia per <strong>P.IVA</strong> (solo persone giuridiche, GDPR 0 CF) le imprese che ricevono <strong>sia fondi UE sia appalti pubblici ANAC</strong>.`,
-      sanita: `<strong>Sanità Regionale, ASL &amp; Qualità LEA (Ministero della Salute NSG-LEA 2023–2024 + Mobilità € 5,15 Mld + SIOPE Sanità 2019–2025 + PCC):</strong> confronta le <strong>21 Regioni/P.A.</strong> (punteggi Prevenzione, Distrettuale, Ospedaliera, Piani di Rientro e saldi di fuga pazienti) e radiografa <strong>204 ASL, Ospedali e IRCCS</strong> voce per voce: personale, farmaci, <strong>sanità privata accreditata</strong>, <strong>gettonisti/interinali (cod. 3136)</strong>, <strong>risarcimenti malasanità (cod. 5597)</strong>, <strong>psichiatria privata (3121)</strong> e debiti fornitori PCC.`
+      sanita: `<strong>Sanità Regionale, ASL &amp; Qualità LEA (Ministero della Salute NSG-LEA 2023–2024 + Mobilità € 5,15 Mld + SIOPE Sanità 2019–2025 + PCC):</strong> confronta le <strong>21 Regioni/P.A.</strong> (punteggi Prevenzione, Distrettuale, Ospedaliera, Piani di Rientro e saldi di fuga pazienti) e radiografa <strong>204 ASL, Ospedali e IRCCS</strong> voce per voce: personale, farmaci, <strong>sanità privata accreditata</strong>, <strong>gettonisti/interinali (cod. 3136)</strong>, <strong>risarcimenti malasanità (cod. 5597)</strong>, <strong>psichiatria privata (3121)</strong> e debiti fornitori PCC.`,
+      concessioni: `<strong>Concessioni Pubbliche &amp; Partenariato Pubblico-Privato (ANAC BDNCP 2017–2026 · ${fmtInt((CONC_DATA.meta || {}).totCnt || 0)} concessioni per ${fmtEur((CONC_DATA.meta || {}).totEur || 0)}):</strong> analizza tutte le concessioni di lavori, concessioni di servizi, finanza di progetto (project financing) e società miste su 10 ambiti civici (impianti sportivi, bar/chioschi, parcheggi, spiagge/porti, energia, cultura, cimiteri, sociale, rifiuti/acqua) — escludendo gli ordini Consip/farmaci. <em>Nota: il dataset MIT-SID Demanio Marittimo è pronto per l'aggancio automatico appena <code>dati.mit.gov.it</code> rientra da manutenzione HTTP 503.</em>`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -8091,6 +8470,11 @@
     }
     if (sv === 'sanita') {
       renderSanitaLeaView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'concessioni') {
+      renderConcessioniView(slot);
       renderAnacVisuals([]);
       return;
     }
@@ -9854,7 +10238,7 @@
       entities: 'core', splits: 'core', sectors: 'core', suppliers: 'core', cases: 'core',
       econ: 'forensic', network: 'forensic', rigging: 'forensic', forensics: 'forensic',
       pnrr: 'eu', eurna: 'eu',
-      sanita: 'pa', partecipate: 'pa', macro: 'pa'
+      sanita: 'pa', concessioni: 'pa', partecipate: 'pa', macro: 'pa'
     };
     window.syncAnacMacroGroup = function syncAnacMacroGroup(forcedGrp) {
       const grp = forcedGrp || ANAC_SV_TO_MGRP[state.anacSubView] || 'core';

@@ -72,6 +72,14 @@
       sa: 'ANAS',
       q: 'strad* OR asfalt* OR paviment* OR viadott* OR galleri*',
       yrFrom: 2017, yrTo: 2026, flags: { vari: true }
+    },
+    {
+      id: 'lazio_concessioni',
+      label: 'Concessioni & Finanza di Progetto — Lazio',
+      reg: 'lazio',
+      sa: '',
+      q: 'concessione OR "finanza di progetto" OR "project financing" OR chiosc* OR balnear* OR "impianto sportivo"',
+      yrFrom: 2017, yrTo: 2026, flags: {}
     }
   ];
 
