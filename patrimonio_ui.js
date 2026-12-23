@@ -911,6 +911,7 @@
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             ${art30Url ? `<a href="${esc(art30Url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Apri Art. 30 ↗</a>` : (atUrl ? `<a href="${esc(atUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Apri AT ↗</a>` : '')}
             <button type="button" class="btn btn-outline btn-sm" id="dr-btn-pat-search" data-ente="${esc(m.ente)}" data-reg="${esc(normRegToSlug(m.reg))}" style="padding:2px 8px; font-size:11px;">&#128269; Concessioni &amp; Doc</button>
+            ${(window.MUNICIPI_UI && window.MUNICIPI_UI.hasCityCf(m.cf)) ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-mun-jump" data-cf="${esc(m.cf)}" style="padding:2px 8px; font-size:11px; border-color:#0284c7; color:#0369a1;">&#127963; Municipi &amp; Atti →</button>` : ''}
             ${needFoia ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-pat-foia" style="padding:2px 8px; font-size:11px; border-color:#dc2626; color:#991b1b;">&#9993; FOIA Art. 30</button>` : ''}
           </div>
         </div>
