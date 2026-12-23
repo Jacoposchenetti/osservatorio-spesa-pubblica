@@ -8435,13 +8435,13 @@
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'concessioni' || sv === 'patrimonio' || sv === 'municipi') ? 'none' : '';
-    document.getElementById('anac-f-reg-wrap').style.display = (sv === 'suppliers' || sv === 'patrimonio' || sv === 'municipi') ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'concessioni' || sv === 'patrimonio' || sv === 'municipi' || sv === 'politica') ? 'none' : '';
+    document.getElementById('anac-f-reg-wrap').style.display = (sv === 'suppliers' || sv === 'patrimonio' || sv === 'municipi' || sv === 'politica') ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
     if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
     const chipsEl = document.getElementById('anac-active-chips');
-    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'patrimonio' || sv === 'municipi') {
+    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'patrimonio' || sv === 'municipi' || sv === 'politica') {
       if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
     } else {
       renderAnacTaxonomyUI();
@@ -8470,7 +8470,8 @@
       sanita: `<strong>Sanità Regionale, ASL &amp; Qualità LEA (Ministero della Salute NSG-LEA 2023–2024 + Mobilità € 5,15 Mld + SIOPE Sanità 2019–2025 + PCC):</strong> confronta le <strong>21 Regioni/P.A.</strong> (punteggi Prevenzione, Distrettuale, Ospedaliera, Piani di Rientro e saldi di fuga pazienti) e radiografa <strong>204 ASL, Ospedali e IRCCS</strong> voce per voce: personale, farmaci, <strong>sanità privata accreditata</strong>, <strong>gettonisti/interinali (cod. 3136)</strong>, <strong>risarcimenti malasanità (cod. 5597)</strong>, <strong>psichiatria privata (3121)</strong> e debiti fornitori PCC.`,
       concessioni: `<strong>Concessioni Pubbliche &amp; Partenariato Pubblico-Privato (ANAC BDNCP 2017–2026 · ${fmtInt((CONC_DATA.meta || {}).totCnt || 0)} concessioni per ${fmtEur((CONC_DATA.meta || {}).totEur || 0)}):</strong> analizza tutte le concessioni di lavori, concessioni di servizi, finanza di progetto (project financing) e società miste su 10 ambiti civici (impianti sportivi, bar/chioschi, parcheggi, spiagge/porti, energia, cultura, cimiteri, sociale, rifiuti/acqua) — escludendo gli ordini Consip/farmaci. <em>Nota: il dataset MIT-SID Demanio Marittimo è pronto per l'aggancio automatico appena <code>dati.mit.gov.it</code> rientra da manutenzione HTTP 503.</em>`,
       patrimonio: `<strong>Patrimonio Immobiliare PA, Concessioni a Terzi &amp; Audit 7.896 Portali Comunali (MEF "Patrimonio della PA" 2024 + Pilota Roma/Bologna/Napoli + Censimento &amp; Harvester Amministrazione Trasparente art. 30):</strong> centralizza <strong>3,36 milioni di beni immobili pubblici</strong>, oltre <strong>600.000 concessioni/locazioni/comodati</strong> ricercabili full-text su Firebase (SQLite FTS5), il catalogo dei documenti ufficiali <code>art. 30</code> e lo stato reale di trasparenza e conformità dei <strong>7.896 Comuni italiani</strong> (GDPR 0-CF verificato).`,
-      municipi: `<strong>Radar Municipi, Quartieri, Circoscrizioni &amp; Atti delle 10 Città Metropolitane (81 enti sub-comunali):</strong> esplora per singolo <strong>Municipio, Municipalità, Circoscrizione o Quartiere</strong> appalti ANAC 2017–2026, delibere di Giunta/Consiglio (Bologna, Firenze), concessioni patrimoniali, beni confiscati, litorale di Ostia, impianti sportivi, edicole/chioschi e occupazioni di suolo pubblico (Roma, Milano, Napoli, Torino, Genova, Bari, Palermo, Venezia) con link diretti agli Albi Pretori e istanza FOIA 1-clic.`
+      municipi: `<strong>Radar Municipi, Quartieri, Circoscrizioni &amp; Atti delle 10 Città Metropolitane (81 enti sub-comunali):</strong> esplora per singolo <strong>Municipio, Municipalità, Circoscrizione o Quartiere</strong> appalti ANAC 2017–2026, delibere di Giunta/Consiglio (Bologna, Firenze), concessioni patrimoniali, beni confiscati, litorale di Ostia, impianti sportivi, edicole/chioschi e occupazioni di suolo pubblico (Roma, Milano, Napoli, Torino, Genova, Bari, Palermo, Venezia) con link diretti agli Albi Pretori e istanza FOIA 1-clic.`,
+      politica: `<strong>Leggi di Bilancio (2019–2026), Allineamento Politico-Territoriale &amp; Lobbying Parlamento (analisi oggettiva e bipartisan su 4 governi · GDPR 0-CF):</strong> incrocia gli <strong>~8.000 commi di Art. 1</strong> delle ultime 8 Manovre (Conte I, Conte II, Draghi, Meloni) da Normattiva, il test econometrico <em>Difference-in-Differences</em> su <strong>7.771 Sindaci Viminale DAIT × SIOPE 2017–2025</strong> e il <strong>Registro Rappresentanti di Interessi Camera (369 PG)</strong> contro l'intero archivio nazionale da 6 milioni di appalti ANAC.`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -8523,6 +8524,22 @@
     }
     if (sv === 'concessioni') {
       renderConcessioniView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'politica') {
+      if (window.POLITICA_UI) {
+        window.POLITICA_UI.renderView(slot, {
+          addToReport: (pkg) => window._ossOpenReport && window._ossOpenReport({
+            type: 'table',
+            title: pkg.title,
+            subtitle: pkg.subtitle,
+            source: 'Normattiva Leggi di Bilancio 2019–2026 + Viminale DAIT + SIOPE + Registro Lobbying Camera × ANAC',
+            headers: pkg.headers,
+            rows: pkg.rows,
+          }),
+        });
+      }
       renderAnacVisuals([]);
       return;
     }
@@ -10330,7 +10347,7 @@
       entities: 'core', splits: 'core', sectors: 'core', suppliers: 'core', cases: 'core',
       econ: 'forensic', network: 'forensic', rigging: 'forensic', forensics: 'forensic',
       pnrr: 'eu', eurna: 'eu',
-      sanita: 'pa', concessioni: 'pa', patrimonio: 'pa', municipi: 'pa', partecipate: 'pa', macro: 'pa'
+      sanita: 'pa', concessioni: 'pa', patrimonio: 'pa', municipi: 'pa', politica: 'pa', partecipate: 'pa', macro: 'pa'
     };
     window.syncAnacMacroGroup = function syncAnacMacroGroup(forcedGrp) {
       const grp = forcedGrp || ANAC_SV_TO_MGRP[state.anacSubView] || 'core';
