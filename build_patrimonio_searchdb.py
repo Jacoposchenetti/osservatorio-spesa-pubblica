@@ -23,6 +23,8 @@ MASTER_DB = os.path.join(BASE_DIR, "data", "patrimonio_unified", "patrimonio_mas
 PILOTA_JSON = os.path.join(BASE_DIR, "data", "pilota_comuni", "pilota_records.json")
 CENSUS_DB = os.path.join(BASE_DIR, "data", "at_census", "census.sqlite")
 HARVEST_DB = os.path.join(BASE_DIR, "data", "at_harvest", "harvest.sqlite")
+HARVEST_ART26_DB = os.path.join(BASE_DIR, "data", "at_harvest", "harvest_art26.sqlite")
+MANUAL_JSON = os.path.join(BASE_DIR, "data", "manual_import", "manual_records.json")
 DATA_JS = os.path.join(BASE_DIR, "app", "data.js")
 
 OUT_JS = os.path.join(BASE_DIR, "app", "patrimonio_summary.js")
@@ -248,7 +250,30 @@ def main():
         """):
             harvest_recs.append(row)
         hc.close()
-    print(f"Loaded harvest: audit={len(harvest_audit):,}, docs={len(harvest_docs):,}, recs={len(harvest_recs):,}")
+    print(f"Loaded harvest art.30: audit={len(harvest_audit):,}, docs={len(harvest_docs):,}, recs={len(harvest_recs):,}")
+
+    # 3b. Load Harvest Art. 26-27 (Sovvenzioni & Contributi)
+    art26_audit = {}
+    art26_docs = []
+    art26_recs = []
+    art26_grades = Counter()
+    if os.path.exists(HARVEST_ART26_DB):
+        h26 = sqlite3.connect(HARVEST_ART26_DB, timeout=15)
+        for row in h26.execute("SELECT cf, format_grade, n_docs, n_records, latest_year FROM art26_audit"):
+            cf = norm_cf(row[0])
+            art26_audit[cf] = {"grade": row[1] or "", "n_docs": int(row[2] or 0), "n_rec": int(row[3] or 0), "yr": int(row[4] or 0)}
+            art26_grades[row[1] or "EMPTY"] += 1
+        for row in h26.execute("SELECT ente_cf, ente_nome, regione, provincia, cms_at, title, fmt, anno, doc_url, page_url FROM art26_documents"):
+            art26_docs.append(row)
+            doc_fmt_counts[row[6] or "DOC"] += 1
+        for row in h26.execute("""
+            SELECT ente_cf, ente_nome, regione, provincia, oggetto, ufficio, norma_o_modalita,
+                   sogg_tipo, beneficiario_cf, beneficiario_nome, importo_eur, url_fonte, anno
+            FROM art26_records
+        """):
+            art26_recs.append(row)
+        h26.close()
+    print(f"Loaded harvest art.26: audit={len(art26_audit):,}, docs={len(art26_docs):,}, recs={len(art26_recs):,}")
 
     # 4. Load MEF Master DB + aggregate summaries
     mcon = sqlite3.connect(MASTER_DB, timeout=15)
@@ -370,6 +395,10 @@ def main():
             a30_u = ce["art30_url"][:140]
         grd = grade_codes.get(ha["grade"], 0) if ha else 0
         ndc = ha["n_docs"] if ha else 0
+        h26_a = art26_audit.get(cf)
+        grd26 = grade_codes.get(h26_a["grade"], 0) if h26_a else 0
+        ndc26 = h26_a["n_docs"] if h26_a else 0
+        a26_u = ce["art26_url"][:140] if ce else ""
 
         comuni_map[cf] = [
             me["ademp"] if me else -1,
@@ -379,7 +408,7 @@ def main():
             int(me["can"]) if me else 0,
             me["n_z"] if me else 0,
             me["n_sc"] if me else 0,
-            hst, ast, cix, grd, ndc, at_u, a30_u,
+            hst, ast, cix, grd, ndc, at_u, a30_u, grd26, ndc26, a26_u,
         ]
 
     # 5. Build 21 Regional SQLite FTS5 Shards in app/patrimonio_db/
@@ -487,6 +516,50 @@ def main():
         shard_doc_batches[slug].append(doc_tup)
         shard_doc_counts[slug] += 1
 
+    # 5d. Load Harvested AT art. 26-27 (Sovvenzioni & Contributi) records + documents
+    for row in art26_recs:
+        slug = reg_slug(row[2])
+        tup = (
+            "COMUNI_AT_ART26", row[0], scrub_text(row[1]), "Comuni", norm_reg(row[2]), row[1],
+            "Sovvenzione / Contributo Art. 26", scrub_text(row[6] or "Contributo art. 26")[:60],
+            scrub_text(row[4]), scrub_text(row[5])[:160], 0.0,
+            row[7], row[8], scrub_text(row[9]), float(row[10] or 0), "",
+            0, 1 if float(row[10] or 0) <= 0 else 0, row[11], int(row[12] or 2024)
+        )
+        shard_batches[slug].append(tup)
+        shard_counts[slug] += 1
+        cat_counts["Sovvenzione / Contributo Art. 26"] += 1
+        fonte_counts["COMUNI_AT_ART26"] += 1
+
+    for row in art26_docs:
+        slug = reg_slug(row[2])
+        doc_tup = (
+            row[0], scrub_text(row[1]), norm_reg(row[2]), row[3], row[4],
+            "Sovvenzioni & Contributi (Art. 26)", scrub_text(row[5]), row[6],
+            int(row[7] or 0), row[8], row[9]
+        )
+        shard_doc_batches[slug].append(doc_tup)
+        shard_doc_counts[slug] += 1
+
+    # 5e. Load Manual Import records (if user dropped files in data/manual_import/)
+    if os.path.exists(MANUAL_JSON):
+        m_recs = json.load(open(MANUAL_JSON, encoding="utf-8"))
+        for mr in m_recs:
+            cm = comuni_by_cf.get(norm_cf(mr.get("ente_cf", "")))
+            reg = norm_reg(cm.get("reg") if cm else "LAZIO")
+            slug = reg_slug(reg)
+            tup = (
+                "MANUAL_IMPORT", norm_cf(mr.get("ente_cf", "")), scrub_text(mr.get("ente_nome", "")), "Comuni",
+                reg, mr.get("ente_nome", ""), "Import Manuale AT", mr.get("file", "")[:60],
+                scrub_text(mr.get("oggetto", "")), "", 0.0,
+                mr.get("sogg_tipo", "ND"), "", scrub_text(mr.get("beneficiario_nome", "")),
+                float(mr.get("importo_eur") or 0), "", 0, 1 if float(mr.get("importo_eur") or 0) <= 0 else 0,
+                "", int(time.strftime("%Y"))
+            )
+            shard_batches[slug].append(tup)
+            shard_counts[slug] += 1
+            fonte_counts["MANUAL_IMPORT"] += 1
+
     # Flush, build FTS5 indexes, GDPR audit, VACUUM, and split every shard!
     manifest_shards = []
     total_db_bytes = 0
@@ -568,6 +641,9 @@ def main():
             "censusAtOk": at_status_counts["ok"],
             "censusArt30Found": sum(r["art30Found"] for r in reg_stats.values()),
             "harvestAudited": len(harvest_audit),
+            "art26Audited": len(art26_audit),
+            "art26Docs": len(art26_docs),
+            "art26Recs": len(art26_recs),
             "dbBytes": total_db_bytes,
             "gdprLeaks": 0,
         },

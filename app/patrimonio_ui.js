@@ -29,6 +29,7 @@
     { id: 'lazio_gratuito_pg', label: 'Uso Gratuito / €0 a Privati (PG) — Lazio', reg: 'lazio', q: '', fonte: '', flags: { onlyPg: true, onlyZero: true } },
     { id: 'lazio_scadute', label: 'Concessioni & Contratti Scaduti — Lazio', reg: 'lazio', q: '', fonte: '', flags: { onlyScad: true } },
     { id: 'lombardia_pg', label: 'Concessioni & Immobili a Privati — Lombardia', reg: 'lombardia', q: 'concessione', fonte: '', flags: { onlyPg: true } },
+    { id: 'art26_assoc', label: 'Sovvenzioni & Contributi Associazioni (Art. 26) — Lombardia', reg: 'lombardia', q: '', fonte: 'COMUNI_AT_ART26', flags: { onlyPg: true } },
     { id: 'bologna_atti', label: 'Bologna — Atti di Concessione (23k)', reg: 'emilia_romagna', q: 'BOLOGNA', fonte: 'BOLOGNA_OPENDATA', flags: { onlyPg: true } },
   ];
 
@@ -390,7 +391,9 @@
                 <option value="ROMA_BENI_CONFISCATI" ${uiState.fonte === 'ROMA_BENI_CONFISCATI' ? 'selected' : ''}>Roma — Beni Confiscati</option>
                 <option value="ROMA_FITTI_PASSIVI" ${uiState.fonte === 'ROMA_FITTI_PASSIVI' ? 'selected' : ''}>Roma — Fitti Passivi</option>
                 <option value="BOLOGNA_OPENDATA" ${uiState.fonte === 'BOLOGNA_OPENDATA' ? 'selected' : ''}>Bologna Open Data</option>
-                <option value="COMUNI_AT_ART30" ${uiState.fonte === 'COMUNI_AT_ART30' ? 'selected' : ''}>Portali Comuni Art. 30</option>
+                <option value="COMUNI_AT_ART30" ${uiState.fonte === 'COMUNI_AT_ART30' ? 'selected' : ''}>Portali Comuni Art. 30 (Patrimonio)</option>
+                <option value="COMUNI_AT_ART26" ${uiState.fonte === 'COMUNI_AT_ART26' ? 'selected' : ''}>Portali Comuni Art. 26 (Sovvenzioni)</option>
+                <option value="MANUAL_IMPORT" ${uiState.fonte === 'MANUAL_IMPORT' ? 'selected' : ''}>Import Manuale Utente</option>
               </select>
             </div>
             <button type="button" id="pat-btn-go" class="btn btn-docx" style="height:35px; padding:0 16px;">&#128269; Cerca</button>
@@ -883,9 +886,10 @@
     if (!PD || !PD.comuniMap || !m || !m.cf) return '';
     const a = PD.comuniMap[m.cf];
     if (!a) return '';
-    const [mefAd, nImm, nInut, nTerzi, canone, nZero, nScad, homeSt, atSt, cmsIdx, grade, nDocs, atUrl, art30Url] = a;
+    const [mefAd, nImm, nInut, nTerzi, canone, nZero, nScad, homeSt, atSt, cmsIdx, grade, nDocs, atUrl, art30Url, grade26, nDocs26, art26Url] = a;
     const cms = cmsIdx ? (PD.cmsLegend[cmsIdx - 1] || '') : '';
     const g = GRADE_LABELS[grade] || GRADE_LABELS[0];
+    const g26 = GRADE_LABELS[grade26 || 0] || GRADE_LABELS[0];
     const mefPill = mefAd === 1
       ? '<span class="badge" style="background:#dcfce7;color:#166534;">MEF 2024: Adempiente</span>'
       : (mefAd === 0 ? '<span class="badge" style="background:#fee2e2;color:#991b1b;">MEF 2024: NON Adempiente</span>' : '');
@@ -898,6 +902,7 @@
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
             ${mefPill}
             <span class="badge" style="background:${g.bg}; color:${g.fg};">Art. 30: ${esc(g.lbl)}${nDocs ? ` (${nDocs} doc)` : ''}</span>
+            ${(grade26 || nDocs26) ? `<span class="badge" style="background:${g26.bg}; color:${g26.fg};">Art. 26: ${esc(g26.lbl)}${nDocs26 ? ` (${nDocs26} doc)` : ''}</span>` : ''}
           </div>
         </div>
         <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; font-size:12px; margin-bottom:8px;">
@@ -909,7 +914,8 @@
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; font-size:11px; color:var(--slate-600);">
           <span>CMS Portale AT: <strong>${homeSt === 2 ? 'robots.txt Disallow' : (esc(cms) || 'Non rilevato')}</strong></span>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${art30Url ? `<a href="${esc(art30Url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Apri Art. 30 ↗</a>` : (atUrl ? `<a href="${esc(atUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Apri AT ↗</a>` : '')}
+            ${art30Url ? `<a href="${esc(art30Url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Art. 30 ↗</a>` : (atUrl ? `<a href="${esc(atUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Apri AT ↗</a>` : '')}
+            ${art26Url ? `<a href="${esc(art26Url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">Art. 26 ↗</a>` : ''}
             <button type="button" class="btn btn-outline btn-sm" id="dr-btn-pat-search" data-ente="${esc(m.ente)}" data-reg="${esc(normRegToSlug(m.reg))}" style="padding:2px 8px; font-size:11px;">&#128269; Concessioni &amp; Doc</button>
             ${(window.MUNICIPI_UI && window.MUNICIPI_UI.hasCityCf(m.cf)) ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-mun-jump" data-cf="${esc(m.cf)}" style="padding:2px 8px; font-size:11px; border-color:#0284c7; color:#0369a1;">&#127963; Municipi &amp; Atti →</button>` : ''}
             ${needFoia ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-pat-foia" style="padding:2px 8px; font-size:11px; border-color:#dc2626; color:#991b1b;">&#9993; FOIA Art. 30</button>` : ''}

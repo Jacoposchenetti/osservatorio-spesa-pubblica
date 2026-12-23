@@ -2,6 +2,7 @@
 
 Piattaforma open-data di audit civico, controllo fiscale e verifica formale in **Lean 4** sulla spesa pubblica italiana: **7.896 Comuni** (SIOPE 2017–2026*, PCC, IRPEF, ISPRA 2025, SOSE 2023), **21 Regioni/P.A. & 204 ASL/Ospedali** (SIOPE Sanità 2019–2025, NSG-LEA 2023–2024, Mobilità € 5,15 Mld), **29.071 enti PA negli appalti ANAC 2019–2026** (5,44M CIG), **Partecipate MEF TUSP 2023**, **Fondi UE OpenCoesione 2014–2027** e **Generatore Istanze FOIA con 9.237 PEC IndicePA**.
 
+- **Web App live (Firebase Hosting Spark — archivi SQLite FTS5 completi):** `https://osservatorio-spesa-italia.web.app`
 - **Web App live (GitHub Pages):** `https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/`
 - **Metodologia & Data Dictionary:** `METHODOLOGY.md`
 - **Pacchetto offline condivisibile:** `Osservatorio_Spesa_Pubblica_Italia.zip` (~8,4 MB)
@@ -25,6 +26,9 @@ Piattaforma open-data di audit civico, controllo fiscale e verifica formale in *
 | `build_fiscal_benchmark.py` | `fiscal_benchmark.js` | MEF Finanze IRPEF **2017 & 2024** (7.896/7.896, delta reddito) vs Tributi SIOPE & Criticità |
 | `build_services_outcome.py` | `services_outcome.js` | Qualità Servizi: ISPRA Catasto Rifiuti **2017–2025** (9 anni, 7.779 comuni) + MEF/SOSE OpenCivitas 2023 (6.545 RSO) |
 | `build_sanita_lea.py` | `sanita_lea.js` | **Sanità Regionale & LEA**: 21 Regioni/P.A. (NSG-LEA **2022–2024**, Mobilità € 5,15 Mld, PdR) + 204 ASL/Ospedali (SIOPE **2017–2025**, 9 anni: Gettonisti `3136`, Malasanità `5597`, Privato accreditato, Psichiatria `3121` + PCC + ANAC) |
+| `build_patrimonio_searchdb.py` + `harvest_at_art30.py` + `harvest_at_art26.py` | `patrimonio_summary.js`, `patrimonio_ui.js`, `patrimonio_db/` | **Patrimonio PA 2024 + 7.896 Portali AT**: 3,36M immobili MEF, 636k concessioni/atti Art. 30 & Art. 26–27 (SQLite FTS5) + Kit manuale (`build_manual_kit.py`, `import_manual_files.py`) |
+| `build_municipi_atti.py` | `atti_municipi_summary.js`, `municipi_ui.js`, `atti_municipi_db/` | **Municipi & Atti 10 Città Metropolitane**: 81 Municipi/Quartieri/Circoscrizioni, 113.311 atti/delibere/appalti/concessioni (10 shard SQLite FTS5) |
+| `fetch_leggi_bilancio.py` + `harvest_lobby_camera.py` + `build_leggi_bilancio_politica.py` | `leggi_bilancio_politica.js`, `leggi_bilancio_ui.js` | **Leggi di Bilancio (2019–2026) & Lobby**: 8 Manovre (7.261 commi, 295 stanziamenti nominali, 98 micro ≤ €2M), DiD bipartisan su 7.771 Sindaci × SIOPE 2017–2025, Registro Lobbying Camera (369 PG) × 6M ANAC (89 match) |
 | `tools/audit_registro_imprese_privato.py` | `data/private_ri_audit/` (gitignored) | Audit privato locale via Openapi.com (`--dry-run`, cache su disco, incrocio sedi/PEC/soci) |
 
 ## Frontend (`app/`)
