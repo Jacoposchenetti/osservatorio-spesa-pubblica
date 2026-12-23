@@ -3802,6 +3802,12 @@
       </div>`);
     }
 
+    // Patrimonio Immobiliare (MEF 2024) & Portale Amministrazione Trasparente card
+    if (window.PATRIMONIO_UI && window.PATRIMONIO_UI.renderComuneCard) {
+      const pCard = window.PATRIMONIO_UI.renderComuneCard(m);
+      if (pCard) parts.push(pCard);
+    }
+
     // Personal Note Box (auto-saved to Watchlist in localStorage)
     const curNote = state.watchlist[m.id] ? state.watchlist[m.id].note : '';
     parts.push(`<div>
@@ -3814,6 +3820,34 @@
 
     document.getElementById('dr-body').innerHTML = parts.join('');
     document.getElementById('drawer-backdrop').classList.add('open');
+
+    // Wire Patrimonio & Art. 30 card buttons inside Scheda Comune
+    const bPatS = document.getElementById('dr-btn-pat-search');
+    if (bPatS && window.PATRIMONIO_UI) {
+      bPatS.onclick = () => {
+        closeDrawer();
+        window.PATRIMONIO_UI.jumpToComune(bPatS.dataset.ente, bPatS.dataset.reg);
+        state.anacSubView = 'patrimonio';
+        switchTab('appalti');
+        if (window.syncAnacMacroGroup) window.syncAnacMacroGroup('pa');
+        document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.sv === 'patrimonio'));
+        renderAppaltiTab();
+      };
+    }
+    const bPatF = document.getElementById('dr-btn-pat-foia');
+    if (bPatF) {
+      bPatF.onclick = () => {
+        if (window._ossOpenFoia) {
+          window._ossOpenFoia({
+            cf: m.cf,
+            muniId: m.id,
+            ente: `COMUNE DI ${m.ente}`,
+            customSubject: `Istanza di Accesso Civico Semplice (art. 5 co. 1 D.Lgs. 33/2013) — Patrimonio immobiliare e Canoni art. 30`,
+            customBody: `Spett.le Responsabile della Prevenzione della Corruzione e della Trasparenza (RPCT)\nCOMUNE DI ${m.ente}\n\nOGGETTO: Istanza di Accesso Civico Semplice ai sensi dell'art. 5, comma 1, del D.Lgs. n. 33/2013.\n\nIl/La sottoscritto/a richiede la pubblicazione in formato aperto (art. 7 D.Lgs. 33/2013) nella sezione "Amministrazione Trasparente > Beni immobili e gestione patrimonio" (art. 30 D.Lgs. 33/2013) dell'elenco aggiornato degli immobili di proprietà/detenzione comunale, delle concessioni in corso e dei relativi canoni di locazione o affitto versati o percepiti, nonché il riscontro sull'adempimento della comunicazione MEF "Patrimonio della PA" 2024.\n\nDistinti saluti.\n[Nome Cognome — Email/PEC]`,
+          });
+        }
+      };
+    }
 
     // Wire 9-year strip click -> jump year inside drawer & dashboard
     document.querySelectorAll('#dr-rec-strip .rec-cell').forEach(c => {
@@ -8389,13 +8423,13 @@
     populateAnacRegDropdown();
     renderAnacKPIs();
     const sv = state.anacSubView;
-    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'concessioni') ? 'none' : '';
-    document.getElementById('anac-f-reg-wrap').style.display = sv === 'suppliers' ? 'none' : '';
+    document.getElementById('anac-f-type-wrap').style.display = (sv === 'suppliers' || sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'concessioni' || sv === 'patrimonio') ? 'none' : '';
+    document.getElementById('anac-f-reg-wrap').style.display = (sv === 'suppliers' || sv === 'patrimonio') ? 'none' : '';
     document.getElementById('anac-f-rf-wrap').style.display = sv === 'entities' ? '' : 'none';
     const spWrap = document.getElementById('anac-f-split-wrap');
     if (spWrap) spWrap.style.display = sv === 'splits' ? '' : 'none';
     const chipsEl = document.getElementById('anac-active-chips');
-    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita') {
+    if (sv === 'sectors' || sv === 'econ' || sv === 'network' || sv === 'pnrr' || sv === 'rigging' || sv === 'partecipate' || sv === 'forensics' || sv === 'eurna' || sv === 'sanita' || sv === 'patrimonio') {
       if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.classList.remove('has-chips'); }
     } else {
       renderAnacTaxonomyUI();
@@ -8422,7 +8456,8 @@
       forensics: `<strong>Audit Forense — Legge di Benford, Soglia Chirurgica (97–100%) &amp; Aggregazione CUP (ANAC 2019–2026):</strong> applica il test matematico di <strong>Benford (MAD Nigrini)</strong> sulla 1ª cifra degli importi, isola gli affidamenti diretti negli ultimi 3% prima del tetto legale (<em>€ 135,8–140k</em> servizi, <em>€ 145,5–150k</em> lavori) e ricompone l'<strong>intero costo di un'opera tramite il CUP</strong> per scovare progetti spezzettati in molteplici affidamenti diretti.`,
       eurna: `<strong>Fondi Europei OpenCoesione (2014–2027) &amp; Doppio Flusso Pubblico (UE + ANAC):</strong> monitora l'assorbimento reale (pagamenti/finanziamenti) dei fondi FESR, FSE, FSC e JTF per Regione, Tema e Soggetto Attuatore, evidenzia i <strong>grandi progetti UE (&ge; € 5M) lenti o fermi</strong> e incrocia per <strong>P.IVA</strong> (solo persone giuridiche, GDPR 0 CF) le imprese che ricevono <strong>sia fondi UE sia appalti pubblici ANAC</strong>.`,
       sanita: `<strong>Sanità Regionale, ASL &amp; Qualità LEA (Ministero della Salute NSG-LEA 2023–2024 + Mobilità € 5,15 Mld + SIOPE Sanità 2019–2025 + PCC):</strong> confronta le <strong>21 Regioni/P.A.</strong> (punteggi Prevenzione, Distrettuale, Ospedaliera, Piani di Rientro e saldi di fuga pazienti) e radiografa <strong>204 ASL, Ospedali e IRCCS</strong> voce per voce: personale, farmaci, <strong>sanità privata accreditata</strong>, <strong>gettonisti/interinali (cod. 3136)</strong>, <strong>risarcimenti malasanità (cod. 5597)</strong>, <strong>psichiatria privata (3121)</strong> e debiti fornitori PCC.`,
-      concessioni: `<strong>Concessioni Pubbliche &amp; Partenariato Pubblico-Privato (ANAC BDNCP 2017–2026 · ${fmtInt((CONC_DATA.meta || {}).totCnt || 0)} concessioni per ${fmtEur((CONC_DATA.meta || {}).totEur || 0)}):</strong> analizza tutte le concessioni di lavori, concessioni di servizi, finanza di progetto (project financing) e società miste su 10 ambiti civici (impianti sportivi, bar/chioschi, parcheggi, spiagge/porti, energia, cultura, cimiteri, sociale, rifiuti/acqua) — escludendo gli ordini Consip/farmaci. <em>Nota: il dataset MIT-SID Demanio Marittimo è pronto per l'aggancio automatico appena <code>dati.mit.gov.it</code> rientra da manutenzione HTTP 503.</em>`
+      concessioni: `<strong>Concessioni Pubbliche &amp; Partenariato Pubblico-Privato (ANAC BDNCP 2017–2026 · ${fmtInt((CONC_DATA.meta || {}).totCnt || 0)} concessioni per ${fmtEur((CONC_DATA.meta || {}).totEur || 0)}):</strong> analizza tutte le concessioni di lavori, concessioni di servizi, finanza di progetto (project financing) e società miste su 10 ambiti civici (impianti sportivi, bar/chioschi, parcheggi, spiagge/porti, energia, cultura, cimiteri, sociale, rifiuti/acqua) — escludendo gli ordini Consip/farmaci. <em>Nota: il dataset MIT-SID Demanio Marittimo è pronto per l'aggancio automatico appena <code>dati.mit.gov.it</code> rientra da manutenzione HTTP 503.</em>`,
+      patrimonio: `<strong>Patrimonio Immobiliare PA, Concessioni a Terzi &amp; Audit 7.896 Portali Comunali (MEF "Patrimonio della PA" 2024 + Pilota Roma/Bologna/Napoli + Censimento &amp; Harvester Amministrazione Trasparente art. 30):</strong> centralizza <strong>3,36 milioni di beni immobili pubblici</strong>, oltre <strong>600.000 concessioni/locazioni/comodati</strong> ricercabili full-text su Firebase (SQLite FTS5), il catalogo dei documenti ufficiali <code>art. 30</code> e lo stato reale di trasparenza e conformità dei <strong>7.896 Comuni italiani</strong> (GDPR 0-CF verificato).`
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
@@ -8475,6 +8510,29 @@
     }
     if (sv === 'concessioni') {
       renderConcessioniView(slot);
+      renderAnacVisuals([]);
+      return;
+    }
+    if (sv === 'patrimonio') {
+      if (window.PATRIMONIO_UI) {
+        window.PATRIMONIO_UI.renderView(slot, {
+          region: state.anacReg,
+          openDrawerById,
+          openFoia: (o) => window._ossOpenFoia && window._ossOpenFoia({
+            cf: o.cf, ente: o.ente,
+            customSubject: o.subject,
+            customBody: `Spett.le ${o.ente}\n\nOGGETTO: ${o.subject}\n\n${o.reason}\n\nDistinti saluti.\n[Nome Cognome — Email/PEC]`,
+          }),
+          addToReport: (pkg) => window._ossOpenReport && window._ossOpenReport({
+            type: 'table',
+            title: pkg.title,
+            subtitle: pkg.subtitle,
+            source: 'MEF Patrimonio PA 2024 + Portali Amministrazione Trasparente art. 30',
+            headers: pkg.headers,
+            rows: pkg.rows,
+          }),
+        });
+      }
       renderAnacVisuals([]);
       return;
     }
@@ -10238,7 +10296,7 @@
       entities: 'core', splits: 'core', sectors: 'core', suppliers: 'core', cases: 'core',
       econ: 'forensic', network: 'forensic', rigging: 'forensic', forensics: 'forensic',
       pnrr: 'eu', eurna: 'eu',
-      sanita: 'pa', concessioni: 'pa', partecipate: 'pa', macro: 'pa'
+      sanita: 'pa', concessioni: 'pa', patrimonio: 'pa', partecipate: 'pa', macro: 'pa'
     };
     window.syncAnacMacroGroup = function syncAnacMacroGroup(forcedGrp) {
       const grp = forcedGrp || ANAC_SV_TO_MGRP[state.anacSubView] || 'core';
@@ -12161,11 +12219,13 @@
       const draft = buildFoiaDraft(tpl, currentFoiaCtx);
       const sEl = document.getElementById('foia-subject');
       const bEl = document.getElementById('foia-body');
-      if (sEl) sEl.value = draft.subject;
-      if (bEl) bEl.value = draft.body;
+      if (sEl) sEl.value = ctx.customSubject || draft.subject;
+      if (bEl) bEl.value = ctx.customBody || draft.body;
       syncFoiaMailto();
       fbd.style.display = 'flex';
     }
+    window._ossOpenFoia = openFoiaModal;
+    window._ossOpenReport = openReportPicker;
 
     const fbd = document.getElementById('foia-modal-backdrop');
     const fClose = document.getElementById('foia-modal-close');

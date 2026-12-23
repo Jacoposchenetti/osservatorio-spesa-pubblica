@@ -4,6 +4,8 @@ data/
 *.mp4
 !app/videos/*.mp4
 app/searchdb/
+app/patrimonio_db/
+.firebase/
 __pycache__/
 *.pyc
 .DS_Store
