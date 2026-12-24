@@ -3475,6 +3475,10 @@
     if (m.osl) {
       badges.push(`<span class="badge b-red">OSL / Gestione Commissariale attiva</span>`);
     }
+    const art143 = window.MAFIA_TUEL_AMM_DATA && window.MAFIA_TUEL_AMM_DATA.byComuneId ? window.MAFIA_TUEL_AMM_DATA.byComuneId[m.id] : null;
+    if (art143) {
+      badges.push(`<span class="badge b-red" title="Fonte: Ministero dell'Interno / Decreti DPR art. 143 TUEL (${art143.years.join(', ')})">Art. 143 TUEL: ${art143.cnt}× (${art143.years.join(', ')})${art143.active ? ' · ATTIVO' : ''}</span>`);
+    }
     if (m.l2b) {
       const cls = m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber');
       badges.push(`<span class="badge ${cls}">${escHtml(m.l2b.badge)}</span>`);
@@ -4910,6 +4914,36 @@
       || (PART_DATA.losses || []).find(x => x.cf === piva)
       || (PART_DATA.shells || []).find(x => x.cf === piva);
 
+    // Cross-reference ALL investigative political/subsidy/antitrust layers (GDPR 0-PF/0-CF16)
+    const normEnt = (str) => String(str || '').toUpperCase().replace(/[^A-Z0-9/]+/g, ' ').replace(/\b(S P A|SPA|S R L S|SRLS|S R L|SRL|S A S|SAS|S N C|SNC|S C A R L|SCARL|S C|SOC COOP|SOCIETA|ITALIA|ITALIANA|ONLUS|ETS|APS|SERVIZI|SERVICE)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const GENERIC_ENT = new Set(['GRUPPO', 'CONSORZIO', 'NAZIONALE', 'GESTIONI', 'ENERGIA', 'AMBIENTE', 'IMPRESA', 'AZIENDA', 'COOPERATIVA', 'ASSOCIAZIONE', 'FONDAZIONE', 'COMUNE', 'REGIONE', 'STUDIO', 'CENTRO', 'ISTITUTO']);
+    const supNorm = normEnt(s.n).replace(/\//g, ' ').trim();
+    const sameCorp = (candName, candCf) => {
+      if (piva && candCf && String(candCf).trim() === piva) return true;
+      if (!supNorm || supNorm.length < 4 || GENERIC_ENT.has(supNorm)) return false;
+      const alts = normEnt(candName).split('/').map(x => x.trim()).filter(x => x.length >= 4 && !GENERIC_ENT.has(x));
+      for (const cn of alts) {
+        if (cn === supNorm) return true;
+        if (cn.length >= 5 && (supNorm === cn || supNorm.startsWith(cn + ' ') || supNorm.endsWith(' ' + cn))) return true;
+        if (supNorm.length >= 5 && (cn.startsWith(supNorm + ' ') || cn.endsWith(' ' + supNorm))) return true;
+      }
+      return false;
+    };
+
+    const donData = window.DONAZIONI_PARTITI_DATA;
+    const donHit = donData ? ((donData.anacCross || []).find(x => sameCorp(x.nome, x.anacCf)) || (donData.topDonors || []).find(x => sameCorp(x.nome, x.anacCf))) : null;
+    const polData = window.POLITICA_BILANCIO_DATA;
+    const lobbyHit = polData ? ((polData.lobbyCross || []).find(x => sameCorp(x.nome, x.cf)) || (polData.lobbyAll || []).find(x => sameCorp(x.n, ''))) : null;
+    const ldbHits = polData ? (polData.allocations || []).filter(x => sameCorp(x.ben, '')).slice(0, 4) : [];
+    const agcmData = window.AGCM_CDC_DATA;
+    const agcmHit = agcmData ? (agcmData.entityCross || []).find(x => sameCorp(x.nome, x.cf)) : null;
+    const regData = window.MANCETTE_REGIONALI_DATA;
+    const regHit = regData ? ((regData.topRecurring || []).find(x => sameCorp(x.nome, x.cf)) || (regData.fondAssocCoop || []).find(x => sameCorp(x.ben, x.cf))) : null;
+    const pacData = window.AGEA_DEMANIO_DATA && window.AGEA_DEMANIO_DATA.feasr;
+    const pacHit = pacData ? ((pacData.topPriv || []).find(x => sameCorp(x.nome, x.cf)) || (pacData.topPub || []).find(x => sameCorp(x.nome, x.cf))) : null;
+    const c5Data = window.CINQUE_PER_MILLE_DATA;
+    const c5Hit = c5Data ? ((c5Data.ldbMatches || []).find(x => sameCorp(x.nome5, x.cf)) || (c5Data.top120 || []).find(x => sameCorp(x.nome, x.cf)) || (c5Data.topFondazioni || []).find(x => sameCorp(x.nome, x.cf))) : null;
+
     document.getElementById('dr-title').textContent = s.n;
     document.getElementById('dr-meta').textContent = `Dossier Unificato Impresa (persona giuridica) · P.IVA: ${piva} · Presente in ${fmtInt(s.ents || (nSup ? nSup.deg : 0))} enti pubblici`;
 
@@ -4919,7 +4953,12 @@
       euHit ? `<span class="badge b-teal">Doppio Flusso UE: ${fmtEur(euHit.euEur)}</span>` : '',
       wrHit ? `<span class="badge b-red">Vittorie OCSE: ${wrHit.wr}% (${wrHit.rat}&times; atteso)</span>` : '',
       (covHits.length || rotHits.length) ? `<span class="badge b-amber">Screen OCSE: ${covHits.length} asimm. / ${rotHits.length} rotaz.</span>` : '',
-      partHit ? `<span class="badge b-purple">Partecipata Pubblica MEF</span>` : ''
+      partHit ? `<span class="badge b-purple">Partecipata Pubblica MEF</span>` : '',
+      donHit ? `<span class="badge b-navy" style="background:#dbeafe;color:#1d4ed8;">Donatore Partiti: ${fmtEur(donHit.donEur)}</span>` : '',
+      lobbyHit ? `<span class="badge b-teal">Lobby Camera</span>` : '',
+      agcmHit ? `<span class="badge b-red">Sanzionata AGCM: ${fmtEur(agcmHit.totSanzEur)}</span>` : '',
+      ldbHits.length ? `<span class="badge b-amber">Legge di Bilancio (${ldbHits.length})</span>` : '',
+      pacHit ? `<span class="badge b-teal">FEASR / PAC: ${fmtEur(pacHit.finEur)}</span>` : ''
     ].filter(Boolean).join(' ');
     document.getElementById('dr-badges').innerHTML = badges;
 
@@ -4927,6 +4966,7 @@
       <a class="ext-link" href="https://dati.anticorruzione.it/opendata" target="_blank" rel="noopener">Portale Open Data ANAC &nearr;</a>
       <a class="ext-link" href="https://www.registroimprese.it/" target="_blank" rel="noopener" title="Cerca P.IVA ${escHtml(piva)} sul Registro Imprese ufficiale">Registro Imprese &nearr;</a>
       <a class="ext-link" href="https://www.inipec.gov.it/cerca-pec" target="_blank" rel="noopener" title="Cerca PEC aziendale su INI-PEC (MIMIT)">INI-PEC &nearr;</a>
+      <a class="ext-link" href="https://banchedati.corteconti.it/" target="_blank" rel="noopener" title="Cerca eventuali sentenze di danno erariale su Corte dei Conti">Corte dei Conti &nearr;</a>
       <button type="button" class="btn btn-outline btn-sm" id="dr-btn-copy-piva" style="padding:2px 8px;font-size:11px;">Copia P.IVA</button>
       ${nSup ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-open-net" style="padding:2px 8px;font-size:11px;border-color:#0284c7;color:#0284c7;font-weight:700;">Esplora nel Grafo Relazioni &rarr;</button>` : ''}
     `;
@@ -4959,6 +4999,20 @@
         <div class="diag-title">Partecipazione Pubblica rilevata nel Censimento MEF Tesoro 2023</div>
         <div class="diag-val" style="color:#7c3aed;">${escHtml(partHit.topS || 'Ente pubblico socio')} (${fmtInt(partHit.soci || 1)} soci PA)</div>
         <div class="diag-sub">Risultato 2023: <strong>${partHit.r23 != null ? fmtEur(partHit.r23) : 'n/d'}</strong> · Addetti/Amm.: ${partHit.add ?? '—'}/${partHit.amm ?? '—'}</div>
+      </div>`);
+    }
+    if (donHit || lobbyHit || agcmHit || ldbHits.length || regHit || pacHit || c5Hit) {
+      const pLines = [];
+      if (donHit) pLines.push(`<strong>Donazioni Partiti (L. 3/2019, 2021–26):</strong> ${fmtEur(donHit.donEur)} (${fmtInt(donHit.donCnt || 1)} vers.) a ${(donHit.families || []).map(f => `${escHtml(f[0])} (${fmtEur(f[1])})`).join(', ')}.`);
+      if (lobbyHit) pLines.push(`<strong>Registro Lobbying Camera:</strong> soggetto registrato (${escHtml(lobbyHit.ruolo || lobbyHit.cat || 'Rappresentante di interessi')}).`);
+      if (agcmHit) pLines.push(`<strong>Sanzioni Antitrust AGCM:</strong> ${fmtEur(agcmHit.totSanzEur)} su ${agcmHit.casesCnt} procedimenti (${escHtml((agcmHit.casesRif || []).join(', '))}).`);
+      if (ldbHits.length) pLines.push(`<strong>Leggi di Bilancio (2019–26):</strong> ${ldbHits.length} stanziamenti diretti (${ldbHits.map(x => `L. ${escHtml(x.law)} c.${x.c}: ${fmtEur(x.eur)}`).join('; ')}).`);
+      if (regHit) pLines.push(`<strong>Sovvenzioni Regionali Art. 26–27:</strong> ${escHtml(regHit.reg)} · ${fmtEur(regHit.eur)} (${fmtInt(regHit.cnt || 1)} atti).`);
+      if (pacHit) pLines.push(`<strong>Fondi Agricoli UE FEASR / PSR:</strong> ${fmtEur(pacHit.finEur)} su ${fmtInt(pacHit.cnt)} progetti (${escHtml(pacHit.reg)}).`);
+      if (c5Hit) pLines.push(`<strong>5×1000 Nazionale AdE:</strong> ${fmtEur(c5Hit.eur5 || c5Hit.eur)} (${fmtInt(c5Hit.scelte || 0)} firme).`);
+      crossBlocks.push(`<div class="diag-card" style="grid-column:span 2; background:#fff7ed; border-color:#fed7aa;">
+        <div class="diag-title" style="color:#9a3412;">Incroci Trasversali — Politica, Sussidi, 5×1000 &amp; Antitrust AGCM</div>
+        <div class="diag-sub" style="color:#1e293b; line-height:1.55;">${pLines.join('<br/>')}</div>
       </div>`);
     }
 
@@ -8548,10 +8602,13 @@
             renderAppaltiTab();
           },
           addToReport: (pkg) => window._ossOpenReport && window._ossOpenReport({
-            type: 'table',
+            type: pkg.imageDataUrl ? 'chart+table' : 'table',
+            badge: pkg.badge || 'POLITICA & SPESA PUBBLICA',
             title: pkg.title,
             subtitle: pkg.subtitle,
-            source: 'Normattiva Leggi di Bilancio 2019–2026 + Senato Open Data + Viminale DAIT + SIOPE + Registro Lobbying Camera × ANAC',
+            filtersDesc: pkg.subtitle || '',
+            imageDataUrl: pkg.imageDataUrl || '',
+            source: 'Normattiva Leggi di Bilancio 2019–2026 + Parlamento L. 3/2019 (PG) + Sovvenzioni Regionali + RNA + Registro Lobbying Camera × ANAC',
             headers: pkg.headers,
             rows: pkg.rows,
           }),
@@ -9942,6 +9999,14 @@
         if (asEl) asEl.value = hit.code;
         window.syncAnacMacroGroup('core');
         switchTab('appalti');
+      } else if (hit.kind === 'politica') {
+        state.anacSubView = 'politica';
+        if (window.POLITICA_UI && window.POLITICA_UI.jumpToSubtab) {
+          window.POLITICA_UI.jumpToSubtab(hit.ptab, hit.q, hit.sec);
+        }
+        window.syncAnacMacroGroup('politica');
+        switchTab('appalti');
+        renderAppaltiTab();
       }
     }
 
@@ -10037,6 +10102,78 @@
         }
       }
       hits.push(...codeHits.slice(0, 3));
+
+      // 5. Politica, Donazioni Partiti, AGCM Cartelli, 5x1000, Sovvenzioni 20 Regioni, PAC FEASR & Demanio
+      const polHits = [];
+      if (window.DONAZIONI_PARTITI_DATA) {
+        const dList = (window.DONAZIONI_PARTITI_DATA.anacCross || []).concat(window.DONAZIONI_PARTITI_DATA.topDonors || []);
+        const seenD = new Set();
+        for (const r of dList) {
+          if (seenD.has(r.nome)) continue;
+          if (`${r.nome} ${r.anacCf || ''}`.toLowerCase().includes(qLow)) {
+            seenD.add(r.nome);
+            polHits.push({ kind: 'politica', ptab: 'donazioni', q: r.nome.slice(0, 30), sec: r.anacCnt ? 'anac' : 'top', title: r.nome, sub: `Donato ${fmtEur(r.donEur)} (${(r.families || []).map(f => f[0]).slice(0, 2).join(', ')})${r.anacCnt ? ' · ANAC ' + fmtEur(r.anacEur) : ''}`, badgeCls: 'b-navy', badgeTxt: 'DONATORE PG' });
+            if (polHits.length >= 3) break;
+          }
+        }
+      }
+      if (window.AGCM_CDC_DATA) {
+        for (const r of (window.AGCM_CDC_DATA.entityCross || [])) {
+          if (`${r.nome} ${(r.casesRif || []).join(' ')}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'agcm', q: r.nome.split(' ')[0], sec: 'entities', title: r.nome, sub: `Sanzione AGCM ${fmtEur(r.totSanzEur)} (${(r.casesRif || []).slice(0, 3).join(', ')})${r.anacCnt ? ' · ANAC ' + fmtEur(r.anacEur) : ''}`, badgeCls: 'b-red', badgeTxt: 'ANTITRUST AGCM' });
+            if (polHits.length >= 5) break;
+          }
+        }
+        if (polHits.length < 5) {
+          for (const c of (window.AGCM_CDC_DATA.cases || [])) {
+            if (`${c.rif} ${c.caso}`.toLowerCase().includes(qLow)) {
+              polHits.push({ kind: 'politica', ptab: 'agcm', q: c.rif, sec: 'cases', title: `${c.rif} — ${c.caso.slice(0, 58)}`, sub: `${c.yr} · ${c.fs} · Multa ${fmtEur(c.sanzEur)}`, badgeCls: 'b-red', badgeTxt: 'CASO AGCM' });
+              if (polHits.length >= 6) break;
+            }
+          }
+        }
+      }
+      if (window.CINQUE_PER_MILLE_DATA) {
+        const c5Pool = (window.CINQUE_PER_MILLE_DATA.ldbMatches || []).map(x => ({ n: x.nome5, s: `5×1000 ${fmtEur(x.eur5)} (${fmtInt(x.scelte)} firme) · Manovra ${x.ratio}×`, sec: 'ldb' }))
+          .concat((window.CINQUE_PER_MILLE_DATA.topFondazioni || []).map(x => ({ n: x.nome, s: `5×1000 ${fmtEur(x.eur)} (${fmtInt(x.scelte)} firme) · ${x.reg}`, sec: 'fond' })));
+        for (const r of c5Pool) {
+          if (r.n && r.n.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'cinquemille', q: r.n.slice(0, 26), sec: r.sec, title: r.n, sub: r.s, badgeCls: 'b-purple', badgeTxt: '5×1000' });
+            if (polHits.length >= 8) break;
+          }
+        }
+      }
+      if (window.POLITICA_BILANCIO_DATA) {
+        for (const a of (window.POLITICA_BILANCIO_DATA.allocations || [])) {
+          if (`${a.ben} ${a.law}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'allocs', q: a.ben.slice(0, 28), title: a.ben, sub: `L. Bilancio ${a.yr} (${a.law} c.${a.c}) · ${fmtEur(a.eur)}`, badgeCls: 'b-amber', badgeTxt: 'MANOVRA' });
+            if (polHits.length >= 10) break;
+          }
+        }
+      }
+      if (window.MANCETTE_REGIONALI_DATA) {
+        for (const r of (window.MANCETTE_REGIONALI_DATA.topRecurring || [])) {
+          if (`${r.nome} ${r.reg}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'regionali', q: r.nome.slice(0, 26), sec: 'recurring', title: r.nome, sub: `Sovvenzioni ${r.reg} · ${fmtEur(r.eur)} (${r.cnt} atti)`, badgeCls: 'b-purple', badgeTxt: 'ART. 26 REG.' });
+            if (polHits.length >= 12) break;
+          }
+        }
+      }
+      if (window.AGEA_DEMANIO_DATA && window.AGEA_DEMANIO_DATA.feasr) {
+        for (const r of (window.AGEA_DEMANIO_DATA.feasr.topPriv || [])) {
+          if (`${r.nome} ${r.cf || ''}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'pacdemanio', q: r.nome.slice(0, 26), sec: 'priv', title: r.nome, sub: `PAC FEASR ${r.reg} · ${fmtEur(r.finEur)} (${r.cnt} prog.)`, badgeCls: 'b-teal', badgeTxt: 'PAC FEASR' });
+            if (polHits.length >= 14) break;
+          }
+        }
+        for (const r of (window.AGEA_DEMANIO_DATA.demanio?.records || [])) {
+          if (`${r.nome} ${r.comune}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'pacdemanio', q: r.nome.slice(0, 24), sec: 'demanio', title: r.nome, sub: `Demanio ${r.reg} (${r.comune})${r.canoneEur ? ' · Canone ' + fmtEur(r.canoneEur) : ''}`, badgeCls: 'b-teal', badgeTxt: 'DEMANIO' });
+            if (polHits.length >= 15) break;
+          }
+        }
+      }
+      hits.push(...polHits.slice(0, 8));
 
       lastUniversalHits = hits;
       if (!hits.length) {
