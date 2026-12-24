@@ -1577,3 +1577,155 @@ th[title] { text-decoration: underline dotted #94a3b8; text-underline-offset: 3p
 @media (max-width: 640px) {
   .cs-form-grid { grid-template-columns: 1fr; }
 }
+
+/* ==================== GLOBAL SMART HOVER TOOLTIPS ==================== */
+.oss-tooltip {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  max-width: 340px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.38);
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.oss-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.oss-tt-title {
+  font-weight: 800;
+  color: #7dd3fc;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.oss-tt-body {
+  color: #e2e8f0;
+  font-weight: 400;
+}
+.oss-help-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: help;
+  vertical-align: middle;
+  line-height: 1;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.oss-help-dot:hover {
+  background: #0284c7;
+  color: #fff;
+}
+[data-tip] {
+  cursor: help;
+}
+button[data-tip], a[data-tip], th[data-tip], select[data-tip], label[data-tip] {
+  cursor: pointer;
+}
+.tip-dotted {
+  border-bottom: 1px dotted rgba(71, 85, 105, 0.55);
+  cursor: help;
+}
+
+/* ==================== DETAIL SLIDE-OVER DRAWER (BILANCIO & LOBBY) ==================== */
+.pol-row-click {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.pol-row-click:hover {
+  background-color: #f0f9ff !important;
+}
+.pol-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99980;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.pol-drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pol-drawer {
+  width: min(760px, 96vw);
+  height: 100vh;
+  background: #ffffff;
+  box-shadow: -12px 0 40px rgba(2, 6, 23, 0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateX(28px);
+  transition: transform 0.18s ease;
+}
+.pol-drawer-backdrop.open .pol-drawer {
+  transform: translateX(0);
+}
+.pol-drawer-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  background: #f8fafc;
+}
+.pol-drawer-body {
+  padding: 16px 20px 28px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pol-sec {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.pol-sec-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #334155;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pol-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pol-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  background: #f1f5f9;
+  color: #1e293b;
+  border: 1px solid #e2e8f0;
+}

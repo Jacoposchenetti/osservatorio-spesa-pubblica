@@ -1,6 +1,10 @@
 /* ============================================================================
  * Leggi di Bilancio (2019–2026), Allineamento Politico-Territoriale & Lobbying
  * Analisi documentale, statistica e bipartisan su fonti ufficiali (GDPR 0-CF16)
+ * - Tooltip interattivi al passaggio del mouse su ruoli, categorie, colonne e KPI
+ * - Click su QUALSIASI riga -> Drawer Scheda Completa (testo integrale comma,
+ *   tranche annuali, iter parlamentare Senato/Camera, Relatori, ricerca firmatario,
+ *   incroci 6M ANAC, Registro Lobbying, Scheda Comune, storico multi-governo).
  * ============================================================================ */
 (function () {
   'use strict';
@@ -14,6 +18,13 @@
     'Meloni':   '#0f766e',
   };
 
+  const GOV_TIPS = {
+    'Conte I':  'Governo Conte I (giu. 2018 – set. 2019, M5S–Lega): ha approvato la Legge di Bilancio 2019 (L. 145/2018).',
+    'Conte II': 'Governo Conte II (set. 2019 – feb. 2021, M5S–PD–IV–LeU): ha approvato le Leggi di Bilancio 2020 (L. 160/2019) e 2021 (L. 178/2020).',
+    'Draghi':   'Governo Draghi (feb. 2021 – ott. 2022, unità nazionale): ha approvato la Legge di Bilancio 2022 (L. 234/2021).',
+    'Meloni':   'Governo Meloni (da ott. 2022, FdI–Lega–FI–NM): ha approvato le Leggi di Bilancio 2023 (L. 197/2022), 2024 (L. 213/2023), 2025 (L. 207/2024) e 2026 (L. 199/2025).',
+  };
+
   const AREA_COLORS = {
     'Centrodestra': '#0369a1',
     'Centrosinistra': '#dc2626',
@@ -22,9 +33,19 @@
     'Autonomisti / Territoriali': '#059669',
   };
 
+  const CAT_TIPS = {
+    'Imprese, gruppi di imprese e aziende': 'Società private, multinazionali o gruppi industriali/finanziari iscritti al Registro parlamentare per seguire leggi e norme di bilancio relative al proprio settore.',
+    'Soggetti specializzati nella rappresentanza professionale di interessi di terzi': 'Agenzie di consulenza, studi legali o società di public affairs che fanno attività di lobbying in Parlamento per conto di aziende clienti (non nel proprio interesse diretto).',
+    'Associazioni di categoria o di tutela di interessi diffusi': 'Confederazioni di settore, associazioni industriali, commerciali, ambientali o civiche che rappresentano interessi collettivi di un comparto o della collettività.',
+    'Associazioni professionali': 'Ordini, collegi o associazioni che rappresentano specifiche professioni (es. medici, ingegneri, avvocati, psicologi, commercialisti).',
+    'Organizzazioni sindacali e datoriali': 'Sindacati dei lavoratori o organizzazioni dei datori di lavoro che partecipano al confronto parlamentare su lavoro, contratti e welfare.',
+    'Organizzazioni non governative': 'ONG, enti filantropici e organizzazioni del Terzo Settore attivi su cooperazione, diritti, ambiente, salute o sociale.',
+    "Associazioni di consumatori riconosciute ai sensi dell'art.137 del codice del consumo": 'Associazioni nazionali dei consumatori riconosciute ufficialmente dal Ministero delle Imprese (art. 137 Codice del Consumo).',
+    'Altro': 'Enti, fondazioni, consorzi o istituti che non ricadono nelle categorie standard del Registro Rappresentanti di Interessi della Camera.',
+  };
+
   const st = {
     tab: 'allocs', // allocs | alignment | lobby | method
-    // Tab 1 filters
     gov: '',
     yr: '',
     tipo: '',
@@ -36,11 +57,9 @@
     sortCol: 'yr',
     sortDir: 'desc',
     page: 1,
-    // Tab 2 filters
     cohort: 'all15k',
-    trendMetric: 'u4', // u4 | totE
-    // Tab 3 filters
-    lobbyMode: 'cross', // cross | all
+    trendMetric: 'u4',
+    lobbyMode: 'cross',
     lobbyQ: '',
     lobbyOnlyLdb: false,
     lobbyRole: '',
@@ -54,6 +73,30 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function tip(text, title) {
+    return `data-tip="${esc(text)}"${title ? ` data-tip-title="${esc(title)}"` : ''}`;
+  }
+  function qDot(text, title) {
+    return `<span class="oss-help-dot" ${tip(text, title)}>?</span>`;
+  }
+  function catTip(catStr) {
+    if (!catStr) return 'Categoria non dichiarata nel Registro Camera.';
+    if (CAT_TIPS[catStr]) return CAT_TIPS[catStr];
+    for (const k of Object.keys(CAT_TIPS)) {
+      if (k.startsWith(catStr.slice(0, 22)) || catStr.startsWith(k.slice(0, 22))) return CAT_TIPS[k];
+    }
+    return 'Categoria di iscrizione dichiarata nel Registro Ufficiale dei Rappresentanti di Interessi della Camera dei Deputati.';
+  }
+  function roleTip(roleStr) {
+    if (roleStr === 'Iscritto Diretto') {
+      return 'Azienda, ente o associazione iscritta in proprio al Registro della Camera per svolgere relazioni istituzionali presso i parlamentari nel proprio interesse.';
+    }
+    return 'Azienda o ente che non è iscritto direttamente, ma ha affidato un incarico di rappresentanza di interessi (lobbying) a una società di consulenza iscritta al Registro Camera.';
+  }
+  function normBenKey(s) {
+    return String(s || '').toUpperCase().replace(/[^A-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('it-IT'); }
   function fmtEur(n) {
     const v = Number(n) || 0;
@@ -99,9 +142,492 @@
 
   function pBadge(p) {
     if (p == null) return '<span class="badge">n/d</span>';
-    if (p < 0.01) return `<span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">p = ${p.toFixed(4)} (p &lt; 0,01)</span>`;
-    if (p < 0.05) return `<span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:#ffedd5;color:#9a3412;">p = ${p.toFixed(3)} (p &lt; 0,05)</span>`;
-    return `<span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:600;background:#f1f5f9;color:#475569;">p = ${p.toFixed(3)} (non signif.)</span>`;
+    if (p < 0.01) {
+      return `<span ${tip('Test t di Welch a due code: p < 0,01 indica una differenza statisticamente molto improbabile per puro caso. Nota: differenza statistica non implica causalità né favoritismo, può riflettere demografia o progetti PNRR.', 'Significatività statistica (p < 0,01)')} style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">p = ${p.toFixed(4)} (p &lt; 0,01)</span>`;
+    }
+    if (p < 0.05) {
+      return `<span ${tip('Test t di Welch a due code: p < 0,05 indica una differenza statisticamente significativa al 5%. Verifica sempre la macro-area e la presenza di grandi opere/PNRR.', 'Significatività statistica (p < 0,05)')} style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:#ffedd5;color:#9a3412;">p = ${p.toFixed(3)} (p &lt; 0,05)</span>`;
+    }
+    return `<span ${tip('Test t di Welch a due code: p ≥ 0,05 significa che lo scarto osservato tra Comuni di Centrodestra e Centrosinistra rientra nella normale variabilità casuale (nessuna evidenza statistica di divario sistematico).', 'Differenza non statisticamente significativa')} style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:600;background:#f1f5f9;color:#475569;">p = ${p.toFixed(3)} (non signif.)</span>`;
+  }
+
+  // ── GLOBAL SLIDE-OVER DETAIL DRAWER FOR ALL ROWS ───────────────────────────
+  let drawerBackdrop = null;
+  function ensureDrawer() {
+    if (drawerBackdrop) return drawerBackdrop;
+    drawerBackdrop = document.createElement('div');
+    drawerBackdrop.id = 'pol-drawer-backdrop';
+    drawerBackdrop.className = 'pol-drawer-backdrop';
+    drawerBackdrop.innerHTML = `<div class="pol-drawer" role="dialog" aria-modal="true"><div class="pol-drawer-head" id="pol-dr-head"></div><div class="pol-drawer-body" id="pol-dr-body"></div></div>`;
+    drawerBackdrop.addEventListener('click', (e) => {
+      if (e.target === drawerBackdrop) closePolDrawer();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && drawerBackdrop.classList.contains('open')) closePolDrawer();
+    });
+    document.body.appendChild(drawerBackdrop);
+    return drawerBackdrop;
+  }
+
+  function closePolDrawer() {
+    if (drawerBackdrop) drawerBackdrop.classList.remove('open');
+  }
+
+  function openAllocDrawer(r, D, hooks) {
+    const bd = ensureDrawer();
+    const head = bd.querySelector('#pol-dr-head');
+    const body = bd.querySelector('#pol-dr-body');
+    const lm = (D.lawMeta && D.lawMeta[String(r.yr)]) || null;
+    const sameKey = normBenKey(r.ben);
+    const siblings = (D.allocs || []).filter(x => normBenKey(x.ben) === sameKey);
+    const govsSet = Array.from(new Set(siblings.map(x => x.gov)));
+
+    const actQuery = lm ? `"${r.ben}" ("${lm.as}" OR "${lm.ac}" OR "emendamento" OR "comma ${r.comma}") (site:senato.it OR site:camera.it)` : `"${r.ben}" "legge di bilancio ${r.yr}" (site:senato.it OR site:camera.it)`;
+    const googleEmendUrl = 'https://www.google.com/search?q=' + encodeURIComponent(actQuery);
+    const openParlUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`"${r.ben}" "bilancio ${r.yr}" site:openparlamento.it OR site:openpolis.it`);
+    const leadersSearchUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`"${r.ben}" (presidente OR "amministratore delegato" OR "consiglio di amministrazione" OR rettore OR direttore)`);
+
+    const wikiFieldsHtml = (r.wiki && r.wiki.fields && Object.keys(r.wiki.fields).length)
+      ? `<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12px; margin-bottom:8px;">
+          ${Object.entries(r.wiki.fields).map(([k, v]) => `<div><strong style="color:var(--navy-900);">${esc(k)}:</strong> ${k === 'Sito web' && /^https?:\/\//i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)} ↗</a>` : esc(v)}</div>`).join('')}
+        </div>`
+      : '';
+
+    const partHtml = r.part ? `
+      <div style="margin-top:8px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:7px; font-size:12px;">
+        <div style="font-size:11px; font-weight:800; color:#334155; margin-bottom:4px;">SCHEDA PARTECIPATA MEF TESORO (CENSIMENTO 2023)</div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+          <div><strong>CF/P.IVA:</strong> <code>${esc(r.part.cf || '—')}</code></div>
+          <div><strong>Dipendenti / Amm.:</strong> ${r.part.add ?? '—'} / ${r.part.amm ?? '—'}</div>
+          <div><strong>Soci PA:</strong> ${r.part.soci ?? '—'}${r.part.topS ? ` (${esc(r.part.topS.slice(0, 28))})` : ''}</div>
+          ${r.part.r23 != null ? `<div><strong>Risultato 2023:</strong> ${fmtEur(r.part.r23)}</div>` : ''}
+          ${r.part.pn != null ? `<div><strong>Patrimonio Netto:</strong> ${fmtEur(r.part.pn)}</div>` : ''}
+          ${r.part.lossYrs != null ? `<div><strong>Anni in perdita /5:</strong> ${r.part.lossYrs}/5</div>` : ''}
+        </div>
+      </div>
+    ` : '';
+
+    const amendsHtml = (r.amends && r.amends.length) ? `
+      <div style="margin-bottom:10px; padding:9px 11px; background:#fffbeb; border:1px solid #fcd34d; border-radius:8px;">
+        <div style="font-size:11px; font-weight:800; color:#92400e; text-transform:uppercase; margin-bottom:6px;">
+          Emendamenti Approvati Rilevati alla Camera dei Deputati (ricerca ufficiale camera.it)
+        </div>
+        <div style="display:flex; flex-direction:column; gap:5px;">
+          ${r.amends.map(am => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:#fff; padding:6px 9px; border-radius:6px; border:1px solid #fde68a; font-size:12px;">
+              <div>
+                <span style="padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; background:${am.tipo === 'deputato' ? '#dbeafe;color:#1e40af' : (am.tipo === 'governo' ? '#dcfce7;color:#166534' : '#f3e8ff;color:#6b21a8')};">${esc((am.tipo || 'emendamento').toUpperCase())}</span>
+                <strong>Emend. ${esc(am.num)}</strong> · Firmatario/i: <strong style="color:#b45309;">${esc(am.firmatari)}</strong>
+              </div>
+              <span style="font-size:11px; color:var(--slate-500);">${esc(am.atto)} · ${esc(am.boll)}${am.art ? ' (' + esc(am.art) + ')' : ''} · <strong style="color:#15803d;">approvato</strong></span>
+            </div>
+          `).join('')}
+        </div>
+        <div style="font-size:10.5px; color:#78350f; margin-top:5px;">
+          <em>Nota documentale: corrispondenza estratta automaticamente dal motore ufficiale <code>camera.it/ricerca-emendamenti</code> su esito "Approvato" per questo Atto Camera; verifica sempre il testo integrale nel Bollettino indicato.</em>
+        </div>
+      </div>
+    ` : '';
+
+    head.innerHTML = `
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
+          <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${GOV_COLORS[r.gov] || '#475569'};">Governo ${esc(r.gov)}</span>
+          <span class="pol-pill"><strong>${r.yr}</strong> · ${esc(r.law)} · Art. 1 c. ${r.comma}</span>
+          <span class="pol-pill">${esc(r.tipo)}</span>
+          ${r.micro ? `<span style="padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">MICRO ≤ € 2M</span>` : ''}
+          ${r.rec ? `<span style="padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;background:#e0f2fe;color:#0369a1;">Pluriennale / a regime</span>` : ''}
+        </div>
+        <h3 style="margin:0; font-size:18px; color:var(--navy-900); line-height:1.25;">${esc(r.ben)}</h3>
+        <div style="font-size:12px; color:var(--slate-500); margin-top:4px;">
+          Territorio: <strong>${esc(r.reg || 'Nazionale')}</strong>${r.area ? ` · Sindaco in carica (Viminale): <strong>${esc(r.area)}</strong>` : ''}${r.anacCf ? ` · CF/P.IVA: <code>${esc(r.anacCf)}</code>` : ''}
+        </div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="pol-dr-close" style="font-size:15px; line-height:1; padding:5px 10px;">✕</button>
+    `;
+
+    const anacTot = (r.anacWEur || 0) + (r.anacSaEur || 0);
+    const anacCnt = (r.anacWCnt || 0) + (r.anacSaCnt || 0);
+
+    body.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">IMPORTO COMMA</div>
+          <div class="kpi-val" style="font-size:17px; color:#0284c7;">${fmtEur(r.eur)}</div>
+          <div class="kpi-sub">${r.rec ? 'Stima 3 anni a regime' : 'Totale pluriennale'}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">RICORRENZA 2019–26</div>
+          <div class="kpi-val" style="font-size:17px;">${siblings.length} commi</div>
+          <div class="kpi-sub">${govsSet.length >= 2 ? 'Bipartisan (' + govsSet.length + ' gov.)' : 'Solo ' + esc(r.gov)}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">APPALTI ANAC 17–26</div>
+          <div class="kpi-val" style="font-size:17px; color:#0f766e;">${anacCnt > 0 ? fmtEur(anacTot) : '—'}</div>
+          <div class="kpi-sub">${anacCnt > 0 ? `${fmtInt(anacCnt)} CIG (${r.anacWCnt ? fmtInt(r.anacWCnt) + ' vinti' : ''}${r.anacWCnt && r.anacSaCnt ? ' · ' : ''}${r.anacSaCnt ? fmtInt(r.anacSaCnt) + ' banditi' : ''})` : 'Nessun match esatto'}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">REGISTRO LOBBYING</div>
+          <div class="kpi-val" style="font-size:16px; color:${r.lobbyHit ? '#b45309' : '#64748b'};">${r.lobbyHit ? 'PRESENTE' : 'Non iscritto'}</div>
+          <div class="kpi-sub">${r.lobbyHit ? esc(r.lobbyHit.role) : 'Su 369 PG Camera'}</div>
+        </div>
+      </div>
+
+      <div class="pol-sec">
+        <div class="pol-sec-title">
+          <span>1. Testo Integrale del Comma (Art. 1, c. ${r.comma} — ${esc(r.law)})</span>
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-copy" style="padding:2px 8px; font-size:11px;">&#128203; Copia testo</button>
+        </div>
+        <div style="font-size:12.5px; color:#1e293b; line-height:1.55; background:#f8fafc; padding:10px 12px; border-radius:7px; border:1px solid #e2e8f0; white-space:pre-wrap;">${esc(r.full || r.txt)}</div>
+        ${r.tranches && r.tranches.length ? `
+          <div style="margin-top:9px;">
+            <div style="font-size:11px; font-weight:700; color:var(--slate-500); margin-bottom:4px;">TRANCHE &amp; ANNUALITÀ ESTRATTE DAL COMMA:</div>
+            <div class="pol-chip-list">${r.tranches.map(t => `<span class="pol-pill" style="background:#eff6ff; border-color:#bfdbfe; color:#1e3a8a;">${esc(t)}</span>`).join('')}</div>
+          </div>
+        ` : ''}
+        ${r.refs && r.refs.length ? `
+          <div style="margin-top:8px;">
+            <div style="font-size:11px; font-weight:700; color:var(--slate-500); margin-bottom:4px;">NORME &amp; DECRETI CITATI NEL COMMA:</div>
+            <div class="pol-chip-list">${r.refs.map(rf => `<span class="pol-pill">${esc(rf)}</span>`).join('')}</div>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="pol-sec" style="border-left:4px solid #0284c7;">
+        <div class="pol-sec-title">
+          <span>2. Chi ha proposto l'emendamento &amp; Iter Parlamentare Ufficiale</span>
+          ${lm ? `<span class="pol-pill" style="background:#e0f2fe; color:#0369a1;">Legislatura ${lm.leg} · 1ª lettura: ${esc(lm.firstBranch)}</span>` : ''}
+        </div>
+        ${amendsHtml}
+        ${lm ? `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; margin-bottom:10px;">
+            <div><strong>Atti Parlamentari:</strong> <code>${esc(lm.as)}</code> (Senato) · <code>${esc(lm.ac)}</code> (Camera)</div>
+            <div><strong>Presentazione DDL:</strong> ${esc(lm.dataPres || '—')} · <strong>Emendamenti Senato:</strong> ${fmtInt(lm.senatoEmendCount)}</div>
+            <div style="grid-column:1 / -1;"><strong>Iniziativa:</strong> ${esc(lm.iniziativa || 'Governo ' + r.gov)}</div>
+            ${lm.relatori && lm.relatori.length ? `
+              <div style="grid-column:1 / -1;">
+                <strong>Relatori Commissione Bilancio (Senato):</strong>
+                <div class="pol-chip-list" style="margin-top:4px;">
+                  ${lm.relatori.map(rl => `<span class="pol-pill"><strong>${esc(rl.nome)}</strong>${rl.gruppo ? ` <span style="color:var(--slate-500);">(${esc(rl.gruppo)})</span>` : ''}</span>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+            ${lm.camRelatori && lm.camRelatori.length ? `
+              <div style="grid-column:1 / -1;">
+                <strong>Relatori Commissione Bilancio (Camera):</strong>
+                <div class="pol-chip-list" style="margin-top:4px;">
+                  ${lm.camRelatori.map(cr => `<span class="pol-pill">${esc(cr)}</span>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+        <div style="font-size:11.5px; color:var(--slate-600); margin-bottom:8px; line-height:1.4;">
+          ${(r.amends && r.amends.length) ? 'Verifica il testo e gli eventuali co-firmatari direttamente sui portali ufficiali:' : (lm && lm.firstBranch === 'Senato' ? 'Questa Legge di Bilancio è stata esaminata in prima lettura al Senato (dove gli emendamenti sono nei fascicoli dell’Atto Senato). Usa i pulsanti qui sotto per risalire subito all’emendamento e al firmatario:' : 'Usa i pulsanti qui sotto per aprire il testo ufficiale, la scheda DDL e la ricerca emendamenti di Camera e Senato:')}
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-docx btn-sm" style="font-size:11.5px;">Normattiva Art. 1 c.${r.comma} ↗</a>
+          ${lm ? `<a href="${esc(lm.senatoUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11.5px;">Scheda Senato (${esc(lm.as)}) ↗</a>` : ''}
+          ${lm ? `<a href="${esc(lm.cameraUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11.5px;">Scheda Camera (${esc(lm.ac)}) ↗</a>` : ''}
+          <a href="https://www.camera.it/ricerca-emendamenti/" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11.5px;">Motore Emendamenti Camera ↗</a>
+          <a href="${esc(googleEmendUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11.5px; border-color:#d97706; color:#92400e;">&#128269; Cerca firmatario emendamento ↗</a>
+          <a href="${esc(openParlUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11.5px;">OpenParlamento ↗</a>
+        </div>
+      </div>
+
+      <div class="pol-sec" style="border-left:4px solid #059669;">
+        <div class="pol-sec-title">
+          <span>3. Vertici, Governance &amp; Profilo Pubblico dell'Ente Beneficiario</span>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            ${r.comInfo && r.comInfo.id && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm" id="pol-dr-open-com" style="font-size:11px; border-color:#059669; color:#047857;">Apri Scheda Bilancio Comune →</button>` : ''}
+            ${r.wiki && r.wiki.url ? `<a href="${esc(r.wiki.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11px;">Wikipedia IT ↗</a>` : ''}
+            <a href="${esc(leadersSearchUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11px;">&#128269; Cerca Presidente / CdA ↗</a>
+          </div>
+        </div>
+        ${r.comInfo ? `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; margin-bottom:8px; padding:9px 11px; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:7px;">
+            <div>
+              <div style="font-size:10.5px; font-weight:800; color:#065f46; text-transform:uppercase;">Vertice Istituzionale (Viminale DAIT)</div>
+              <div style="font-size:14px; font-weight:800; color:#0f172a; margin-top:2px;">${esc(r.comInfo.carica || 'Sindaco')}: ${esc(r.comInfo.sindaco || 'n.d.')}</div>
+              <div style="color:var(--slate-600); margin-top:2px;">Area: <strong>${esc(r.area)}</strong> · Eletto: ${esc(r.comInfo.dtEl || String(r.comInfo.yrEl || '—'))}</div>
+              <div style="color:var(--slate-500); font-size:11px;">Lista: ${esc(r.comInfo.lista || '—')}</div>
+              ${(r.comInfo.prof || r.comInfo.tit) ? `<div style="color:var(--slate-500); font-size:11px;">Profilo Viminale: ${esc([r.comInfo.tit, r.comInfo.prof].filter(Boolean).join(' · '))}</div>` : ''}
+            </div>
+            <div>
+              <div style="font-size:10.5px; font-weight:800; color:#065f46; text-transform:uppercase;">Comune &amp; Bilancio SIOPE</div>
+              <div style="margin-top:2px;"><strong>${esc(r.com || r.ben)} (${esc(r.comInfo.prov)})</strong> · ${fmtInt(r.comInfo.pop)} ab.</div>
+              <div style="margin-top:3px;">Investimenti u4: <strong>€ ${fmtDec(r.comInfo.u4pc)}/ab</strong></div>
+              <div>Entrate totE: <strong>€ ${fmtDec(r.comInfo.totEpc)}/ab</strong> · ANAC: <strong>€ ${fmtDec(r.comInfo.anacPc)}/ab</strong></div>
+            </div>
+          </div>
+        ` : ''}
+        ${r.regPres ? `
+          <div style="padding:8px 11px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:7px; font-size:12px; margin-bottom:8px;">
+            <strong style="color:#0369a1;">${esc(r.regPres.carica)}:</strong> <strong>${esc(r.regPres.nome)}</strong> · ${esc(r.regPres.area)} (eletto ${r.regPres.annoEl})
+          </div>
+        ` : ''}
+        ${wikiFieldsHtml}
+        ${r.wiki && r.wiki.extract ? `<div style="font-size:12px; color:var(--slate-700); line-height:1.48; background:#f8fafc; padding:8px 10px; border-radius:7px;">${esc(r.wiki.extract)}${r.wiki.extract.length >= 415 ? '…' : ''}</div>` : (!r.comInfo && !r.regPres && !r.part ? `<div style="font-size:12px; color:var(--slate-500);">Scheda enciclopedica/organi di vertice non indicizzata automaticamente per questo ente: usa il pulsante <strong>Cerca Presidente / CdA ↗</strong> qui sopra per consultare direttamente lo statuto e la governance sul sito ufficiale dell'ente.</div>` : '')}
+        ${partHtml}
+      </div>
+
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Incroci Automatici nell'Osservatorio (ANAC 6M, Lobbying, Patrimonio &amp; Report)</span></div>
+        ${r.lobbyHit ? `
+          <div style="padding:8px 10px; background:#fffbeb; border:1px solid #fde68a; border-radius:7px; font-size:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span><strong>Presente nel Registro Lobbying Camera:</strong> ${esc(r.lobbyHit.nome)} (${esc(r.lobbyHit.role)})</span>
+            ${r.lobbyHit.url ? `<a href="${esc(r.lobbyHit.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11px;">Scheda Camera ↗</a>` : ''}
+          </div>
+        ` : ''}
+        <div style="display:flex; flex-wrap:wrap; gap:7px;">
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-cig-w" style="font-size:11.5px;">&#128269; Cerca "${esc(r.ben.slice(0, 28))}" nei 6M CIG ANAC →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-pat" style="font-size:11.5px;">&#127963; Cerca in Patrimonio &amp; Art. 26–30 →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-rep" style="font-size:11.5px; border-color:#0284c7; color:#0369a1;">&#10133; Aggiungi questa scheda a Report</button>
+        </div>
+      </div>
+
+      ${siblings.length > 1 ? `
+        <div class="pol-sec">
+          <div class="pol-sec-title"><span>Storico completo di "${esc(r.ben)}" nelle 8 Leggi di Bilancio (${siblings.length} commi)</span></div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            ${siblings.map((sb, idx) => `
+              <div class="pol-row-click pol-dr-sib" data-sidx="${idx}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 9px; border-radius:6px; border:1px solid ${sb.yr === r.yr && sb.comma === r.comma ? '#0284c7' : '#e2e8f0'}; background:${sb.yr === r.yr && sb.comma === r.comma ? '#f0f9ff' : '#fff'}; font-size:12px;">
+                <span><strong>${sb.yr}</strong> (${esc(sb.law)} c.${sb.comma}) · <span style="color:${GOV_COLORS[sb.gov] || '#475569'}; font-weight:700;">${esc(sb.gov)}</span></span>
+                <strong>${fmtEur(sb.eur)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+
+    head.querySelector('#pol-dr-close').onclick = closePolDrawer;
+    const bCopy = body.querySelector('#pol-dr-copy');
+    if (bCopy) {
+      bCopy.onclick = () => {
+        navigator.clipboard && navigator.clipboard.writeText(r.full || r.txt);
+        bCopy.textContent = '✓ Copiato';
+        setTimeout(() => { bCopy.innerHTML = '&#128203; Copia testo'; }, 1400);
+      };
+    }
+    const bCom = body.querySelector('#pol-dr-open-com');
+    if (bCom && hooks && hooks.openDrawerById) {
+      bCom.onclick = () => { closePolDrawer(); hooks.openDrawerById(r.comInfo.id); };
+    }
+    const bCig = body.querySelector('#pol-dr-cig-w');
+    if (bCig && hooks && hooks.jumpToCigSearch) {
+      bCig.onclick = () => { closePolDrawer(); hooks.jumpToCigSearch(r.ben, false); };
+    }
+    const bPat = body.querySelector('#pol-dr-pat');
+    if (bPat && hooks && hooks.jumpToPatrimonio) {
+      bPat.onclick = () => { closePolDrawer(); hooks.jumpToPatrimonio(r.ben, r.reg); };
+    }
+    const bRep = body.querySelector('#pol-dr-rep');
+    if (bRep && hooks && hooks.addToReport) {
+      bRep.onclick = () => hooks.addToReport({
+        title: `Legge di Bilancio ${r.yr} (${r.law} c.${r.comma}) — ${r.ben}`,
+        subtitle: `Governo ${r.gov} · ${r.tipo} · Importo stimato ${fmtEur(r.eur)}${lm ? ` · ${lm.as} / ${lm.ac}` : ''}`,
+        headers: ['Campo', 'Valore'],
+        rows: [
+          ['Beneficiario', r.ben],
+          ['Anno / Legge / Comma', `${r.yr} · ${r.law} · Art. 1 c. ${r.comma}`],
+          ['Governo', r.gov],
+          ['Tipo & Territorio', `${r.tipo} · ${r.reg || 'Nazionale'}${r.area ? ' (Sindaco: ' + r.area + ')' : ''}`],
+          ['Importo stimato', fmtEur(r.eur)],
+          ['Iter Parlamentare', lm ? `${lm.as} / ${lm.ac} (1ª lett. ${lm.firstBranch}) · Relatori: ${(lm.relatori || []).map(x => x.nome).join(', ')}` : '—'],
+          ['Appalti ANAC 2017–26', anacCnt > 0 ? `${fmtEur(anacTot)} (${fmtInt(anacCnt)} CIG)` : 'Nessun match esatto'],
+          ['Testo comma', (r.full || r.txt).slice(0, 600)],
+          ['Link Normattiva', r.url],
+        ],
+      });
+    }
+    body.querySelectorAll('.pol-dr-sib').forEach(el => {
+      el.onclick = () => openAllocDrawer(siblings[Number(el.dataset.sidx)], D, hooks);
+    });
+
+    bd.classList.add('open');
+  }
+
+  function openLobbyDrawer(item, isCross, D, hooks) {
+    const bd = ensureDrawer();
+    const head = bd.querySelector('#pol-dr-head');
+    const body = bd.querySelector('#pol-dr-body');
+
+    const nome = isCross ? item.nome : item.n;
+    const role = isCross ? item.role : 'Iscritto Diretto';
+    const cat = isCross ? item.cat : item.c;
+    const prov = isCross ? item.prov : item.p;
+    const desc = isCross ? item.desc : item.d;
+    const clienti = isCross ? (item.cl || []) : (item.cl || []);
+    const url = isCross ? item.url : item.u;
+    const anacCf = isCross ? item.anacCf : '';
+    const anacEur = isCross ? item.anacEur : 0;
+    const anacCnt = isCross ? item.anacCnt : 0;
+    const anacEnts = isCross ? item.anacEnts : 0;
+    const sbPct = isCross ? item.sbPct : null;
+    const ldbItems = isCross ? (item.ldbItems || []) : [];
+
+    head.innerHTML = `
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
+          <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:${role === 'Iscritto Diretto' ? '#e0f2fe' : '#fef3c7'};color:${role === 'Iscritto Diretto' ? '#0369a1' : '#92400e'};">${esc(role)}</span>
+          ${prov ? `<span class="pol-pill">Prov. ${esc(prov)}</span>` : ''}
+          ${anacCf ? `<span class="pol-pill">CF/P.IVA: <code>${esc(anacCf)}</code></span>` : ''}
+        </div>
+        <h3 style="margin:0; font-size:18px; color:var(--navy-900); line-height:1.25;">${esc(nome)}</h3>
+        <div style="font-size:12px; color:var(--slate-600); margin-top:4px;"><strong>Categoria Camera:</strong> ${esc(cat || 'Altro')}</div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="pol-dr-close" style="font-size:15px; line-height:1; padding:5px 10px;">✕</button>
+    `;
+
+    body.innerHTML = `
+      ${isCross ? `
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+          <div class="kpi-card" style="padding:9px 11px;">
+            <div class="kpi-lbl">APPALTI ANAC 17–26</div>
+            <div class="kpi-val" style="font-size:17px; color:#0f766e;">${fmtEur(anacEur)}</div>
+            <div class="kpi-sub">${fmtInt(anacCnt)} CIG aggiudicati</div>
+          </div>
+          <div class="kpi-card" style="padding:9px 11px;">
+            <div class="kpi-lbl">ENTI PA SERVITI</div>
+            <div class="kpi-val" style="font-size:17px;">${fmtInt(anacEnts)}</div>
+            <div class="kpi-sub">Stazioni appaltanti distinte</div>
+          </div>
+          <div class="kpi-card" style="padding:9px 11px;">
+            <div class="kpi-lbl">GARE 1 OFFERENTE</div>
+            <div class="kpi-val" style="font-size:17px; color:${sbPct != null && sbPct >= 50 ? '#d97706' : '#0f172a'};">${sbPct != null ? fmtDec(sbPct) + '%' : '—'}</div>
+            <div class="kpi-sub">Su gare competitive</div>
+          </div>
+          <div class="kpi-card" style="padding:9px 11px;">
+            <div class="kpi-lbl">LEGGI DI BILANCIO</div>
+            <div class="kpi-val" style="font-size:17px; color:#0284c7;">${ldbItems.length ? fmtEur(item.ldbEur) : '—'}</div>
+            <div class="kpi-sub">${ldbItems.length ? ldbItems.length + ' commi' : 'Nessuna menzione diretta'}</div>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Significato del Ruolo &amp; della Categoria (Registro Camera)</span></div>
+        <div style="font-size:12.5px; color:#334155; line-height:1.5;">
+          <p style="margin:0 0 6px 0;"><strong>${esc(role)}:</strong> ${esc(roleTip(role))}</p>
+          <p style="margin:0;"><strong>${esc(cat || 'Altro')}:</strong> ${esc(catTip(cat))}</p>
+        </div>
+      </div>
+
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Ambito di Attività &amp; Interessi Dichiarati alla Camera</span></div>
+        <div style="font-size:12.5px; color:#1e293b; line-height:1.5; background:#f8fafc; padding:10px 12px; border-radius:7px;">${esc(desc || 'Descrizione non riportata nella scheda pubblica.')}</div>
+      </div>
+
+      ${clienti.length ? `
+        <div class="pol-sec">
+          <div class="pol-sec-title"><span>Titolari di Interessi / Clienti Dichiarati (solo Persone Giuridiche · ${clienti.length})</span></div>
+          <div class="pol-chip-list">${clienti.map(c => `<span class="pol-pill">${esc(c)}</span>`).join('')}</div>
+        </div>
+      ` : ''}
+
+      ${ldbItems.length ? `
+        <div class="pol-sec" style="border-left:4px solid #0284c7;">
+          <div class="pol-sec-title"><span>Menzioni Dirette nelle Leggi di Bilancio 2019–2026 (${ldbItems.length})</span></div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            ${ldbItems.map((it, idx) => `
+              <div class="pol-row-click pol-dr-ldbhit" data-yr="${it[0]}" data-cm="${it[1]}" style="display:flex; justify-content:space-between; align-items:center; padding:6px 9px; border-radius:6px; border:1px solid #e2e8f0; font-size:12px;">
+                <span><strong>LdB ${it[0]} · Art. 1 c.${it[1]}</strong> — ${esc(it[3])}</span>
+                <strong>${fmtEur(it[2])} →</strong>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Verifica Diretta &amp; Approfondimenti</span></div>
+        <div style="display:flex; flex-wrap:wrap; gap:7px;">
+          ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-docx btn-sm" style="font-size:11.5px;">Apri Scheda Ufficiale Camera ↗</a>` : ''}
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-lb-cig" style="font-size:11.5px;">&#128269; Cerca tutti i suoi CIG nei 6M ANAC →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-lb-pat" style="font-size:11.5px;">&#127963; Cerca in Patrimonio &amp; Art. 26–30 →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="pol-dr-lb-rep" style="font-size:11.5px; border-color:#0284c7; color:#0369a1;">&#10133; Aggiungi a Report</button>
+        </div>
+      </div>
+    `;
+
+    head.querySelector('#pol-dr-close').onclick = closePolDrawer;
+    const bCig = body.querySelector('#pol-dr-lb-cig');
+    if (bCig && hooks && hooks.jumpToCigSearch) {
+      bCig.onclick = () => { closePolDrawer(); hooks.jumpToCigSearch(anacCf || nome, true); };
+    }
+    const bPat = body.querySelector('#pol-dr-lb-pat');
+    if (bPat && hooks && hooks.jumpToPatrimonio) {
+      bPat.onclick = () => { closePolDrawer(); hooks.jumpToPatrimonio(nome, ''); };
+    }
+    const bRep = body.querySelector('#pol-dr-lb-rep');
+    if (bRep && hooks && hooks.addToReport) {
+      bRep.onclick = () => hooks.addToReport({
+        title: `Registro Lobbying Camera — ${nome}`,
+        subtitle: `${role} · ${cat || 'Altro'}${isCross ? ` · ANAC 17–26: ${fmtEur(anacEur)} (${fmtInt(anacCnt)} CIG)` : ''}`,
+        headers: ['Campo', 'Valore'],
+        rows: [
+          ['Persona Giuridica', nome],
+          ['Ruolo', role],
+          ['Categoria', cat || 'Altro'],
+          ['CF/P.IVA', anacCf || '—'],
+          ['Appalti ANAC 2017–26', isCross ? `${fmtEur(anacEur)} (${fmtInt(anacCnt)} CIG su ${fmtInt(anacEnts)} enti PA)` : 'Non incrociato'],
+          ['Gare 1 Offerente', sbPct != null ? fmtDec(sbPct) + '%' : '—'],
+          ['Clienti dichiarati (PG)', clienti.length ? clienti.join('; ') : 'Interessi propri'],
+          ['Descrizione', desc || '—'],
+          ['Scheda Camera', url || '—'],
+        ],
+      });
+    }
+    body.querySelectorAll('.pol-dr-ldbhit').forEach(el => {
+      el.onclick = () => {
+        const yr = Number(el.dataset.yr), cm = Number(el.dataset.cm);
+        const found = (D.allocs || []).find(a => a.yr === yr && a.comma === cm);
+        if (found) openAllocDrawer(found, D, hooks);
+      };
+    });
+
+    bd.classList.add('open');
+  }
+
+  function openAreaDrawer(row, cohLbl, D, hooks) {
+    const bd = ensureDrawer();
+    const head = bd.querySelector('#pol-dr-head');
+    const body = bd.querySelector('#pol-dr-body');
+    const areaAllocs = (D.allocs || []).filter(x => x.area === row.area);
+
+    head.innerHTML = `
+      <div style="flex:1;">
+        <div style="font-size:11px; font-weight:700; color:var(--slate-500); text-transform:uppercase;">Coorte: ${esc(cohLbl)}</div>
+        <h3 style="margin:4px 0 0 0; font-size:18px; color:var(--navy-900);"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;background:${AREA_COLORS[row.area] || '#64748b'};"></span>${esc(row.area)}</h3>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="pol-dr-close" style="font-size:15px; line-height:1; padding:5px 10px;">✕</button>
+    `;
+    body.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+        <div class="kpi-card" style="padding:9px 11px;"><div class="kpi-lbl">COMUNI &amp; POPOLAZIONE</div><div class="kpi-val" style="font-size:17px;">${fmtInt(row.n)} Comuni</div><div class="kpi-sub">${fmtInt(row.pop)} abitanti</div></div>
+        <div class="kpi-card" style="padding:9px 11px;"><div class="kpi-lbl">Δ DiD INVESTIMENTI u4/ab</div><div class="kpi-val" style="font-size:17px; color:${row.didU4 >= 0 ? '#059669' : '#dc2626'};">${fmtSign(row.didU4)} €/ab</div><div class="kpi-sub">19–21: € ${fmtDec(row.u4Pre)} → 23–25: € ${fmtDec(row.u4Post)}</div></div>
+        <div class="kpi-card" style="padding:9px 11px;"><div class="kpi-lbl">Δ DiD ENTRATE totE/ab</div><div class="kpi-val" style="font-size:17px; color:${row.didTotE >= 0 ? '#059669' : '#dc2626'};">${fmtSign(row.didTotE)} €/ab</div><div class="kpi-sub">Entrate 2025: € ${fmtDec(row.totEMean)}/ab</div></div>
+      </div>
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Comuni di area "${esc(row.area)}" con stanziamenti nominali in Legge di Bilancio (${areaAllocs.length})</span></div>
+        ${areaAllocs.length ? `
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            ${areaAllocs.map((a, idx) => `
+              <div class="pol-row-click pol-dr-area-a" data-idx="${idx}" style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border:1px solid #e2e8f0; border-radius:6px; font-size:12px;">
+                <span><strong>${esc(a.ben)}</strong> (${esc(a.reg)}) · LdB ${a.yr} c.${a.comma} <span style="color:${GOV_COLORS[a.gov] || '#475569'}; font-weight:700;">(${esc(a.gov)})</span></span>
+                <strong>${fmtEur(a.eur)} →</strong>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<div style="font-size:12px; color:var(--slate-500);">Nessun singolo Comune di questa area risulta destinatario nominale diretto nei commi estratti 2019–2026.</div>`}
+      </div>
+    `;
+    head.querySelector('#pol-dr-close').onclick = closePolDrawer;
+    body.querySelectorAll('.pol-dr-area-a').forEach(el => {
+      el.onclick = () => openAllocDrawer(areaAllocs[Number(el.dataset.idx)], D, hooks);
+    });
+    bd.classList.add('open');
   }
 
   // ── TAB 1: LEGGI DI BILANCIO & MICRO-STANZIAMENTI ──────────────────────────
@@ -128,7 +654,7 @@
     const sorted = filtered.slice().sort((a, b) => {
       const c = st.sortCol;
       if (c === 'eur' || c === 'yr' || c === 'comma') return ((Number(a[c]) || 0) - (Number(b[c]) || 0)) * mult;
-      return String(a[c] || '').localeCompare(String(b[c] || ''), 'it') * mult;
+      return String(a[c] || '').localeCompare(String(b[c]) || '', 'it') * mult;
     });
     const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
     if (st.page > pages) st.page = 1;
@@ -144,12 +670,14 @@
         <div class="card" style="padding:12px 14px;">
           <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
             Stanziamenti nominali &amp; micro-contributi (&le; € 2M) per Legge di Bilancio (2019–2026)
+            ${qDot('Confronta anno per anno quanti commi di Articolo 1 assegnano fondi a un beneficiario esplicitamente nominato (barra colorata per Governo) e quanti sono micro-stanziamenti fino a € 2M (barra gialla).', 'Grafico per Manovra')}
           </div>
           <div style="height:200px;"><canvas id="pol-ch-laws"></canvas></div>
         </div>
         <div class="card" style="padding:12px 14px;">
           <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
             Stanziamenti territoriali espliciti nelle 8 Manovre (€ pro-capite per Regione)
+            ${qDot('Somma gli stanziamenti nominali 2019–2026 attribuiti esplicitamente a una singola Regione o a suoi Comuni/enti, divisi per la popolazione regionale. Non include i fondi nazionali indivisi.', '€ pro-capite per Regione')}
           </div>
           <div style="height:200px;"><canvas id="pol-ch-regs"></canvas></div>
         </div>
@@ -161,9 +689,10 @@
           ${['', 'Conte I', 'Conte II', 'Draghi', 'Meloni'].map(g => {
             const lbl = g || 'Tutti i 4 Governi';
             const cnt = g ? (D.byGov || []).find(x => x.gov === g)?.cnt || 0 : (D.meta?.totalNamedAllocs || 0);
-            return `<button type="button" class="preset-chip pol-gov-btn ${st.gov === g ? 'active' : ''}" data-gov="${esc(g)}">${esc(lbl)} (${cnt})</button>`;
+            const gTip = g ? GOV_TIPS[g] : 'Mostra tutte le 8 Leggi di Bilancio dal 2019 al 2026 su tutti e 4 i Governi.';
+            return `<button type="button" class="preset-chip pol-gov-btn ${st.gov === g ? 'active' : ''}" data-gov="${esc(g)}" ${tip(gTip, g || 'Confronto Bipartisan')}>${esc(lbl)} (${cnt})</button>`;
           }).join('')}
-          <button type="button" class="preset-chip ${st.showRecurring ? 'active' : ''}" id="pol-btn-rec" style="margin-left:auto; border-color:#7c3aed; color:${st.showRecurring ? '#fff' : '#6d28d9'};">
+          <button type="button" class="preset-chip ${st.showRecurring ? 'active' : ''}" id="pol-btn-rec" ${tip('Mostra la classifica degli enti, territori e società che compaiono in 2 o più Leggi di Bilancio (2019–2026). Clicca una riga per aprire la scheda completa.', 'Beneficiari Ricorrenti')} style="margin-left:auto; border-color:#7c3aed; color:${st.showRecurring ? '#fff' : '#6d28d9'};">
             &#128257; Beneficiari Ricorrenti (${(D.recurring || []).length})
           </button>
         </div>
@@ -181,7 +710,7 @@
             </select>
           </div>
           <div>
-            <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">TIPO BENEFICIARIO</label>
+            <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">TIPO BENEFICIARIO ${qDot('Classificazione automatica del destinatario citato nel comma.', 'Tipo Beneficiario')}</label>
             <select id="pol-f-tipo" style="width:100%; padding:7px 8px; border:1px solid var(--slate-300); border-radius:7px; font-size:13px;">
               <option value="">Tutti i tipi</option>
               ${types.map(t => `<option value="${esc(t)}" ${st.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
@@ -198,17 +727,17 @@
 
         <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; font-size:12px;">
           <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
-            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:600; color:var(--navy-900);">
+            <label ${tip('Isola gli stanziamenti nominali fino a 2 milioni €: è la fascia tipica degli emendamenti parlamentari locali/settoriali (fondazioni, festival, singoli Comuni, associazioni).', 'Solo micro-stanziamenti')} style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:600; color:var(--navy-900);">
               <input type="checkbox" id="pol-chk-micro" ${st.onlyMicro ? 'checked' : ''} /> Solo micro-stanziamenti (&le; € 2M)
             </label>
-            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--slate-700);">
+            <label ${tip('Esclude dalla tabella i grandi stanziamenti tecnici verso INPS, INAIL, ISTAT, Agenzia delle Entrate e Demanio per mettere in risalto territori, fondazioni, partecipate e micro-contributi.', 'Nascondi Enti Previdenziali/Fiscali')} style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--slate-700);">
               <input type="checkbox" id="pol-chk-central" ${st.hideCentral ? 'checked' : ''} /> Nascondi Enti Previdenziali/Fiscali (INPS, INAIL, Agenzie)
             </label>
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
-            <span style="color:var(--slate-600);"><strong>${fmtInt(sorted.length)}</strong> commi · <strong>${microCnt}</strong> micro · Totale: <strong>${fmtEur(totEur)}</strong></span>
-            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-csv">&#128229; CSV</button>
-            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-rep">&#10133; Report</button>
+            <span style="color:var(--slate-600);"><strong>${fmtInt(sorted.length)}</strong> commi · <strong>${microCnt}</strong> micro · Totale: <strong>${fmtEur(totEur)}</strong> · <em>Clicca una riga per la scheda completa</em></span>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-csv" ${tip('Scarica in formato Excel/CSV tutti i commi filtrati con link Normattiva.')}>&#128229; CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-rep" ${tip('Salva questa tabella filtrata dentro "I tuoi Report" per esportarla in Word (.docx) o PDF.')}>&#10133; Report</button>
           </div>
         </div>
       </div>
@@ -216,7 +745,7 @@
       ${st.showRecurring ? `
         <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #7c3aed;">
           <div style="font-size:13px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
-            Beneficiari ricorrenti su più Leggi di Bilancio (2019–2026) — confronto Bipartisan vs Singolo Governo
+            Beneficiari ricorrenti su più Leggi di Bilancio (2019–2026) — clicca una riga per aprire lo storico
           </div>
           <div style="overflow-x:auto; max-height:260px; overflow-y:auto;">
             <table class="data-table" style="width:100%; font-size:12px;">
@@ -232,10 +761,10 @@
                 </tr>
               </thead>
               <tbody>
-                ${(D.recurring || []).map(r => `
-                  <tr>
+                ${(D.recurring || []).map((r, rIdx) => `
+                  <tr class="pol-row-click pol-rec-row" data-ridx="${rIdx}">
                     <td><strong>${esc(r.ben)}</strong></td>
-                    <td>${esc(r.tipo)}</td>
+                    <td><span class="tip-dotted">${esc(r.tipo)}</span></td>
                     <td>${esc(r.reg || 'Nazionale')}</td>
                     <td style="text-align:right; font-weight:700;">${r.cnt}</td>
                     <td>
@@ -259,37 +788,45 @@
           <table class="data-table" style="width:100%; font-size:12px;">
             <thead>
               <tr>
-                <th class="pol-sort" data-col="yr" style="cursor:pointer;">Anno / Legge${sortIcon(st.sortCol, st.sortDir, 'yr')}</th>
-                <th class="pol-sort" data-col="gov" style="cursor:pointer;">Governo${sortIcon(st.sortCol, st.sortDir, 'gov')}</th>
-                <th class="pol-sort" data-col="ben" style="cursor:pointer;">Beneficiario Nominale${sortIcon(st.sortCol, st.sortDir, 'ben')}</th>
-                <th class="pol-sort" data-col="tipo" style="cursor:pointer;">Tipo${sortIcon(st.sortCol, st.sortDir, 'tipo')}</th>
-                <th class="pol-sort" data-col="reg" style="cursor:pointer;">Territorio / Sindaco${sortIcon(st.sortCol, st.sortDir, 'reg')}</th>
-                <th class="pol-sort" data-col="eur" style="cursor:pointer; text-align:right;">Importo Stimato${sortIcon(st.sortCol, st.sortDir, 'eur')}</th>
-                <th>Estratto Articolo 1 (Normattiva)</th>
-                <th>Fonte</th>
+                <th class="pol-sort" data-col="yr" ${tip('Anno finanziario della Manovra, numero della legge statale e numero del comma di Articolo 1. Clicca per ordinare.')} style="cursor:pointer;">Anno / Legge${sortIcon(st.sortCol, st.sortDir, 'yr')}</th>
+                <th class="pol-sort" data-col="gov" ${tip('Governo in carica al momento dell’approvazione della Legge di Bilancio. Clicca per ordinare.')} style="cursor:pointer;">Governo${sortIcon(st.sortCol, st.sortDir, 'gov')}</th>
+                <th class="pol-sort" data-col="ben" ${tip('Clicca qualsiasi riga per aprire la Scheda Completa: testo integrale comma, iter Senato/Camera, Relatori, ricerca firmatario emendamento, appalti ANAC 6M e storico.')} style="cursor:pointer;">Beneficiario Nominale${sortIcon(st.sortCol, st.sortDir, 'ben')}</th>
+                <th class="pol-sort" data-col="tipo" ${tip('Categoria del destinatario (passa il mouse su ogni cella per la definizione).')} style="cursor:pointer;">Tipo${sortIcon(st.sortCol, st.sortDir, 'tipo')}</th>
+                <th class="pol-sort" data-col="reg" ${tip('Regione di riferimento (o Nazionale/Multi-Regione). Se il beneficiario è un singolo Comune, mostra anche l’area politica del Sindaco in carica (Viminale DAIT).')} style="cursor:pointer;">Territorio / Sindaco${sortIcon(st.sortCol, st.sortDir, 'reg')}</th>
+                <th class="pol-sort" data-col="eur" ${tip('Somma pluriennale stimata dal testo del comma (escluse le clausole di copertura). Clicca la riga per le singole tranche annuali.')} style="cursor:pointer; text-align:right;">Importo Stimato${sortIcon(st.sortCol, st.sortDir, 'eur')}</th>
+                <th ${tip('Anteprima del comma — clicca la riga per leggere il testo integrale completo e verificare iter parlamentare e incroci ANAC.')}>Estratto Articolo 1 (clicca riga per scheda)</th>
+                <th ${tip('Link diretto al singolo comma su Normattiva.')}>Fonte</th>
               </tr>
             </thead>
             <tbody>
-              ${slice.length ? slice.map(r => `
-                <tr>
+              ${slice.length ? slice.map((r, idx) => `
+                <tr class="pol-row-click pol-alloc-row" data-idx="${idx}">
                   <td style="white-space:nowrap;"><strong>${r.yr}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.law)} · c.${r.comma}</span></td>
-                  <td style="white-space:nowrap;"><span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${GOV_COLORS[r.gov] || '#475569'};">${esc(r.gov)}</span></td>
-                  <td style="max-width:210px;"><strong>${esc(r.ben)}</strong>${r.micro ? ' <span style="padding:1px 5px;border-radius:4px;font-size:10px;background:#fef3c7;color:#92400e;font-weight:700;">MICRO</span>' : ''}${r.rec ? ' <span style="padding:1px 5px;border-radius:4px;font-size:10px;background:#e0f2fe;color:#0369a1;">pluriennale</span>' : ''}</td>
-                  <td style="font-size:11px;">${esc(r.tipo)}</td>
+                  <td style="white-space:nowrap;"><span ${tip(GOV_TIPS[r.gov] || '', 'Governo ' + r.gov)} style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${GOV_COLORS[r.gov] || '#475569'};">${esc(r.gov)}</span></td>
+                  <td style="max-width:215px;">
+                    <strong style="color:var(--navy-900);">${esc(r.ben)}</strong>
+                    ${r.micro ? ' <span style="padding:1px 5px;border-radius:4px;font-size:10px;background:#fef3c7;color:#92400e;font-weight:700;">MICRO</span>' : ''}
+                    ${r.rec ? ' <span style="padding:1px 5px;border-radius:4px;font-size:10px;background:#e0f2fe;color:#0369a1;">pluriennale</span>' : ''}
+                    ${(r.amends && r.amends.length) ? `<div style="font-size:10px; color:#b45309; margin-top:2px;">Emend. ${esc(r.amends[0].num)}: <strong>${esc(r.amends[0].firmatari.slice(0, 32))}</strong></div>` : ''}
+                    ${(r.anacWCnt || r.anacSaCnt) ? `<div style="font-size:10px; color:#0f766e; margin-top:2px;">ANAC: ${fmtEur((r.anacWEur || 0) + (r.anacSaEur || 0))} (${fmtInt((r.anacWCnt || 0) + (r.anacSaCnt || 0))} CIG)</div>` : ''}
+                  </td>
+                  <td style="font-size:11px;"><span class="tip-dotted">${esc(r.tipo)}</span></td>
                   <td style="font-size:11px;">
                     ${esc(r.reg || 'Nazionale')}
-                    ${r.area ? `<br/><span style="color:var(--slate-500);">Sindaco: <strong>${esc(r.area)}</strong></span>` : ''}
+                    ${r.area ? `<br/><span style="color:var(--slate-500);">Sindaco: <strong class="tip-dotted">${esc(r.area)}</strong></span>` : ''}
                   </td>
                   <td style="text-align:right; font-weight:700; white-space:nowrap;">${fmtEur(r.eur)}</td>
-                  <td style="max-width:320px; font-size:11px; color:var(--slate-600); line-height:1.35;">${esc(r.txt)}${r.txt && r.txt.length >= 305 ? '…' : ''}</td>
-                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">Art.1 c.${r.comma} ↗</a></td>
+                  <td style="max-width:310px; font-size:11px; color:var(--slate-600); line-height:1.35;">${esc(r.txt)}${r.txt && r.txt.length >= 295 ? '…' : ''}</td>
+                  <td style="white-space:nowrap;">
+                    <a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm pol-no-row" ${tip('Apri il testo integrale ufficiale di questo comma su Normattiva.')} style="padding:2px 7px; font-size:11px;">Art.1 c.${r.comma} ↗</a>
+                  </td>
                 </tr>
               `).join('') : `<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--slate-500);">Nessuno stanziamento trovato con i filtri correnti.</td></tr>`}
             </tbody>
           </table>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
-          <span>Mostrati ${sorted.length ? (st.page - 1) * PAGE_SIZE + 1 : 0}–${Math.min(st.page * PAGE_SIZE, sorted.length)} di ${fmtInt(sorted.length)} commi · <em>Fonte: Normattiva XML/AKN</em></span>
+          <span>Mostrati ${sorted.length ? (st.page - 1) * PAGE_SIZE + 1 : 0}–${Math.min(st.page * PAGE_SIZE, sorted.length)} di ${fmtInt(sorted.length)} commi · <em>Clicca una riga per testo completo, iter parlamentare, Relatori &amp; incroci</em></span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-outline btn-sm" id="pol-p-prev" ${st.page <= 1 ? 'disabled' : ''}>← Prec</button>
             <span>Pagina ${st.page} / ${pages}</span>
@@ -329,6 +866,24 @@
         });
       }
     }
+
+    // Row click -> Full Detail Drawer!
+    body.querySelectorAll('.pol-alloc-row').forEach(tr => {
+      tr.onclick = (e) => {
+        if (e.target.closest('.pol-no-row')) return;
+        const item = slice[Number(tr.dataset.idx)];
+        if (item) openAllocDrawer(item, D, hooks);
+      };
+    });
+    body.querySelectorAll('.pol-rec-row').forEach(tr => {
+      tr.onclick = () => {
+        const rec = (D.recurring || [])[Number(tr.dataset.ridx)];
+        if (!rec) return;
+        const k = normBenKey(rec.ben);
+        const firstMatch = (D.allocs || []).find(a => normBenKey(a.ben) === k);
+        if (firstMatch) openAllocDrawer(firstMatch, D, hooks);
+      };
+    });
 
     // Events
     body.querySelectorAll('.pol-gov-btn').forEach(b => {
@@ -377,11 +932,11 @@
   function renderAlignmentTab(body, D, hooks) {
     const al = D.alignment || {};
     const cohorts = [
-      { k: 'all15k', lbl: 'Comuni ≥ 15.000 ab. (Italia)' },
-      { k: 'nord15k', lbl: 'Nord (≥ 15k)' },
-      { k: 'centro15k', lbl: 'Centro (≥ 15k)' },
-      { k: 'sud15k', lbl: 'Sud & Isole (≥ 15k)' },
-      { k: 'allComuni', lbl: 'Tutti i 7.771 Comuni' },
+      { k: 'all15k', lbl: 'Comuni ≥ 15.000 ab. (Italia)', t: 'Coorte principale consigliata: sopra i 15.000 abitanti si vota con sistema proporzionale/ballottaggio e coalizioni partitiche esplicite.' },
+      { k: 'nord15k', lbl: 'Nord (≥ 15k)', t: 'Solo Comuni ≥ 15.000 ab. di Piemonte, Valle d’Aosta, Lombardia, Trentino-AA, Veneto, Friuli-VG, Liguria ed Emilia-Romagna.' },
+      { k: 'centro15k', lbl: 'Centro (≥ 15k)', t: 'Solo Comuni ≥ 15.000 ab. di Toscana, Umbria, Marche e Lazio.' },
+      { k: 'sud15k', lbl: 'Sud & Isole (≥ 15k)', t: 'Solo Comuni ≥ 15.000 ab. di Abruzzo, Molise, Campania, Puglia, Basilicata, Calabria, Sicilia e Sardegna.' },
+      { k: 'allComuni', lbl: 'Tutti i 7.771 Comuni', t: 'Include anche i piccoli Comuni (< 15.000 ab.), dove oltre l’80% dei sindaci appartiene a Liste Civiche senza simbolo nazionale.' },
     ];
     const coh = al[st.cohort] || al.all15k || { rows: [], tests: {}, trends: {}, trendYears: [] };
     const t = coh.tests || {};
@@ -393,35 +948,35 @@
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between;">
           <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
             <span style="font-size:11px; font-weight:700; color:var(--slate-500); text-transform:uppercase;">Coorte di confronto:</span>
-            ${cohorts.map(c => `<button type="button" class="preset-chip pol-coh-btn ${st.cohort === c.k ? 'active' : ''}" data-coh="${c.k}">${esc(c.lbl)}</button>`).join('')}
+            ${cohorts.map(c => `<button type="button" class="preset-chip pol-coh-btn ${st.cohort === c.k ? 'active' : ''}" data-coh="${c.k}" ${tip(c.t, c.lbl)}>${esc(c.lbl)}</button>`).join('')}
           </div>
           <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-outline btn-sm" id="pol-al-csv">&#128229; CSV</button>
-            <button type="button" class="btn btn-outline btn-sm" id="pol-al-rep">&#10133; Report</button>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-al-csv" ${tip('Esporta in CSV la tabella di confronto statistico per coalizione.')}>&#128229; CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-al-rep" ${tip('Aggiungi i risultati DiD e i test di Welch a "I tuoi Report".')}>&#10133; Report</button>
           </div>
         </div>
         <div style="margin-top:8px; font-size:12px; color:var(--slate-600); line-height:1.45;">
-          <strong>Disegno Difference-in-Differences (DiD):</strong> confronta la variazione media per abitante tra il triennio <strong>2019–2021</strong> (Governi Conte I/II) e il triennio <strong>2023–2025</strong> (Governo Meloni) nei Comuni con Sindaco di <strong>Centrodestra</strong> rispetto a quelli di <strong>Centrosinistra</strong> (eletti entro il 2024, fonte <em>Anagrafe Amministratori Viminale DAIT</em> × <em>SIOPE MEF</em>). Nei Comuni &lt; 15.000 ab. l'80%+ dei sindaci è in liste civiche; la coorte <strong>&ge; 15.000 ab.</strong> isola i Comuni con coalizioni partitiche esplicite.
+          <strong>Disegno Difference-in-Differences (DiD) ${qDot('Il metodo Difference-in-Differences misura quanto è cambiata la spesa tra 2019–2021 e 2023–2025 nei Comuni di Centrodestra rispetto a quanto è cambiata negli stessi anni nei Comuni di Centrosinistra.', 'Cos’è il Difference-in-Differences (DiD)?')}:</strong> confronta la variazione media per abitante tra <strong>2019–2021</strong> (Governi Conte I/II) e <strong>2023–2025</strong> (Governo Meloni). <em>Clicca una coalizione nella tabella sotto per vedere tutti i Comuni di quell'area finanziati in Legge di Bilancio.</em>
         </div>
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">DiD INVESTIMENTI (Δ u4/ab 23-25 vs 19-21)</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Differenza tra la crescita media degli investimenti pubblici comunali (spesa in conto capitale SIOPE u4/ab) nei Comuni di Centrodestra e quella nei Comuni di Centrosinistra dal 2019–21 al 2023–25.', 'DiD Investimenti (Δ u4/ab)')}>
+          <div class="kpi-lbl">DiD INVESTIMENTI (Δ u4/ab 23-25 vs 19-21) ${qDot('u4 = spese in conto capitale (opere pubbliche, scuole, strade, investimenti) divise per gli abitanti del Comune.')}</div>
           <div class="kpi-val" style="font-size:19px;">${fmtSign(t.didU4?.diff, 2)} €/ab</div>
           <div class="kpi-sub">CDX (n=${t.didU4?.n1 || 0}) vs CSX (n=${t.didU4?.n2 || 0}) · ${pBadge(t.didU4?.p)}</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">DiD ENTRATE TOTALI (Δ totE/ab 23-25 vs 19-21)</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Differenza tra la variazione delle entrate totali comunali per abitante (SIOPE totE/ab, inclusi trasferimenti statali/UE) nei Comuni di Centrodestra vs Centrosinistra dal 2019–21 al 2023–25.', 'DiD Entrate Totali (Δ totE/ab)')}>
+          <div class="kpi-lbl">DiD ENTRATE TOTALI (Δ totE/ab 23-25 vs 19-21) ${qDot('totE = entrate complessive incassate dal Comune divise per abitanti.')}</div>
           <div class="kpi-val" style="font-size:19px;">${fmtSign(t.didTotE?.diff, 1)} €/ab</div>
           <div class="kpi-sub">t = ${fmtDec(t.didTotE?.t, 2)} · ${pBadge(t.didTotE?.p)}</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Confronto diretto sul solo 2025 tra la spesa media per investimenti (u4/ab) nei Comuni di Centrodestra meno quella nei Comuni di Centrosinistra.', 'Livello 2025 Investimenti')}>
           <div class="kpi-lbl">LIVELLO 2025 — INVESTIMENTI (u4/ab)</div>
           <div class="kpi-val" style="font-size:19px;">${fmtSign(t.u4?.diff, 1)} €/ab</div>
           <div class="kpi-sub">CDX − CSX · ${pBadge(t.u4?.p)}</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Confronto tra il volume medio di appalti pubblici ANAC 2017–2026 per abitante banditi da Comuni di Centrodestra rispetto a quelli di Centrosinistra.', 'Appalti ANAC per abitante')}>
           <div class="kpi-lbl">APPALTI ANAC 2017–26 (€/ab)</div>
           <div class="kpi-val" style="font-size:19px;">${fmtSign(t.anac?.diff, 1)} €/ab</div>
           <div class="kpi-sub">CDX − CSX · ${pBadge(t.anac?.p)}</div>
@@ -431,7 +986,7 @@
       <div style="display:grid; grid-template-columns:1.25fr 1fr; gap:12px; margin-bottom:12px;">
         <div class="card" style="padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
-            <span style="font-size:12px; font-weight:700; color:var(--navy-900);">Serie storica 2017–2025 (Parallel Trends · cambio governo ott. 2022)</span>
+            <span style="font-size:12px; font-weight:700; color:var(--navy-900);">Serie storica 2017–2025 (Parallel Trends · cambio governo ott. 2022) ${qDot('Mostra l’andamento anno per anno per verificare se le curve corrono parallele prima del cambio di governo (2017–2022) e se divergono o restano parallele dopo (2023–2025).', 'Cos’è Parallel Trends?')}</span>
             <div style="display:flex; gap:4px;">
               <button type="button" class="preset-chip pol-tm-btn ${st.trendMetric === 'u4' ? 'active' : ''}" data-tm="u4" style="font-size:11px; padding:2px 8px;">Investimenti u4/ab</button>
               <button type="button" class="preset-chip pol-tm-btn ${st.trendMetric === 'totE' ? 'active' : ''}" data-tm="totE" style="font-size:11px; padding:2px 8px;">Entrate totE/ab</button>
@@ -452,12 +1007,12 @@
           <table class="data-table" style="width:100%; font-size:12px;">
             <thead>
               <tr>
-                <th>Coalizione / Area Sindaco</th>
+                <th ${tip('Clicca una coalizione per vedere la scheda completa e i Comuni di quell’area finanziati nelle Leggi di Bilancio.')}>Coalizione / Area Sindaco</th>
                 <th style="text-align:right;">Comuni</th>
                 <th style="text-align:right;">Popolazione</th>
-                <th style="text-align:right;">u4/ab 19–21</th>
-                <th style="text-align:right;">u4/ab 23–25</th>
-                <th style="text-align:right;">Δ DiD u4/ab</th>
+                <th style="text-align:right;" ${tip('Media annua 2019–2021 della spesa in conto capitale (u4) per abitante.')}>u4/ab 19–21</th>
+                <th style="text-align:right;" ${tip('Media annua 2023–2025 della spesa in conto capitale (u4) per abitante.')}>u4/ab 23–25</th>
+                <th style="text-align:right;" ${tip('Variazione media (2023–25 meno 2019–21) degli investimenti pro-capite.')}>Δ DiD u4/ab</th>
                 <th style="text-align:right;">Entrate/ab 2025</th>
                 <th style="text-align:right;">Δ DiD Entrate</th>
                 <th style="text-align:right;">ANAC €/ab</th>
@@ -466,9 +1021,9 @@
               </tr>
             </thead>
             <tbody>
-              ${rows.map(r => `
-                <tr>
-                  <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:${AREA_COLORS[r.area] || '#64748b'};"></span><strong>${esc(r.area)}</strong></td>
+              ${rows.map((r, rIdx) => `
+                <tr class="pol-row-click pol-area-row" data-ridx="${rIdx}">
+                  <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:${AREA_COLORS[r.area] || '#64748b'};"></span><strong class="tip-dotted">${esc(r.area)}</strong></td>
                   <td style="text-align:right;">${fmtInt(r.n)}</td>
                   <td style="text-align:right;">${fmtInt(r.pop)}</td>
                   <td style="text-align:right;">€ ${fmtDec(r.u4Pre)}</td>
@@ -530,6 +1085,9 @@
       }
     }
 
+    body.querySelectorAll('.pol-area-row').forEach(tr => {
+      tr.onclick = () => openAreaDrawer(rows[Number(tr.dataset.ridx)], cohLbl, D, hooks);
+    });
     body.querySelectorAll('.pol-coh-btn').forEach(b => {
       b.onclick = () => { st.cohort = b.dataset.coh; renderTabBody(body, D, hooks); };
     });
@@ -575,7 +1133,7 @@
         if (['anacEur', 'anacCnt', 'anacEnts', 'sbPct', 'ldbEur', 'ldbCnt'].includes(c)) {
           return ((Number(a[c]) || 0) - (Number(b[c]) || 0)) * mult;
         }
-        return String(a[c] || '').localeCompare(String(b[c] || ''), 'it') * mult;
+        return String(a[c] || '').localeCompare(String(b[c]) || '', 'it') * mult;
       });
     } else {
       if (q) {
@@ -593,6 +1151,7 @@
         <div class="card" style="padding:12px 14px; margin-bottom:12px;">
           <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
             Top 15 Persone Giuridiche iscritte al Registro Rappresentanti di Interessi Camera per Appalti Pubblici ANAC (2017–2026)
+            ${qDot('Clicca qualsiasi riga della tabella sotto per aprire la Scheda Completa con descrizione lobbying integrale, tutti i clienti PG, appalti ANAC, menzioni in Bilancio e ricerca CIG 1-clic.', 'Incrocio Lobby × ANAC')}
           </div>
           <div style="height:220px;"><canvas id="pol-ch-lobby"></canvas></div>
         </div>
@@ -601,8 +1160,8 @@
       <div class="card" style="padding:12px 14px; margin-bottom:12px;">
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px;">
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="preset-chip pol-lmode-btn ${isCross ? 'active' : ''}" data-lm="cross">Incrocio Verificato × 6M ANAC &amp; Bilancio (${(D.lobbyCross || []).length} PG)</button>
-            <button type="button" class="preset-chip pol-lmode-btn ${!isCross ? 'active' : ''}" data-lm="all">Registro Completo Camera (${(D.lobbyAll || []).length} Persone Giuridiche)</button>
+            <button type="button" class="preset-chip pol-lmode-btn ${isCross ? 'active' : ''}" data-lm="cross" ${tip('Mostra solo le Persone Giuridiche del Registro Lobbying Camera (iscritti diretti o aziende clienti) che compaiono negli appalti pubblici ANAC 2017–2026 o nelle Leggi di Bilancio.')}>Incrocio Verificato × 6M ANAC &amp; Bilancio (${(D.lobbyCross || []).length} PG)</button>
+            <button type="button" class="preset-chip pol-lmode-btn ${!isCross ? 'active' : ''}" data-lm="all" ${tip('Mostra tutte le 369 Persone Giuridiche attive nel Registro Ufficiale dei Rappresentanti di Interessi della Camera dei Deputati.')}>Registro Completo Camera (${(D.lobbyAll || []).length} Persone Giuridiche)</button>
           </div>
           <div style="display:flex; gap:6px;">
             <button type="button" class="btn btn-outline btn-sm" id="pol-lb-csv">&#128229; CSV</button>
@@ -617,7 +1176,7 @@
           </div>
           ${isCross ? `
             <div>
-              <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">RUOLO LOBBYING</label>
+              <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">RUOLO LOBBYING ${qDot('Iscritto Diretto = fa lobbying in proprio alla Camera. Cliente = paga una società di consulenza iscritta alla Camera.', 'Differenza tra Iscritto Diretto e Cliente')}</label>
               <select id="pol-lb-role" style="width:100%; padding:7px 8px; border:1px solid var(--slate-300); border-radius:7px; font-size:13px;">
                 <option value="">Tutti i ruoli</option>
                 <option value="direct" ${st.lobbyRole === 'direct' ? 'selected' : ''}>Iscritto Diretto Camera</option>
@@ -627,7 +1186,7 @@
             <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; padding-bottom:6px; cursor:pointer;">
               <input type="checkbox" id="pol-lb-ldb" ${st.lobbyOnlyLdb ? 'checked' : ''} /> Solo con menzioni in Legge di Bilancio
             </label>
-          ` : `<div style="font-size:12px; color:var(--slate-500); padding-bottom:6px;"><strong>${fmtInt(list.length)}</strong> Persone Giuridiche · <em>0 nomi privati (GDPR)</em></div>`}
+          ` : `<div style="font-size:12px; color:var(--slate-500); padding-bottom:6px;"><strong>${fmtInt(list.length)}</strong> PG · <em>Clicca una riga per scheda completa</em></div>`}
         </div>
       </div>
 
@@ -637,8 +1196,8 @@
             <table class="data-table" style="width:100%; font-size:12px;">
               <thead>
                 <tr>
-                  <th class="pol-lsort" data-col="nome" style="cursor:pointer;">Persona Giuridica / Azienda${sortIcon(st.lobbySortCol, st.lobbySortDir, 'nome')}</th>
-                  <th>Ruolo &amp; Categoria</th>
+                  <th class="pol-lsort" data-col="nome" ${tip('Clicca qualsiasi riga per aprire la Scheda Completa con descrizione lobbying integrale, tutti i clienti PG, appalti ANAC e ricerca CIG.')} style="cursor:pointer;">Persona Giuridica / Azienda${sortIcon(st.lobbySortCol, st.lobbySortDir, 'nome')}</th>
+                  <th ${tip('Passa il mouse sui badge "Iscritto Diretto" / "Cliente di..." e sulle categorie per la spiegazione esatta.')}>Ruolo &amp; Categoria ${qDot('Passa il mouse sui badge e sulle categorie per leggerne il significato, oppure clicca la riga per la scheda completa.')}</th>
                   <th class="pol-lsort" data-col="anacEur" style="cursor:pointer; text-align:right;">Appalti ANAC 17–26${sortIcon(st.lobbySortCol, st.lobbySortDir, 'anacEur')}</th>
                   <th class="pol-lsort" data-col="anacCnt" style="cursor:pointer; text-align:right;">N. CIG${sortIcon(st.lobbySortCol, st.lobbySortDir, 'anacCnt')}</th>
                   <th class="pol-lsort" data-col="anacEnts" style="cursor:pointer; text-align:right;">Enti PA${sortIcon(st.lobbySortCol, st.lobbySortDir, 'anacEnts')}</th>
@@ -648,15 +1207,15 @@
                 </tr>
               </thead>
               <tbody>
-                ${slice.length ? slice.map(r => `
-                  <tr>
+                ${slice.length ? slice.map((r, idx) => `
+                  <tr class="pol-row-click pol-lb-row" data-idx="${idx}">
                     <td style="max-width:240px;">
-                      <strong>${esc(r.nome)}</strong>
+                      <strong style="color:var(--navy-900);">${esc(r.nome)}</strong>
                       ${r.anacCf ? `<br/><span style="font-size:10px; color:var(--slate-500);">CF/P.IVA: <code>${esc(r.anacCf)}</code></span>` : ''}
                     </td>
-                    <td style="max-width:240px; font-size:11px;">
-                      <span style="padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.role === 'Iscritto Diretto' ? '#e0f2fe' : '#fef3c7'};color:${r.role === 'Iscritto Diretto' ? '#0369a1' : '#92400e'};">${esc(r.role)}</span>
-                      <div style="color:var(--slate-500); margin-top:2px;">${esc(r.cat || '')}${r.prov ? ' · ' + esc(r.prov) : ''}</div>
+                    <td style="max-width:250px; font-size:11px;">
+                      <span ${tip(roleTip(r.role), r.role === 'Iscritto Diretto' ? 'Ruolo: Iscritto Diretto' : 'Ruolo: Cliente di società di lobbying')} style="padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.role === 'Iscritto Diretto' ? '#e0f2fe' : '#fef3c7'};color:${r.role === 'Iscritto Diretto' ? '#0369a1' : '#92400e'};">${esc(r.role)}</span>
+                      <div style="color:var(--slate-600); margin-top:3px;"><span class="tip-dotted" ${tip(catTip(r.cat), 'Categoria Registro Camera')}>${esc(r.cat || 'Altro')}</span>${r.prov ? ' · ' + esc(r.prov) : ''}</div>
                     </td>
                     <td style="text-align:right; font-weight:700; white-space:nowrap;">${fmtEur(r.anacEur)}</td>
                     <td style="text-align:right;">${fmtInt(r.anacCnt)}</td>
@@ -664,7 +1223,7 @@
                     <td style="text-align:right;">${r.sbPct != null ? fmtDec(r.sbPct) + '%' : '—'}</td>
                     <td style="text-align:right; white-space:nowrap;">${r.ldbCnt > 0 ? `<strong>${fmtEur(r.ldbEur)}</strong><br/><span style="font-size:10px;color:var(--slate-500);">${r.ldbCnt}x (${(r.ldbYears || []).join(', ')})</span>` : '—'}</td>
                     <td style="white-space:nowrap;">
-                      ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">Camera ↗</a>` : '—'}
+                      ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm pol-no-row" style="padding:2px 7px; font-size:11px;">Camera ↗</a>` : '—'}
                     </td>
                   </tr>
                 `).join('') : `<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--slate-500);">Nessuna corrispondenza trovata.</td></tr>`}
@@ -674,8 +1233,8 @@
             <table class="data-table" style="width:100%; font-size:12px;">
               <thead>
                 <tr>
-                  <th>Persona Giuridica Iscritta</th>
-                  <th>Categoria</th>
+                  <th>Persona Giuridica Iscritta (clicca riga per scheda)</th>
+                  <th>Categoria ${qDot('Passa il mouse su ogni categoria per leggerne il significato esatto.')}</th>
                   <th>Prov.</th>
                   <th>Principali Clienti / Titolari di Interessi (PG)</th>
                   <th>Ambito di Attività Dichiarato</th>
@@ -683,14 +1242,14 @@
                 </tr>
               </thead>
               <tbody>
-                ${slice.map(r => `
-                  <tr>
-                    <td style="max-width:220px;"><strong>${esc(r.n)}</strong></td>
-                    <td style="font-size:11px;">${esc(r.c || '—')}</td>
+                ${slice.map((r, idx) => `
+                  <tr class="pol-row-click pol-lb-row" data-idx="${idx}">
+                    <td style="max-width:220px;"><strong style="color:var(--navy-900);">${esc(r.n)}</strong></td>
+                    <td style="font-size:11px;"><span class="tip-dotted" ${tip(catTip(r.c), 'Categoria Registro Camera')}>${esc(r.c || 'Altro')}</span></td>
                     <td>${esc(r.p || '—')}</td>
-                    <td style="max-width:220px; font-size:11px;">${r.cl && r.cl.length ? esc(r.cl.join(' · ')) : '<span style="color:var(--slate-400);">Interessi propri</span>'}</td>
-                    <td style="max-width:280px; font-size:11px; color:var(--slate-600);">${esc(r.d || '—')}</td>
-                    <td>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">Camera ↗</a>` : '—'}</td>
+                    <td style="max-width:220px; font-size:11px;">${r.cl && r.cl.length ? esc(r.cl.slice(0, 3).join(' · ')) + (r.cl.length > 3 ? ` (+${r.cl.length - 3})` : '') : `<span class="tip-dotted" ${tip('L’ente rappresenta direttamente i propri interessi in Parlamento.')} style="color:var(--slate-500);">Interessi propri</span>`}</td>
+                    <td style="max-width:280px; font-size:11px; color:var(--slate-600);">${esc((r.d || '—').slice(0, 150))}${(r.d || '').length > 150 ? '…' : ''}</td>
+                    <td>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm pol-no-row" style="padding:2px 7px; font-size:11px;">Camera ↗</a>` : '—'}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -698,7 +1257,7 @@
           `}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
-          <span>Mostrati ${list.length ? (st.lobbyPage - 1) * PAGE_SIZE + 1 : 0}–${Math.min(st.lobbyPage * PAGE_SIZE, list.length)} di ${fmtInt(list.length)}${isCross ? ` · Volume ANAC filtrato: <strong>${fmtEur(totAnac)}</strong>` : ''}</span>
+          <span>Mostrati ${list.length ? (st.lobbyPage - 1) * PAGE_SIZE + 1 : 0}–${Math.min(st.lobbyPage * PAGE_SIZE, list.length)} di ${fmtInt(list.length)}${isCross ? ` · Volume ANAC filtrato: <strong>${fmtEur(totAnac)}</strong>` : ''} · <em>Clicca una riga per tutti i dettagli</em></span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-outline btn-sm" id="pol-lp-prev" ${st.lobbyPage <= 1 ? 'disabled' : ''}>← Prec</button>
             <span>Pagina ${st.lobbyPage} / ${pages}</span>
@@ -723,6 +1282,13 @@
       }
     }
 
+    body.querySelectorAll('.pol-lb-row').forEach(tr => {
+      tr.onclick = (e) => {
+        if (e.target.closest('.pol-no-row')) return;
+        const item = slice[Number(tr.dataset.idx)];
+        if (item) openLobbyDrawer(item, isCross, D, hooks);
+      };
+    });
     body.querySelectorAll('.pol-lmode-btn').forEach(b => {
       b.onclick = () => { st.lobbyMode = b.dataset.lm; st.lobbyPage = 1; renderTabBody(body, D, hooks); };
     });
@@ -780,16 +1346,16 @@
         <div class="card" style="padding:14px 16px; line-height:1.55; font-size:13px;">
           <h4 style="margin:0 0 8px 0; color:var(--navy-900);">Fonti Ufficiali &amp; Metodologia Documentale</h4>
           <ul style="margin:0; padding-left:18px; color:var(--slate-700);">
-            <li><strong>8 Leggi di Bilancio (2019–2026):</strong> testo integrale ufficiale da <a href="https://www.normattiva.it" target="_blank" rel="noopener">Normattiva</a> (<code>L. 145/2018</code>, <code>L. 160/2019</code>, <code>L. 178/2020</code>, <code>L. 234/2021</code>, <code>L. 197/2022</code>, <code>L. 213/2023</code>, <code>L. 207/2024</code>, <code>L. 199/2025</code>), analizzati <strong>${fmtInt(m.commasScanned)} commi</strong> di Articolo 1 con esclusione automatica delle clausole di copertura e dei fondi redistributivi nazionali (es. Fondo di Solidarietà Comunale) per evitare doppi conteggi.</li>
+            <li><strong>8 Leggi di Bilancio (2019–2026):</strong> testo integrale ufficiale da <a href="https://www.normattiva.it" target="_blank" rel="noopener">Normattiva</a> (<code>L. 145/2018</code>, <code>L. 160/2019</code>, <code>L. 178/2020</code>, <code>L. 234/2021</code>, <code>L. 197/2022</code>, <code>L. 213/2023</code>, <code>L. 207/2024</code>, <code>L. 199/2025</code>), analizzati <strong>${fmtInt(m.commasScanned)} commi</strong> di Articolo 1 + metadati ufficiali di iter parlamentare e Relatori estratti via <code>dati.senato.it/sparql</code>.</li>
             <li><strong>Anagrafe Amministratori Locali (Viminale DAIT):</strong> <strong>${fmtInt(m.mayorsMatched)} sindaci</strong> agganciati ai 7.896 Comuni SIOPE/ANAC, classificati per coalizione/area politica senza conservare nomi privati.</li>
             <li><strong>Test Econometrici Bipartisan:</strong> test <em>t</em> di Welch a due code e modello <em>Difference-in-Differences</em> (<code>2023–2025</code> vs <code>2019–2021</code>) stratificato per Nord, Centro, Sud e fascia demografica (&ge; 15.000 ab.).</li>
-            <li><strong>Registro Rappresentanti di Interessi Camera:</strong> tutte le <strong>${fmtInt(m.lobbyEntities)} Persone Giuridiche</strong> attive (escluse le persone fisiche per GDPR), incrociate per denominazione normalizzata contro l'intero archivio nazionale ANAC BDNCP (~6 milioni di CIG, 2017–2026).</li>
+            <li><strong>Registro Rappresentanti di Interessi Camera:</strong> tutte le <strong>${fmtInt(m.lobbyEntities)} Persone Giuridiche</strong> attive (escluse le persone fisiche per GDPR), incrociate contro l'intero archivio nazionale ANAC BDNCP (~6 milioni di CIG, 2017–2026).</li>
           </ul>
         </div>
         <div class="card" style="padding:14px 16px; line-height:1.55; font-size:13px;">
           <h4 style="margin:0 0 8px 0; color:var(--navy-900);">Portali Ufficiali di Trasparenza Politica (Verifica Diretta)</h4>
           <p style="margin:0 0 10px 0; color:var(--slate-600);">
-            Per approfondimenti sui singoli atti parlamentari, emendamenti approvati o contributi ai partiti (che per legge non vengono centralizzati in formato tabellare aperto ma pubblicati come elenchi/PDF ufficiali), usa direttamente i registri pubblici primari:
+            Clicca qualsiasi riga delle tabelle per aprire la scheda integrale con link diretti a Normattiva, Senato, Camera e ricerca mirata degli emendamenti. Qui trovi anche i portali generali di trasparenza:
           </p>
           <div style="display:flex; flex-direction:column; gap:7px;">
             <a href="https://rappresentantidiinteressi.camera.it/sito/" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="justify-content:space-between; display:flex;"><span>Registro Rappresentanti di Interessi — Camera dei Deputati</span><span>↗</span></a>
@@ -799,7 +1365,7 @@
             <a href="https://dait.interno.gov.it/elezioni/open-data/amministratori-locali-e-regionali-in-carica" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="justify-content:space-between; display:flex;"><span>Ministero dell'Interno DAIT — Open Data Amministratori Locali</span><span>↗</span></a>
           </div>
           <div style="margin-top:10px; padding:9px 11px; background:#f8fafc; border-radius:7px; font-size:11.5px; color:var(--slate-600);">
-            <strong>Nota di rigorosità &amp; GDPR:</strong> questo modulo contiene <strong>0 codici fiscali di persone fisiche</strong> e <strong>0 nomi di privati cittadini</strong>. La presenza di un ente in Legge di Bilancio, l'iscrizione di un'azienda al Registro Lobbying della Camera o una differenza statistica tra gruppi di Comuni costituiscono dati pubblici oggettivi e <strong>non implicano alcuna illegittimità o conflitto d'interessi</strong>.
+            <strong>Nota di rigorosità &amp; GDPR:</strong> questo modulo contiene <strong>0 codici fiscali di persone fisiche</strong> e <strong>0 nomi di privati cittadini</strong>. I nomi dei Relatori di Commissione Bilancio sono cariche pubbliche elettive tratti dagli Open Data ufficiali del Senato.
           </div>
         </div>
       </div>
@@ -825,23 +1391,23 @@
 
     slot.innerHTML = `
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">LEGGI DI BILANCIO (2019–2026)</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Sono stati scaricati e analizzati tutti i 7.261 commi di Articolo 1 delle 8 Leggi di Bilancio dal 2019 al 2026 direttamente da Normattiva, con iter parlamentare e Relatori da dati.senato.it.', '8 Leggi di Bilancio (2019–2026)')}>
+          <div class="kpi-lbl">LEGGI DI BILANCIO (2019–2026) ${qDot('Testi ufficiali da Normattiva + iter parlamentare da Senato Open Data.')}</div>
           <div class="kpi-val" style="font-size:21px;">${m.lawsCount} manovre · ${fmtInt(m.commasScanned)}</div>
           <div class="kpi-sub">Commi Art. 1 su 4 governi (Conte I, Conte II, Draghi, Meloni)</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">STANZIAMENTI NOMINALI &amp; MICRO (&le; € 2M)</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Commi in cui lo Stato assegna fondi a un beneficiario esplicitamente nominato. Clicca qualsiasi riga per testo completo, Relatori, ricerca emendamento e incroci ANAC.', 'Stanziamenti Nominali & Micro')}>
+          <div class="kpi-lbl">STANZIAMENTI NOMINALI &amp; MICRO (&le; € 2M) ${qDot('Micro = contributi nominali fino a 2 milioni €, tipici degli emendamenti parlamentari.')}</div>
           <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(m.totalNamedAllocs)} · ${fmtInt(m.totalMicroAllocs)} micro</div>
           <div class="kpi-sub">${fmtInt(m.recurringBens)} beneficiari ricorrenti (${fmtInt(m.bipartisanBens)} bipartisan)</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">ALLINEAMENTO SINDACI × SIOPE (DiD)</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Test econometrico Difference-in-Differences (2023–25 vs 2019–21) su 7.771 Sindaci Viminale × SIOPE.', 'Allineamento Politico-Territoriale')}>
+          <div class="kpi-lbl">ALLINEAMENTO SINDACI × SIOPE (DiD) ${qDot('DiD = confronto prima/dopo cambio governo tra Comuni di Centrodestra e Centrosinistra.')}</div>
           <div class="kpi-val" style="font-size:21px; color:#059669;">${fmtInt(m.mayorsMatched)} sindaci</div>
           <div class="kpi-sub">DiD u4/ab (&ge;15k CDX−CSX): <strong>${fmtSign(did15?.diff, 2)} €</strong> (p=${did15?.p != null ? did15.p.toFixed(3) : '—'})</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;">
-          <div class="kpi-lbl">LOBBYING CAMERA × 6M APPALTI ANAC</div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Tutte le 369 Persone Giuridiche iscritte al Registro Lobbying Camera incrociate contro i ~6 milioni di appalti pubblici ANAC 2017–2026.', 'Lobbying Parlamento × ANAC')}>
+          <div class="kpi-lbl">LOBBYING CAMERA × 6M APPALTI ANAC ${qDot('PG = Persone Giuridiche (società, enti, associazioni). 0 nomi privati (GDPR).')}</div>
           <div class="kpi-val" style="font-size:21px; color:#0f766e;">${fmtInt(m.lobbyCrossMatched)} / ${fmtInt(m.lobbyEntities)} PG</div>
           <div class="kpi-sub">Volume ANAC 17–26: <strong>${fmtEur(m.lobbyAnacTotEur)}</strong> · GDPR 0-CF</div>
         </div>
@@ -849,10 +1415,10 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
         <div class="seg-control" id="pol-inner-tabs" style="flex-wrap:wrap;">
-          <button type="button" class="seg-btn ${st.tab === 'allocs' ? 'active' : ''}" data-ptab="allocs">1. Leggi di Bilancio &amp; Micro-Stanziamenti (${m.totalNamedAllocs})</button>
-          <button type="button" class="seg-btn ${st.tab === 'alignment' ? 'active' : ''}" data-ptab="alignment">2. Allineamento Politico &amp; DiD (7.771 Sindaci)</button>
-          <button type="button" class="seg-btn ${st.tab === 'lobby' ? 'active' : ''}" data-ptab="lobby">3. Lobbying Parlamento × 6M ANAC (${m.lobbyCrossMatched} PG)</button>
-          <button type="button" class="seg-btn ${st.tab === 'method' ? 'active' : ''}" data-ptab="method">4. Metodologia &amp; Trasparenza Partiti</button>
+          <button type="button" class="seg-btn ${st.tab === 'allocs' ? 'active' : ''}" data-ptab="allocs" ${tip('Esplora tutti gli stanziamenti nominali 2019–2026. Clicca qualsiasi riga per la scheda integrale!')}>1. Leggi di Bilancio &amp; Micro-Stanziamenti (${m.totalNamedAllocs})</button>
+          <button type="button" class="seg-btn ${st.tab === 'alignment' ? 'active' : ''}" data-ptab="alignment" ${tip('Confronto statistico (Parallel Trends + Difference-in-Differences) tra coalizioni.')}>2. Allineamento Politico &amp; DiD (7.771 Sindaci)</button>
+          <button type="button" class="seg-btn ${st.tab === 'lobby' ? 'active' : ''}" data-ptab="lobby" ${tip('Registro Ufficiale Lobbying Camera (369 PG) incrociato con 6M appalti ANAC. Clicca una riga per tutti i dettagli!')}>3. Lobbying Parlamento × 6M ANAC (${m.lobbyCrossMatched} PG)</button>
+          <button type="button" class="seg-btn ${st.tab === 'method' ? 'active' : ''}" data-ptab="method" ${tip('Fonti ufficiali, limiti metodologici e link diretti ai registri parlamentari.')}>4. Metodologia &amp; Trasparenza Partiti</button>
         </div>
       </div>
 
