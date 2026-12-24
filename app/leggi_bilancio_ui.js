@@ -45,7 +45,7 @@
   };
 
   const st = {
-    tab: 'allocs', // allocs | alignment | lobby | method
+    tab: 'allocs', // allocs | alignment | lobby | indagine | method
     gov: '',
     yr: '',
     tipo: '',
@@ -66,6 +66,11 @@
     lobbySortCol: 'anacEur',
     lobbySortDir: 'desc',
     lobbyPage: 1,
+    indProxMode: 'all', // all | sameReg | sameArea | both
+    indArea: '',
+    indAdHocQ: '',
+    indAdHocGov: '',
+    indLobbyOnlyHigh: false,
     charts: {},
   };
 
@@ -1338,7 +1343,491 @@
     }
   }
 
-  // ── TAB 4: METODOLOGIA, FONTI PRIMARIE & TRASPARENZA PARTITI ───────────────
+  // ── TAB 4: REPORT INDAGINE — POLITICA & DESTINAZIONE FONDI PUBBLICI ────────
+  function renderIndagineTab(body, D, hooks) {
+    const I = window.INDAGINE_POLITICA_DATA;
+    if (!I || !I.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati del Report Indagine Politica &amp; Fondi non disponibili.</div>`;
+      return;
+    }
+    const m = I.meta;
+
+    // Filter Section 1 (Amendment Proximity)
+    const amFiltered = (I.amendProximity || []).filter(r => {
+      if (st.indArea && r.mpArea !== st.indArea) return false;
+      if (st.indProxMode === 'sameReg' && !r.sameReg) return false;
+      if (st.indProxMode === 'sameArea' && !r.sameArea) return false;
+      if (st.indProxMode === 'both' && !(r.sameReg && r.sameArea)) return false;
+      return true;
+    });
+
+    // Filter Section 4 (Ad-hoc private/foundation grants)
+    const aq = (st.indAdHocQ || '').trim().toLowerCase();
+    const ahFiltered = (I.adHocGrants || []).filter(r => {
+      if (st.indAdHocGov && r.gov !== st.indAdHocGov) return false;
+      if (aq) {
+        const hay = `${r.ben} ${r.cat} ${r.reg} ${r.note} ${r.txt} ${r.law} ${r.amFirmatario}`.toLowerCase();
+        if (!hay.includes(aq)) return false;
+      }
+      return true;
+    });
+
+    // Filter Section 5 (Lobby x ANAC)
+    const lbFiltered = (I.lobbyFocus || []).filter(r => {
+      if (st.indLobbyOnlyHigh && !(r.sbPct != null && r.sbPct >= 50)) return false;
+      return true;
+    });
+
+    const areasAvail = Array.from(new Set((I.amendProximity || []).map(r => r.mpArea))).filter(Boolean).sort();
+    const govsAvail = ['Conte I', 'Conte II', 'Draghi', 'Meloni'];
+
+    body.innerHTML = `
+      <!-- EXECUTIVE REPORT BANNER -->
+      <div class="card" style="padding:16px 18px; margin-bottom:14px; border-left:4px solid #b45309; background:linear-gradient(135deg,#fffbeb 0%,#ffffff 55%,#f8fafc 100%);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#b45309; margin-bottom:3px;">
+              Dossier Forense Open-Data · Analisi Documentale &amp; Bipartisan (${esc(m.generatedAt)}) · GDPR 0-CF16
+            </div>
+            <h3 style="margin:0; font-size:18px; color:var(--navy-900);">
+              Indagine: Commistione tra Politica e Destinazione di Fondi Pubblici (2019–2026)
+            </h3>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="ind-add-rep-cases" ${tip('Salva i 7 case study documentali con tutti i numeri verificati nella sezione I tuoi report (editabile e scaricabile in Word/PDF).')}>+ Aggiungi Dossier a I tuoi report</button>
+            <button type="button" class="btn btn-outline btn-sm" id="ind-add-rep-am" ${tip('Invia a I tuoi report la tabella filtrata degli emendamenti nominali con gruppo parlamentare e collegio elettorale.')}>+ Tabella Emendamenti → Report</button>
+          </div>
+        </div>
+        <p style="margin:0 0 10px 0; font-size:13px; color:var(--slate-700); line-height:1.55;">
+          Questa indagine incrocia <strong>${fmtInt(m.totalCommasScanned)} commi</strong> delle 8 Leggi di Bilancio (<code>2019–2026</code>), gli <strong>emendamenti approvati alla Camera dei Deputati</strong> con <strong>Gruppo Parlamentare e Circoscrizione ufficiale</strong> da <code>camera.it</code>, i <strong>7.771 Sindaci Viminale DAIT</strong>, i bilanci comunali <strong>SIOPE</strong>, le <strong>Partecipate MEF</strong>, i profili pubblici di fondazioni/enti e gli <strong>${fmtInt(m.lobbyAnacCount)} incroci Registro Lobbying Camera × 6M CIG ANAC</strong>.
+        </p>
+        <div style="padding:10px 13px; background:#ffffff; border:1px solid #fde68a; border-radius:8px; font-size:12.5px; color:var(--slate-800); line-height:1.5;">
+          <strong>Risultato principale — Il Paradosso Macro vs Micro:</strong> sui grandi trasferimenti e investimenti ordinari comunali (<em>Difference-in-Differences</em> su 7.771 Comuni <code>2023–25 vs 2019–21</code>), lo scarto tra Comuni di Centrodestra e Centrosinistra <strong>non è statisticamente significativo</strong> (<code>Δ u4/ab = ${fmtSign(m.didU4Diff, 2)} €/ab</code>, <code>p = ${m.didU4P != null ? m.didU4P.toFixed(3) : '—'}</code>). Al contrario, l'allocazione selettiva si concentra nei <strong>micro-canali discrezionali senza gara</strong>:
+          <ul style="margin:6px 0 0 0; padding-left:18px;">
+            <li><strong>Emendamenti "a casa propria":</strong> il <strong>${fmtDec(m.sameRegionPct)}%</strong> (<code>${m.sameRegionCount}/${m.depLocalizedCount}</code>) degli emendamenti nominali territorializzati a firma di singoli Deputati finisce nella <strong>stessa Regione di elezione del firmatario</strong> (5–10× il caso casuale ~5%), con comportamento bipartisan (<code>PD 66,7%</code>, <code>CDX 46,7%</code>, <code>M5S 50,0%</code>, <code>Autonomisti 100%</code>).</li>
+            <li><strong>Contributi nominali senza gara ad entem:</strong> censiti <strong>${fmtInt(m.adHocPrivateCount)} commi diretti</strong> (<strong>${fmtEur(m.adHocPrivateEur)}</strong>) a singole fondazioni, associazioni, comitati, leghe e parrocchie — inclusi casi con sproporzione fino a <strong>13,3× il 5×1000</strong> (Fondazione Luigi Einaudi Roma), cumulo tra Commissione Bilancio e presidenza dell'ente beneficiario (Lega Ciclismo, € 7M) o persino l'indirizzo civico in Gazzetta Ufficiale (Jonadi, VV).</li>
+            <li><strong>Lobbying &amp; gare mono-offerta:</strong> tra le <strong>${fmtInt(m.lobbyAnacCount)} società lobbiste alla Camera</strong> aggiudicatarie di <strong>${fmtEur(m.lobbyAnacEur)}</strong> su ANAC, ben <strong>${fmtInt(m.lobbyHighSingleBidCount)}</strong> registrano almeno il <strong>50%</strong> di gare vinte con <strong>una sola offerta</strong>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- KPI STRIP -->
+      <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:14px;">
+        <div class="kpi-card" style="padding:10px 12px;" ${tip('Percentuale di emendamenti approvati alla Camera localizzati su una Regione o un Comune in cui il Deputato firmatario risulta eletto esattamente nella stessa Regione (dati ufficiali camera.it). Atteso per puro caso: ~5–10%.', 'Emendamenti nel Proprio Collegio')}>
+          <div class="kpi-lbl">PROSSIMITÀ COLLEGIO ${qDot('Atteso casuale tra 20 regioni: ~5%. Osservato: 50,0% (bipartisan).')}</div>
+          <div class="kpi-val" style="font-size:21px; color:#b45309;">${fmtDec(m.sameRegionPct)}%</div>
+          <div class="kpi-sub">${m.sameRegionCount} / ${m.depLocalizedCount} emend. localizzati</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;" ${tip('Percentuale di emendamenti localizzati in cui l’area politica del Deputato firmatario coincide con quella del Sindaco (Viminale) o del Presidente di Regione destinatario. Nota: nel 2026 il 65% delle Regioni è guidato dal CDX (baseline di riferimento).', 'Allineamento di Filiera Politica')}>
+          <div class="kpi-lbl">FILIERA AREA POLITICA ${qDot('Coincidenza tra area del firmatario e Sindaco/Pres. Regione destinatario.')}</div>
+          <div class="kpi-val" style="font-size:21px; color:#7c3aed;">${fmtDec(m.sameAreaPct)}%</div>
+          <div class="kpi-sub">${m.sameAreaCount} / ${m.depLocalizedCount} (${m.bothMatchCount} entrambi)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;" ${tip('Commi diretti 2019–2026 che assegnano soldi per nome proprio a singole Fondazioni, Associazioni, Comitati, Leghe o Parrocchie senza procedura competitiva.', 'Contributi Ad Entem Senza Gara')}>
+          <div class="kpi-lbl">CONTRIBUTI AD ENTEM ${qDot('Assegnazioni dirette per nome a fondazioni, associazioni, leghe, comitati.')}</div>
+          <div class="kpi-val" style="font-size:21px; color:#dc2626;">${fmtInt(m.adHocPrivateCount)} commi</div>
+          <div class="kpi-sub">Totale: <strong>${fmtEur(m.adHocPrivateEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;" ${tip('Comuni sotto i 65.000 abitanti destinatari di contributi diretti nominali in Manovra (esclusi fondi nazionali omnibus).', 'Piccoli Comuni in Manovra')}>
+          <div class="kpi-lbl">PICCOLI COMUNI (&lt;65k)</div>
+          <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(m.microComuniCount)} enti</div>
+          <div class="kpi-sub">Fino a € 1.339/ab (escl. exclave)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;" ${tip('Società iscritte al Registro Lobbying Camera (o clienti) che vincono >= 50% delle proprie gare competitive ANAC con una sola offerta.', 'Lobbisti con Alta Mono-Offerta')}>
+          <div class="kpi-lbl">LOBBY ≥50% 1 OFFERTA ${qDot('Società lobbiste alla Camera con almeno metà delle gare ANAC a offerta unica.')}</div>
+          <div class="kpi-val" style="font-size:21px; color:#0f766e;">${fmtInt(m.lobbyHighSingleBidCount)} / ${fmtInt(m.lobbyAnacCount)}</div>
+          <div class="kpi-sub">Su ${fmtEur(m.lobbyAnacEur)} ANAC</div>
+        </div>
+      </div>
+
+      <!-- SEZIONE 2 FIRST OR SEZIONE 1 FIRST? LET'S PUT SEZIONE 1 (CASE STUDY) + SEZIONE 2 (EMENDAMENTI A CASA PROPRIA) -->
+      <!-- SEZIONE 1: 7 CASE STUDY DOCUMENTALI -->
+      <div class="card" style="padding:14px 16px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">1. I 7 Casi Documentali Emersi: Sproporzione, Cumulo di Ruoli, Porte Girevoli &amp; Effetto Specchio</h4>
+            <div style="font-size:12px; color:var(--slate-500);">Fatti documentati esclusivamente da Gazzetta Ufficiale (Normattiva), Bollettini Camera, Trasparenza L. 124/2017 e ANAC — selezione bipartisan su governi Conte I, Conte II, Draghi e Meloni.</div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:12px;">
+          ${(I.spotlightCases || []).map(cs => `
+            <div style="border:1px solid #e2e8f0; border-top:3px solid ${esc(cs.badgeColor)}; border-radius:8px; padding:13px 14px; background:#fff; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="padding:2px 8px; border-radius:99px; font-size:10.5px; font-weight:700; color:#fff; background:${esc(cs.badgeColor)};">${esc(cs.tag)}</span>
+                <span style="font-size:11px; color:var(--slate-500); font-weight:600;">${esc((cs.governments || []).join(' · '))}</span>
+              </div>
+              <div style="font-size:13.5px; font-weight:800; color:var(--navy-900); line-height:1.35;">${esc(cs.title)}</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; padding:7px 9px; background:#f8fafc; border-radius:6px; font-size:11.5px; color:var(--slate-700);">
+                <span><strong>Scala / Anomalia:</strong> ${esc(cs.scaleRatio)}</span>
+              </div>
+              <div style="font-size:11.5px; color:#334155; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:6px 9px;">
+                <strong>Vertici &amp; Prossimità Politica (fonti pubbliche):</strong> ${esc(cs.governance)}
+              </div>
+              <ul style="margin:0; padding-left:16px; font-size:12px; color:var(--slate-700); line-height:1.48; display:flex; flex-direction:column; gap:4px;">
+                ${(cs.facts || []).map(f => `<li>${esc(f)}</li>`).join('')}
+              </ul>
+              <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:6px; border-top:1px dashed #e2e8f0;">
+                ${(cs.sources || []).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">${esc(s.lbl)} ↗</a>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- SEZIONE 2: EMENDAMENTI "A CASA PROPRIA" & FILIERA PARTITICA -->
+      <div class="card" style="padding:14px 16px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">2. Emendamenti Approvati alla Camera: Prossimità Collegio Elettorale &amp; Filiera Partitica (${amFiltered.length} / ${m.depAmendCount})</h4>
+            <div style="font-size:12px; color:var(--slate-500);">Incrocio automatico tra <strong>Bollettini Emendamenti Approvati Camera</strong> (2019, 2021, 2023, 2025), <strong>Gruppo &amp; Circoscrizione ufficiale</strong> da <code>camera.it</code> e <strong>Sindaco / Presidente di Regione</strong>. Clicca qualsiasi riga per aprire la Scheda Completa.</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="ind-am-csv">Esporta CSV</button>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:12px; margin-bottom:12px;">
+          <div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
+              % Emendamenti localizzati nella stessa Regione di elezione del Deputato (Bipartisan vs caso ~5%)
+            </div>
+            <div style="height:190px;"><canvas id="ind-ch-prox"></canvas></div>
+          </div>
+          <div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; overflow-x:auto;">
+            <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Riepilogo per Area Politica del Firmatario (fonti camera.it)</div>
+            <table class="data-table" style="width:100%; font-size:11.5px;">
+              <thead>
+                <tr>
+                  <th>Area Deputato</th>
+                  <th style="text-align:right;">Emend.</th>
+                  <th style="text-align:right;">Localizz.</th>
+                  <th style="text-align:right;">Stessa Reg.</th>
+                  <th style="text-align:right;">Stessa Area</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(I.areaBreakdown || []).map(b => `
+                  <tr>
+                    <td><strong>${esc(b.area)}</strong></td>
+                    <td style="text-align:right;">${b.n}</td>
+                    <td style="text-align:right;">${b.loc}</td>
+                    <td style="text-align:right;"><strong>${b.sameReg}</strong> (${fmtDec(b.sameRegPct)}%)</td>
+                    <td style="text-align:right;">${b.sameArea} (${fmtDec(b.sameAreaPct)}%)</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px;">
+          <div class="seg-control">
+            <button type="button" class="seg-btn ind-pm-btn ${st.indProxMode === 'all' ? 'active' : ''}" data-pm="all">Tutti (${m.depAmendCount})</button>
+            <button type="button" class="seg-btn ind-pm-btn ${st.indProxMode === 'sameReg' ? 'active' : ''}" data-pm="sameReg">Stesso Collegio / Regione (${m.sameRegionCount})</button>
+            <button type="button" class="seg-btn ind-pm-btn ${st.indProxMode === 'sameArea' ? 'active' : ''}" data-pm="sameArea">Stessa Area Politica (${m.sameAreaCount})</button>
+            <button type="button" class="seg-btn ind-pm-btn ${st.indProxMode === 'both' ? 'active' : ''}" data-pm="both">Entrambi (${m.bothMatchCount})</button>
+          </div>
+          <select id="ind-f-area" class="filter-select" style="width:auto; min-width:170px;">
+            <option value="">Tutte le aree politiche</option>
+            ${areasAvail.map(a => `<option value="${esc(a)}" ${st.indArea === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div style="overflow-x:auto; max-height:460px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+          <table class="data-table" style="width:100%; font-size:11.5px;">
+            <thead>
+              <tr>
+                <th>Anno / Comma</th>
+                <th>Deputato Firmatario &amp; Emend.</th>
+                <th>Gruppo &amp; Circoscrizione (Camera)</th>
+                <th>Beneficiario &amp; Territorio</th>
+                <th>Governance Ente Destinatario</th>
+                <th style="text-align:right;">Importo</th>
+                <th>Indicatori Prossimità</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${amFiltered.length ? amFiltered.map(r => `
+                <tr class="pol-row-click ind-am-row" data-aidx="${r.allocIdx}">
+                  <td style="white-space:nowrap;"><strong>${r.yr}</strong> · c.${esc(r.comma)}<br/><span style="font-size:10px; color:${GOV_COLORS[r.gov] || '#475569'}; font-weight:700;">${esc(r.gov)}</span></td>
+                  <td>
+                    <strong>${esc(r.mp)}</strong>
+                    <div style="font-size:10px; color:var(--slate-500);">Emend. ${esc(r.amNum)} ${r.mpUrl ? `· <a href="${esc(r.mpUrl)}" target="_blank" rel="noopener" class="pol-no-row" style="color:#0284c7;">Scheda Camera ↗</a>` : ''}</div>
+                  </td>
+                  <td>
+                    <span style="font-weight:700; color:var(--navy-900);">${esc(r.mpArea)}</span>
+                    <div style="font-size:10px; color:var(--slate-600);">${esc(r.mpGruppo || '—')}</div>
+                    <div style="font-size:10px; color:#0369a1;">Eletto in: <strong>${esc(r.mpCirc || r.mpReg || '—')}</strong></div>
+                  </td>
+                  <td>
+                    <strong>${esc(r.ben)}</strong>
+                    <div style="font-size:10px; color:var(--slate-500);">${esc(r.tipo)} · <strong>${esc(r.benReg)}</strong></div>
+                  </td>
+                  <td style="font-size:11px; color:var(--slate-700); max-width:210px;">${esc(r.targetOffice || 'Ente nazionale / multi-territorio')}</td>
+                  <td style="text-align:right; font-weight:700; white-space:nowrap;">${fmtEur(r.eur)}</td>
+                  <td style="white-space:nowrap;">
+                    ${r.sameReg ? `<span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;margin-bottom:2px;">STESSO COLLEGIO</span><br/>` : ''}
+                    ${r.sameArea ? `<span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#ede9fe;color:#5b21b6;">STESSA AREA</span>` : ''}
+                    ${(!r.sameReg && !r.sameArea) ? `<span style="font-size:10.5px; color:var(--slate-400);">${r.localized ? 'Altro territorio / area' : 'Nazionale'}</span>` : ''}
+                  </td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--slate-500);">Nessun emendamento con i filtri selezionati.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SEZIONE 3: PICCOLI COMUNI AD ALTA INTENSITÀ PRO-CAPITE -->
+      <div class="card" style="padding:14px 16px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">3. Piccoli Comuni (&lt; 65.000 ab.) con Stanziamenti Diretti ad Alta Densità Pro-Capite (${(I.microComuni || []).length} enti)</h4>
+            <div style="font-size:12px; color:var(--slate-500);">Ordinati per <strong>€/abitante</strong> e rapportati alle entrate annue complessive SIOPE del Comune. Nota: <em>Campione d'Italia</em> è un caso speciale noto (risanamento exclave/casinò). Clicca una riga per aprire la Scheda Comma.</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="ind-add-rep-com">+ Aggiungi a I tuoi report</button>
+        </div>
+        <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:8px;">
+          <table class="data-table" style="width:100%; font-size:11.5px;">
+            <thead>
+              <tr>
+                <th>Comune &amp; Regione</th>
+                <th style="text-align:right;">Abitanti</th>
+                <th>Manovra / Governo</th>
+                <th style="text-align:right;">Importo Manovra</th>
+                <th style="text-align:right;" ${tip('Rapporto tra stanziamento diretto in Legge di Bilancio e popolazione residente del Comune.')}>€/Abitante</th>
+                <th style="text-align:right;" ${tip('Peso percentuale dello stanziamento rispetto alle entrate annue complessive SIOPE del Comune.')}>% Bilancio SIOPE</th>
+                <th>Sindaco &amp; Area (Viminale)</th>
+                <th>Emendamento / Azione</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(I.microComuni || []).map(c => `
+                <tr class="pol-row-click ind-com-row" data-aidx="${c.allocIdx}">
+                  <td><strong>${esc(c.comune)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(c.reg)}</span></td>
+                  <td style="text-align:right;">${fmtInt(c.pop)}</td>
+                  <td style="white-space:nowrap;"><strong>${c.yr}</strong> · c.${esc(c.comma)}<br/><span style="font-size:10px; color:${GOV_COLORS[c.gov] || '#475569'}; font-weight:700;">${esc(c.gov)}</span></td>
+                  <td style="text-align:right; font-weight:700;">${fmtEur(c.eur)}</td>
+                  <td style="text-align:right; font-weight:800; color:${c.eurPerCapita >= 500 ? '#dc2626' : c.eurPerCapita >= 150 ? '#b45309' : '#0f766e'};">€ ${fmtDec(c.eurPerCapita, 1)}/ab</td>
+                  <td style="text-align:right;">${c.pctAnnualBudget != null ? fmtDec(c.pctAnnualBudget, 1) + '%' : '—'}</td>
+                  <td style="font-size:11px;">${esc(c.sindaco || '—')}<br/><span style="font-size:10px; color:var(--slate-500);">${esc(c.area || '')}</span></td>
+                  <td style="white-space:nowrap;">
+                    ${c.amFirmatario ? `<div style="font-size:10px; color:#b45309; font-weight:700;">${esc(c.amFirmatario.slice(0, 26))}</div>` : ''}
+                    ${c.comuneId && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm pol-no-row ind-open-com" data-cid="${esc(c.comuneId)}" style="font-size:10px; padding:1px 6px; margin-top:2px;">Bilancio SIOPE →</button>` : `<a href="${esc(c.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm pol-no-row" style="font-size:10px; padding:1px 6px;">Normattiva ↗</a>`}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SEZIONE 4: CATALOGO INTEGRALE CONTRIBUTI AD ENTEM (48 COMMI) -->
+      <div class="card" style="padding:14px 16px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">4. Catalogo Contributi Diretti Senza Gara a Fondazioni, Associazioni, Comitati &amp; Leghe (${ahFiltered.length} / ${m.adHocPrivateCount} commi · ${fmtEur(ahFiltered.reduce((s, r) => s + r.eur, 0))})</h4>
+            <div style="font-size:12px; color:var(--slate-500);">Estratti integralmente dai 7.261 commi delle 8 Leggi di Bilancio (2019–2026), inclusi micro-stanziamenti nominali come <em>Fondazione Luigi Einaudi</em>, <em>Lega Ciclismo</em>, <em>Fondazione Sussidiarietà</em>, <em>G.A.R.I.</em>, <em>Associazione Il Dono (Jonadi)</em>, <em>Fondazione Napolitano</em>, <em>CENSIS</em>, <em>Med-Or</em>, <em>ASviS</em>.</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="ind-add-rep-ah">+ Aggiungi a I tuoi report</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <input type="text" id="ind-ah-q" class="search-input" value="${esc(st.indAdHocQ)}" placeholder="Cerca fondazione, associazione, politico, città (es. Einaudi, Jonadi, Pella, CENSIS, Med-Or)..." style="flex:1; min-width:260px;" />
+          <select id="ind-ah-gov" class="filter-select" style="width:auto;">
+            <option value="">Tutti i governi</option>
+            ${govsAvail.map(g => `<option value="${esc(g)}" ${st.indAdHocGov === g ? 'selected' : ''}>Governo ${esc(g)}</option>`).join('')}
+          </select>
+        </div>
+        <div style="overflow-x:auto; max-height:460px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+          <table class="data-table" style="width:100%; font-size:11.5px;">
+            <thead>
+              <tr>
+                <th>Anno / Comma</th>
+                <th>Governo</th>
+                <th>Ente Beneficiario Nominato</th>
+                <th>Categoria</th>
+                <th style="text-align:right;">Importo</th>
+                <th>Governance / Nota Documentale</th>
+                <th>Fonte</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ahFiltered.length ? ahFiltered.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${r.yr}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.law)} · c.${esc(r.comma)}</span></td>
+                  <td style="white-space:nowrap;"><span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:700;color:#fff;background:${GOV_COLORS[r.gov] || '#475569'};">${esc(r.gov)}</span></td>
+                  <td style="max-width:240px;">
+                    <strong>${esc(r.ben)}</strong>
+                    ${r.amFirmatario ? `<div style="font-size:10px; color:#b45309;">Emend.: ${esc(r.amFirmatario)}</div>` : ''}
+                  </td>
+                  <td style="font-size:11px;">${esc(r.cat)}</td>
+                  <td style="text-align:right; font-weight:700; white-space:nowrap;">${fmtEur(r.eur)}</td>
+                  <td style="font-size:11px; color:var(--slate-600); max-width:340px; line-height:1.4;">${esc(r.note)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Comma ↗</a></td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--slate-500);">Nessun contributo trovato.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SEZIONE 5: LOBBYING CAMERA x ANAC AD ALTA MONO-OFFERTA -->
+      <div class="card" style="padding:14px 16px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">5. Pressione Lobbistica alla Camera × Gare ANAC ad Alta Concentrazione (Top ${lbFiltered.length} su ${m.lobbyAnacCount} PG)</h4>
+            <div style="font-size:12px; color:var(--slate-500);">Società iscritte al <strong>Registro Rappresentanti di Interessi della Camera</strong> incrociate con <strong>~6M CIG ANAC (2017–2026)</strong>. Nota: nei settori farmaceutico, energetico o infrastrutturale l'alta quota di offerte uniche riflette spesso brevetti, esclusività tecnica o reti in concessione — è un <em>indicatore di concentrazione di mercato</em>, non di illecito.</div>
+          </div>
+          <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
+            <input type="checkbox" id="ind-lb-high" ${st.indLobbyOnlyHigh ? 'checked' : ''} /> Solo ≥ 50% gare a 1 offerta (${m.lobbyHighSingleBidCount})
+          </label>
+        </div>
+        <div style="overflow-x:auto; max-height:380px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+          <table class="data-table" style="width:100%; font-size:11.5px;">
+            <thead>
+              <tr>
+                <th>Società (PG Registro Camera)</th>
+                <th>Ruolo</th>
+                <th style="text-align:right;">Volume ANAC 17–26</th>
+                <th style="text-align:right;">N. CIG</th>
+                <th style="text-align:right;">Enti PA</th>
+                <th style="text-align:right;">% Gare 1 Offerta</th>
+                <th>Verifica</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${lbFiltered.map(r => `
+                <tr>
+                  <td><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">P.IVA/CF: ${esc(r.cf || '—')}</div></td>
+                  <td style="font-size:11px;">${esc(r.role)}</td>
+                  <td style="text-align:right; font-weight:700;">${fmtEur(r.anacEur)}</td>
+                  <td style="text-align:right;">${fmtInt(r.anacCnt)}</td>
+                  <td style="text-align:right;">${fmtInt(r.anacEnts)}</td>
+                  <td style="text-align:right; font-weight:700; color:${r.sbPct >= 75 ? '#dc2626' : r.sbPct >= 50 ? '#b45309' : '#0f766e'};">${r.sbPct != null ? fmtDec(r.sbPct, 1) + '%' : '—'}</td>
+                  <td style="white-space:nowrap;">
+                    ${hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm ind-cig-btn" data-q="${esc(r.cf || r.nome)}" style="font-size:10px; padding:2px 6px;">Cerca CIG →</button>` : ''}
+                    ${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10px; padding:2px 6px;">Camera ↗</a>` : ''}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- AVVERTENZA METODOLOGICA & LEGALE -->
+      <div class="card" style="padding:12px 15px; background:#f8fafc; font-size:12px; color:var(--slate-600); line-height:1.55;">
+        <strong>Nota Metodologica, Limiti &amp; Avvertenza Legale (Bipartisan):</strong>
+        Questo dossier presenta <strong>esclusivamente indicatori oggettivi di prossimità politico-territoriale, selettività nominalistica e intensità finanziaria</strong> estratti da atti pubblici ufficiali (Gazzetta Ufficiale / Normattiva, Bollettini Emendamenti e schede deputati di <code>camera.it</code>, Open Data Senato, Viminale DAIT, MEF SIOPE/Partecipate, ANAC BDNCP e rendicontazioni L. 124/2017). La presenza di un ente, di un parlamentare o di un'impresa in queste tabelle <strong>non costituisce alcuna accusa di illecito, abuso o corruzione</strong>: presentare emendamenti per il proprio collegio o finanziare enti culturali/sportivi è una prerogativa costituzionale del Parlamento. L'obiettivo è rendere verificabili dai cittadini, con identico rigore su tutti gli schieramenti, i flussi discrezionali senza gara. <em>Nota statistica:</em> per l'indicatore "Stessa Area Politica" si segnala che nel 2026 il 65% delle Regioni italiane (13/20) è governato dal Centrodestra; l'indicatore più puro e indipendente dal ciclo elettorale regionale è quindi la <strong>Prossimità sul Collegio/Regione di elezione del Deputato (50,0% vs ~5% atteso)</strong>. GDPR: <strong>0 codici fiscali di persone fisiche</strong>.
+      </div>
+    `;
+
+    // Render Bipartisan Proximity Bar Chart
+    const chEl = body.querySelector('#ind-ch-prox');
+    if (chEl && window.Chart) {
+      const brk = (I.areaBreakdown || []).filter(b => b.loc >= 1);
+      st.charts.indProx = new window.Chart(chEl, {
+        type: 'bar',
+        data: {
+          labels: brk.map(b => `${b.area} (n=${b.loc})`),
+          datasets: [
+            { label: '% Stessa Regione di Elezione', data: brk.map(b => b.sameRegPct), backgroundColor: '#d97706', borderRadius: 4 },
+            { label: '% Stessa Area Politica Ente', data: brk.map(b => b.sameAreaPct), backgroundColor: '#7c3aed', borderRadius: 4 },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%', font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } },
+        },
+      });
+    }
+
+    // Bind filters & clicks
+    body.querySelectorAll('.ind-pm-btn').forEach(b => {
+      b.onclick = () => { st.indProxMode = b.dataset.pm; renderIndagineTab(body, D, hooks); };
+    });
+    const fArea = body.querySelector('#ind-f-area');
+    if (fArea) fArea.onchange = () => { st.indArea = fArea.value; renderIndagineTab(body, D, hooks); };
+
+    const ahQ = body.querySelector('#ind-ah-q');
+    if (ahQ) {
+      let tm = null;
+      ahQ.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.indAdHocQ = ahQ.value; renderIndagineTab(body, D, hooks); }, 200); };
+    }
+    const ahG = body.querySelector('#ind-ah-gov');
+    if (ahG) ahG.onchange = () => { st.indAdHocGov = ahG.value; renderIndagineTab(body, D, hooks); };
+
+    const lbH = body.querySelector('#ind-lb-high');
+    if (lbH) lbH.onchange = () => { st.indLobbyOnlyHigh = lbH.checked; renderIndagineTab(body, D, hooks); };
+
+    // Row clicks -> open full allocation drawer
+    body.querySelectorAll('.ind-am-row, .ind-com-row').forEach(tr => {
+      tr.onclick = (ev) => {
+        if (ev.target.closest('.pol-no-row')) return;
+        const a = (D.allocs || [])[Number(tr.dataset.aidx)];
+        if (a) openAllocDrawer(a, D, hooks);
+      };
+    });
+    body.querySelectorAll('.ind-open-com').forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (hooks && hooks.openDrawerById) hooks.openDrawerById(btn.dataset.cid);
+      };
+    });
+    body.querySelectorAll('.ind-cig-btn').forEach(btn => {
+      btn.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(btn.dataset.q, true);
+    });
+
+    // CSV export
+    const csvBtn = body.querySelector('#ind-am-csv');
+    if (csvBtn) {
+      csvBtn.onclick = () => exportCsv(
+        ['Anno', 'Legge', 'Comma', 'Governo', 'Deputato', 'Gruppo Camera', 'Area', 'Circoscrizione', 'Beneficiario', 'Regione Beneficiario', 'Governance Destinatario', 'Importo EUR', 'Stesso Collegio', 'Stessa Area'],
+        amFiltered.map(r => [r.yr, r.law, r.comma, r.gov, r.mp, r.mpGruppo, r.mpArea, r.mpCirc, r.ben, r.benReg, r.targetOffice, Math.round(r.eur), r.sameReg ? 'SI' : 'NO', r.sameArea ? 'SI' : 'NO']),
+        'indagine_emendamenti_prossimita_politica.csv'
+      );
+    }
+
+    // Add to Report Studio buttons ("I tuoi report")
+    const addCases = body.querySelector('#ind-add-rep-cases');
+    if (addCases && hooks && hooks.addToReport) {
+      addCases.onclick = () => hooks.addToReport({
+        title: 'Dossier Indagine: Commistione Politica & Destinazione Fondi Pubblici (2019–2026)',
+        subtitle: `7 Case Study verificati · Prossimità Collegio Emendamenti ${fmtDec(m.sameRegionPct)}% (${m.sameRegionCount}/${m.depLocalizedCount}) · ${m.adHocPrivateCount} contributi diretti senza gara (${fmtEur(m.adHocPrivateEur)})`,
+        headers: ['Ambito / Tipologia', 'Caso Documentato', 'Governi', 'Importo Totale', 'Scala / Anomalia & Vertici Pubblici'],
+        rows: (I.spotlightCases || []).map(cs => [cs.tag, cs.title, (cs.governments || []).join(', '), fmtEur(cs.totalEur), `${cs.scaleRatio} | ${cs.governance}`]),
+      });
+    }
+    const addAm = body.querySelector('#ind-add-rep-am');
+    if (addAm && hooks && hooks.addToReport) {
+      addAm.onclick = () => hooks.addToReport({
+        title: `Emendamenti Approvati Camera × Collegio & Filiera Politica (${amFiltered.length} commi)`,
+        subtitle: `Stesso Collegio/Regione: ${fmtDec(m.sameRegionPct)}% (${m.sameRegionCount}/${m.depLocalizedCount}) · Stessa Area Politica: ${fmtDec(m.sameAreaPct)}%`,
+        headers: ['Anno/Comma', 'Deputato (Gruppo)', 'Eletto in', 'Beneficiario (Regione)', 'Importo', 'Prossimità'],
+        rows: amFiltered.slice(0, 50).map(r => [`${r.yr} c.${r.comma}`, `${r.mp} (${r.mpArea})`, r.mpCirc || r.mpReg, `${r.ben} (${r.benReg})`, fmtEur(r.eur), [r.sameReg ? 'STESSO COLLEGIO' : '', r.sameArea ? 'STESSA AREA' : ''].filter(Boolean).join(' + ') || '—']),
+      });
+    }
+    const addCom = body.querySelector('#ind-add-rep-com');
+    if (addCom && hooks && hooks.addToReport) {
+      addCom.onclick = () => hooks.addToReport({
+        title: `Piccoli Comuni (< 65k ab.) con Stanziamenti Diretti ad Alta Densità Pro-Capite`,
+        subtitle: `${(I.microComuni || []).length} Comuni (2019–2026) · Ordinati per €/abitante e % sul bilancio annuo SIOPE`,
+        headers: ['Comune (Reg.)', 'Abitanti', 'Manovra', 'Importo', '€/Abitante', '% Bilancio SIOPE', 'Sindaco & Area'],
+        rows: (I.microComuni || []).map(c => [`${c.comune} (${c.reg})`, fmtInt(c.pop), `${c.yr} c.${c.comma} (${c.gov})`, fmtEur(c.eur), `€ ${fmtDec(c.eurPerCapita, 1)}/ab`, c.pctAnnualBudget != null ? fmtDec(c.pctAnnualBudget, 1) + '%' : '—', `${c.sindaco} (${c.area})`]),
+      });
+    }
+    const addAh = body.querySelector('#ind-add-rep-ah');
+    if (addAh && hooks && hooks.addToReport) {
+      addAh.onclick = () => hooks.addToReport({
+        title: `Catalogo Contributi Diretti Senza Gara a Fondazioni, Associazioni & Leghe (${ahFiltered.length} commi)`,
+        subtitle: `Totale: ${fmtEur(ahFiltered.reduce((s, r) => s + r.eur, 0))} · 8 Leggi di Bilancio 2019–2026 (Normattiva)`,
+        headers: ['Anno/Comma', 'Governo', 'Beneficiario Nominato', 'Categoria', 'Importo', 'Nota / Governance'],
+        rows: ahFiltered.slice(0, 60).map(r => [`${r.yr} c.${r.comma}`, r.gov, r.ben, r.cat, fmtEur(r.eur), r.note]),
+      });
+    }
+  }
+
+  // ── TAB 5: METODOLOGIA, FONTI PRIMARIE & TRASPARENZA PARTITI ───────────────
   function renderMethodTab(body, D) {
     const m = D.meta || {};
     body.innerHTML = `
@@ -1374,17 +1863,34 @@
 
   function renderTabBody(body, D, hooks) {
     destroyCharts();
+    if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.destroyCharts) window.POLITICA_EXTRA_UI.destroyCharts();
     if (st.tab === 'allocs') renderAllocsTab(body, D, hooks);
     else if (st.tab === 'alignment') renderAlignmentTab(body, D, hooks);
     else if (st.tab === 'lobby') renderLobbyTab(body, D, hooks);
+    else if (st.tab === 'donazioni' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderDonazioniTab(body, hooks);
+    else if (st.tab === 'regionali' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRegionaliTab(body, hooks);
+    else if (st.tab === 'rna' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRnaTab(body, hooks);
+    else if (st.tab === 'cinquemille' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderCinquePerMilleTab(body, hooks);
+    else if (st.tab === 'mafiaamm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderMafiaAmmTab(body, hooks);
+    else if (st.tab === 'agcm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgcmCdcTab(body, hooks);
+    else if (st.tab === 'pacdemanio' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgeaDemanioTab(body, hooks);
+    else if (st.tab === 'indagine' && window.INDAGINE_POLITICA_DATA) renderIndagineTab(body, D, hooks);
     else renderMethodTab(body, D);
   }
 
+  let _didCheckUrlPtab = false;
   function renderView(slot, hooks) {
     const D = window.POLITICA_BILANCIO_DATA;
     if (!D || !D.meta) {
       slot.innerHTML = `<div class="card" style="padding:20px;">Dati Leggi di Bilancio &amp; Lobbying non disponibili.</div>`;
       return;
+    }
+    if (!_didCheckUrlPtab) {
+      _didCheckUrlPtab = true;
+      try {
+        const pt = new URLSearchParams(window.location.search).get('ptab');
+        if (pt && ['allocs', 'alignment', 'lobby', 'donazioni', 'regionali', 'rna', 'cinquemille', 'mafiaamm', 'agcm', 'pacdemanio', 'indagine', 'method'].includes(pt)) st.tab = pt;
+      } catch (_) {}
     }
     const m = D.meta;
     const did15 = D.alignment?.all15k?.tests?.didU4;
@@ -1415,10 +1921,18 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
         <div class="seg-control" id="pol-inner-tabs" style="flex-wrap:wrap;">
-          <button type="button" class="seg-btn ${st.tab === 'allocs' ? 'active' : ''}" data-ptab="allocs" ${tip('Esplora tutti gli stanziamenti nominali 2019–2026. Clicca qualsiasi riga per la scheda integrale!')}>1. Leggi di Bilancio &amp; Micro-Stanziamenti (${m.totalNamedAllocs})</button>
-          <button type="button" class="seg-btn ${st.tab === 'alignment' ? 'active' : ''}" data-ptab="alignment" ${tip('Confronto statistico (Parallel Trends + Difference-in-Differences) tra coalizioni.')}>2. Allineamento Politico &amp; DiD (7.771 Sindaci)</button>
-          <button type="button" class="seg-btn ${st.tab === 'lobby' ? 'active' : ''}" data-ptab="lobby" ${tip('Registro Ufficiale Lobbying Camera (369 PG) incrociato con 6M appalti ANAC. Clicca una riga per tutti i dettagli!')}>3. Lobbying Parlamento × 6M ANAC (${m.lobbyCrossMatched} PG)</button>
-          <button type="button" class="seg-btn ${st.tab === 'method' ? 'active' : ''}" data-ptab="method" ${tip('Fonti ufficiali, limiti metodologici e link diretti ai registri parlamentari.')}>4. Metodologia &amp; Trasparenza Partiti</button>
+          <button type="button" class="seg-btn ${st.tab === 'allocs' ? 'active' : ''}" data-ptab="allocs" ${tip('Esplora tutti gli stanziamenti nominali 2019–2026. Clicca qualsiasi riga per la scheda integrale!')}>1. Leggi di Bilancio (${m.totalNamedAllocs})</button>
+          <button type="button" class="seg-btn ${st.tab === 'alignment' ? 'active' : ''}" data-ptab="alignment" ${tip('Confronto statistico (Parallel Trends + Difference-in-Differences) tra coalizioni.')}>2. Sindaci &amp; DiD (7.771)</button>
+          <button type="button" class="seg-btn ${st.tab === 'lobby' ? 'active' : ''}" data-ptab="lobby" ${tip('Registro Ufficiale Lobbying Camera (369 PG) incrociato con 6M appalti ANAC.')}>3. Lobbying × ANAC (${m.lobbyCrossMatched})</button>
+          ${window.DONAZIONI_PARTITI_DATA ? `<button type="button" class="seg-btn ${st.tab === 'donazioni' ? 'active' : ''}" data-ptab="donazioni" ${tip('Erogazioni liberali ai partiti da Persone Giuridiche (L. 3/2019, 2021–2026) + 2×1000 MEF (2015–2025) incrociate con 6M appalti ANAC.')}>4. Donazioni Partiti &amp; 2×1000 (${fmtInt(window.DONAZIONI_PARTITI_DATA.meta?.anacMatchedDonors || 0)})</button>` : ''}
+          ${window.MANCETTE_REGIONALI_DATA ? `<button type="button" class="seg-btn ${st.tab === 'regionali' ? 'active' : ''}" data-ptab="regionali" ${tip('Contributi & sovvenzioni Art. 26–27 su tutte le 20/20 Regioni Italiane: Parrocchie, Sagre, Pro Loco, Associazioni, Cooperative.')}>5. Sovvenzioni 20 Regioni (${fmtInt(window.MANCETTE_REGIONALI_DATA.meta?.pgGrantsRetained || 0)})</button>` : ''}
+          ${window.RNA_MISURE_DATA ? `<button type="button" class="seg-btn ${st.tab === 'rna' ? 'active' : ''}" data-ptab="rna" ${tip('Registro Nazionale Aiuti di Stato (MiMIT 2025–2026): 2.649 misure e 192 Aiuti ad hoc fuori regime.')}>6. Aiuti di Stato RNA (${fmtInt(window.RNA_MISURE_DATA.meta?.adHocTotal || 0)} ad hoc)</button>` : ''}
+          ${window.CINQUE_PER_MILLE_DATA ? `<button type="button" class="seg-btn ${st.tab === 'cinquemille' ? 'active' : ''}" data-ptab="cinquemille" ${tip('Tutti gli 80.610 enti del 5×1000 nazionale (Agenzia Entrate) incrociati con Manovra e Regioni (Test di Sproporzione automatico) + link RUNTS.')}>7. 5×1000 &amp; RUNTS (${fmtInt(window.CINQUE_PER_MILLE_DATA.meta?.totalEntities || 0)})</button>` : ''}
+          ${window.MAFIA_TUEL_AMM_DATA ? `<button type="button" class="seg-btn ${st.tab === 'mafiaamm' ? 'active' : ''}" data-ptab="mafiaamm" ${tip('Tutti i 379 decreti di scioglimento per mafia (art. 143 TUEL, 1991–2026) incrociati con OSL + 94 commissariamenti attivi + 866 Amministratori Regionali DAIT.')}>8. Art. 143 TUEL &amp; Amm. Regionali (${fmtInt(window.MAFIA_TUEL_AMM_DATA.meta?.uniqueComuni143 || 0)})</button>` : ''}
+          ${window.AGCM_CDC_DATA ? `<button type="button" class="seg-btn ${st.tab === 'agcm' ? 'active' : ''}" data-ptab="agcm" ${tip('222 sanzioni Antitrust AGCM (2010–2026, € 5,44 Mld) incrociate con 6M appalti ANAC, Donazioni Partiti & Lobbying + link Corte dei Conti.')}>9. AGCM Cartelli &amp; Corte Conti (${fmtInt(window.AGCM_CDC_DATA.meta?.totalCases || 0)})</button>` : ''}
+          ${window.AGEA_DEMANIO_DATA ? `<button type="button" class="seg-btn ${st.tab === 'pacdemanio' ? 'active' : ''}" data-ptab="pacdemanio" ${tip('Fondi Agricoli UE FEASR/PSR Nazionale (1,54M progetti, 65k PG € 3,08 Mld) + Concessioni Demaniali Marittime, Balneari, Porti & Acque.')}>10. PAC Agricoltura &amp; Demanio</button>` : ''}
+          ${window.INDAGINE_POLITICA_DATA ? `<button type="button" class="seg-btn ${st.tab === 'indagine' ? 'active' : ''}" data-ptab="indagine" style="${st.tab === 'indagine' ? '' : 'border-color:#f59e0b; color:#92400e; background:#fffbeb;'}" ${tip('Dossier locale di sintesi (non pushato su GitHub): emendamenti a casa propria, 7 case study, micro-comuni e contributi ad entem.')}>Report Indagine (Locale)</button>` : ''}
+          <button type="button" class="seg-btn ${st.tab === 'method' ? 'active' : ''}" data-ptab="method" ${tip('Fonti ufficiali, limiti metodologici e link diretti ai registri parlamentari.')}>Metodologia</button>
         </div>
       </div>
 
@@ -1437,7 +1951,18 @@
     renderTabBody(body, D, hooks);
   }
 
+  function jumpToSubtab(ptab, q, sec) {
+    if (ptab) st.tab = ptab;
+    _didCheckUrlPtab = true;
+    if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; }
+    else if (ptab === 'lobby' && q != null) { st.lobbyQ = q; st.lobbyPage = 1; }
+    else if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.setTabSearch) {
+      window.POLITICA_EXTRA_UI.setTabSearch(ptab, q, sec);
+    }
+  }
+
   window.POLITICA_UI = {
     renderView,
+    jumpToSubtab,
   };
 })();

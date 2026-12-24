@@ -18,3 +18,7 @@ lean/.lake/
 **/*.c
 **/*.o
 **/*.trace
+
+# Local-only editorial investigation reports (never push to GitHub)
+app/indagine_politica_fondi.js
+build_indagine_politica_fondi.py

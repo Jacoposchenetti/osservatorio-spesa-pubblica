@@ -1,0 +1,1646 @@
+/* ============================================================================
+ * Moduli Open-Data Integrativi:
+ *   1. Donazioni Partiti (L. 3/2019 — SOLO Persone Giuridiche, 2021–2026) × 6M ANAC
+ *   2. Sovvenzioni & Micro-Contributi Regionali Art. 26–27 (Parrocchie, Sagre, Pro Loco, Coop)
+ *   3. Registro Nazionale Aiuti di Stato — RNA Misure & Aiuti ad Hoc (MiMIT 2025–2026)
+ * GDPR 0-PF / 0-CF16: nessun privato cittadino, nessun CF persona fisica.
+ * ============================================================================ */
+(function () {
+  'use strict';
+
+  const st = {
+    // Donazioni Partiti
+    donMode: 'anac', // anac | top
+    donPieMode: 'top10', // top10 (zoom on top 10 donors) | full (with "Altre società PG")
+    donShowPies: true,
+    donFamily: '',
+    donQ: '',
+    donOnlyMulti: false,
+    donOnlyLobby: false,
+    donPage: 1,
+    // Sovvenzioni Regionali
+    regSec: 'parrocchie', // parrocchie | sagre | fondazioni | recurring
+    regFilter: '',
+    regQ: '',
+    regOnlyDirect: false,
+    regPage: 1,
+    // RNA Misure
+    rnaSec: 'adhoc', // adhoc | regimes
+    rnaQ: '',
+    rnaPage: 1,
+    // 5x1000 & Terzo Settore
+    c5Sec: 'ldb', // ldb | reg | top | fond
+    c5Q: '',
+    c5Reg: '',
+    c5Page: 1,
+    // Art. 143 TUEL & Amministratori Regionali
+    m143Sec: 'comuni', // comuni | active | regadm
+    m143Reg: '',
+    m143Q: '',
+    m143OnlyRepeat: false,
+    m143OnlyOsl: false,
+    m143Page: 1,
+    // AGCM Antitrust & Corte dei Conti
+    agcmSec: 'entities', // entities | cases
+    agcmQ: '',
+    agcmOnlyProc: false,
+    agcmPage: 1,
+    // PAC Agricoltura FEASR & Demanio
+    pacSec: 'priv', // priv | pub | eccl | demanio
+    pacReg: '',
+    pacQ: '',
+    pacPage: 1,
+    charts: {},
+  };
+
+  const PAGE = 35;
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function tip(text, title) {
+    return `data-tip="${esc(text)}"${title ? ` data-tip-title="${esc(title)}"` : ''}`;
+  }
+  function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('it-IT'); }
+  function fmtEur(n) {
+    const v = Number(n) || 0;
+    if (Math.abs(v) >= 1e9) return '€ ' + (v / 1e9).toFixed(2).replace('.', ',') + ' Mld';
+    if (Math.abs(v) >= 1e6) return '€ ' + (v / 1e6).toFixed(2).replace('.', ',') + ' M';
+    if (Math.abs(v) >= 1e3) return '€ ' + Math.round(v).toLocaleString('it-IT');
+    return v > 0 ? '€ ' + v.toFixed(0) : '—';
+  }
+  function fmtDec(n, dec = 1) {
+    if (n == null || Number.isNaN(Number(n))) return '—';
+    return Number(n).toFixed(dec).replace('.', ',');
+  }
+  function destroyCharts() {
+    for (const k of Object.keys(st.charts)) {
+      try { st.charts[k].destroy(); } catch (_) {}
+      delete st.charts[k];
+    }
+  }
+  function exportCsv(headers, rows, filename) {
+    const lines = [headers.join(';')];
+    for (const r of rows) {
+      lines.push(r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(';'));
+    }
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  // ── 1. DONAZIONI PARTITI (SOLO PG) × 6M ANAC ────────────────────────────────
+  function renderDonazioniTab(body, hooks) {
+    destroyCharts();
+    const D = window.DONAZIONI_PARTITI_DATA;
+    if (!D || !D.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati Erogazioni Liberali ai Partiti (L. 3/2019) non disponibili.</div>`;
+      return;
+    }
+    const m = D.meta;
+    const isAnac = st.donMode === 'anac';
+    const base = isAnac ? (D.anacCross || []) : (D.topDonors || []);
+    const q = (st.donQ || '').trim().toLowerCase();
+    const list = base.filter(r => {
+      if (st.donFamily && !(r.families || []).some(f => f[0] === st.donFamily)) return false;
+      if (st.donOnlyMulti && !r.multiParty) return false;
+      if (st.donOnlyLobby && !r.isLobby) return false;
+      if (q) {
+        const hay = `${r.nome} ${r.anacCf} ${r.topReg} ${(r.families || []).map(f => f[0]).join(' ')} ${(r.topParties || []).map(p => p[0]).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.donPage > pages) st.donPage = 1;
+    const slice = list.slice((st.donPage - 1) * PAGE, st.donPage * PAGE);
+    const families = (D.partySummary || []).map(x => x.family);
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0284c7; background:#f8fafc; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Finanziamenti ai Partiti da Persone Giuridiche (L. 3/2019 &gt; € 500, 2021–2026) × 6M Appalti ANAC:</strong>
+        estratti dai <strong>6 elenchi ufficiali annuali</strong> pubblicati dal Parlamento Italiano (<a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener">parlamento18.camera.it/199 ↗</a>).
+        Su <strong>${fmtInt(m.totalRawDonations)} erogazioni</strong> complessive (${fmtEur(m.totalRawEur)}), sono state <strong>escluse tutte le ${fmtInt(m.gdprPrivatePersonsExcluded)} erogazioni di persone fisiche</strong> per rigorosa tutela GDPR, conservando <strong>esclusivamente le ${fmtInt(m.pgDonationsCnt)} erogazioni di Persone Giuridiche</strong> (società, cooperative, consorzi, fondazioni, associazioni = <strong>${fmtEur(m.pgDonationsEur)}</strong>).
+        <em>Nota legale:</em> finanziare un partito nel rispetto della L. 3/2019 e partecipare ad appalti pubblici sono attività lecite; questo incrocio è un puro strumento di trasparenza documentale bipartisan.
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">EROGAZIONI PG (2021–2026)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtEur(m.pgDonationsEur)}</div>
+          <div class="kpi-sub">${fmtInt(m.pgDonationsCnt)} bonifici · ${fmtInt(m.pgUniqueDonors)} enti PG</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">DONATORI PG × 6M ANAC</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.anacMatchedDonors)} società</div>
+          <div class="kpi-sub">Donate ${fmtEur(m.anacMatchedDonEur)} · Vinti <strong>${fmtEur(m.anacMatchedTotEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">DONATORI MULTI-PARTITO</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(m.multiPartyDonors)} enti</div>
+          <div class="kpi-sub">Hanno finanziato ≥ 2 aree/partiti diversi</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">SOVRAPPOSIZIONE LOBBY CAMERA</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(m.lobbyOverlapDonors)} società</div>
+          <div class="kpi-sub">Presenti sia nel Registro Lobbying che in L. 3/2019</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1.25fr 1fr; gap:12px; margin-bottom:12px;">
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Erogazioni da Persone Giuridiche (2021–2026) per Famiglia Politica (Mln €)</div>
+          <div style="height:220px;"><canvas id="don-ch-party"></canvas></div>
+        </div>
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Andamento Annuale Erogazioni PG comunicate al Parlamento (Mln €)</div>
+          <div style="height:220px;"><canvas id="don-ch-yr"></canvas></div>
+        </div>
+      </div>
+
+      ${(window.DUE_PER_MILLE_PARTITI_DATA && window.DUE_PER_MILLE_PARTITI_DATA.meta) ? (() => {
+        const D2 = window.DUE_PER_MILLE_PARTITI_DATA;
+        const m2 = D2.meta;
+        const cmp = (D2.citizensVsCorporate || []).slice(0, 11);
+        return `
+        <div class="card" style="padding:14px 16px; margin-bottom:12px; border-left:4px solid #059669;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h4 style="margin:0; font-size:15px; color:var(--navy-900);">2×1000 IRPEF ai Partiti (MEF ${m2.years[0]}–${m2.latestYr}) vs Donazioni Aziendali PG (L. 3/2019)</h4>
+              <div style="font-size:11.5px; color:var(--slate-600);">
+                Cumulato MEF 11 anni: <strong>${fmtEur(m2.allYearsTotEur)}</strong> · Dichiarazioni ${m2.latestYr} (redditi ${m2.latestRedditiYr}): <strong>${fmtEur(m2.latestTotEur)}</strong> da <strong>${fmtInt(m2.latestTotScelte)} scelte valide</strong> su ${m2.latestParties} partiti.
+                <a href="${esc(m2.sourceUrl)}" target="_blank" rel="noopener" style="margin-left:6px;">MEF Finanze ↗</a>
+              </div>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1.1fr 1.25fr; gap:14px; align-items:start;">
+            <div>
+              <div style="font-size:11.5px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Soldi Cittadini (2×1000 2021–25) vs Finanziamenti Aziendali PG (2021–26) — Mln €</div>
+              <div style="height:260px;"><canvas id="don-ch-2x1000"></canvas></div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table" style="width:100%; font-size:11.5px;">
+                <thead>
+                  <tr>
+                    <th>Partito / Area Politica</th>
+                    <th style="text-align:right;">2×1000 (${m2.latestYr})</th>
+                    <th style="text-align:right;">2×1000 (21–25)</th>
+                    <th style="text-align:right;">Società PG (21–26)</th>
+                    <th style="text-align:right;" ${tip('Quota percentuale di finanziamento proveniente da Società/Enti PG sul totale (2×1000 2021–25 + Donazioni PG 2021–26).')}>% Aziendale</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cmp.map(c => `
+                    <tr>
+                      <td><strong>${esc(c.family)}</strong></td>
+                      <td style="text-align:right;">${c.dueMilleLatest > 0 ? fmtEur(c.dueMilleLatest) : '—'}</td>
+                      <td style="text-align:right; color:#059669; font-weight:700;">${c.dueMille21_25 > 0 ? fmtEur(c.dueMille21_25) : '—'}</td>
+                      <td style="text-align:right; color:#0284c7; font-weight:700;">${c.corpPg21_26 > 0 ? fmtEur(c.corpPg21_26) : '—'}</td>
+                      <td style="text-align:right; font-weight:800; color:${c.corpSharePct >= 40 ? '#dc2626' : c.corpSharePct >= 15 ? '#b45309' : '#059669'};">${fmtDec(c.corpSharePct, 1)}%</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+      })() : ''}
+
+      ${(D.partyPies && D.partyPies.length) ? `
+      <div class="card" style="padding:14px 16px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">Chi Finanzia Ogni Partito: Grafici a Torta per Partito (Persone Giuridiche, 2021–2026)</h4>
+            <div style="font-size:11.5px; color:var(--slate-500);">Passa il mouse su ogni fetta per vedere <strong>importo esatto (€)</strong>, <strong>% sul totale PG del partito</strong> ed eventuali <strong>appalti ANAC vinti</strong>. Clicca un finanziatore per filtrarlo nella tabella sotto.</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <div class="seg-control">
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'top10' ? 'active' : ''}" data-pm="top10" ${tip('Mostra la torta centrata sui Top 10 finanziatori PG del partito (più leggibile per i partiti con centinaia di piccoli donatori).')}>Zoom Top 10 Donatori</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'full' ? 'active' : ''}" data-pm="full" ${tip('Include la fetta grigia "Altre società/enti PG" così la torta rappresenta il 100% del totale PG del partito (mostra concentrazione vs frammentazione).')}>100% Totale PG (con Altri)</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="don-toggle-pies">${st.donShowPies ? 'Nascondi torte' : 'Mostra torte (' + D.partyPies.length + ')'}</button>
+          </div>
+        </div>
+        ${st.donShowPies ? `
+          <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr)); gap:12px;">
+            ${D.partyPies.map((pp, pidx) => {
+              const pColors = {
+                'Lega': '#0077b6', 'Forza Italia': '#0284c7', "Fratelli d'Italia": '#1e3a8a',
+                'Partito Democratico': '#dc2626', 'Movimento 5 Stelle': '#ca8a04',
+                'Noi Moderati / Centro CDX': '#2563eb', 'Azione': '#0ea5e9', 'Italia Viva': '#db2777',
+                'Alleanza Verdi e Sinistra': '#16a34a', '+Europa / Radicali': '#ea580c',
+                'Autonomisti / Minoranze': '#059669', 'Fondazioni & Enti Equiparati': '#7c3aed',
+              };
+              const col = pColors[pp.family] || '#475569';
+              const pal = ['#0284c7','#dc2626','#059669','#d97706','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5'];
+              return `
+                <div style="border:1px solid #e2e8f0; border-top:3px solid ${col}; border-radius:8px; padding:11px 12px; background:#fff; display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                    <div>
+                      <div style="font-size:13.5px; font-weight:800; color:var(--navy-900);">${esc(pp.family)}</div>
+                      <div style="font-size:11px; color:var(--slate-500);">Totale PG: <strong style="color:${col};">${fmtEur(pp.totEur)}</strong> · ${fmtInt(pp.nDonors)} enti · <span style="color:#b91c1c;">${fmtInt(pp.nAnac)} su ANAC</span></div>
+                    </div>
+                    <div style="display:flex; gap:4px;">
+                      <button type="button" class="btn btn-outline btn-sm don-pie-filter" data-fam="${esc(pp.family)}" style="font-size:10px; padding:2px 6px;" ${tip('Filtra la tabella sottostante su questo partito.')}>Filtra ↓</button>
+                      ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-outline btn-sm don-pie-rep" data-pidx="${pidx}" style="font-size:10px; padding:2px 6px;" ${tip('Aggiungi questo grafico a torta + tabella Top 10 donatori a I tuoi report.')}>+ Report</button>` : ''}
+                    </div>
+                  </div>
+                  <div style="height:195px; position:relative;"><canvas id="don-pie-${pidx}"></canvas></div>
+                  <div style="border-top:1px solid #f1f5f9; padding-top:6px; display:flex; flex-direction:column; gap:3px; max-height:175px; overflow-y:auto;">
+                    ${(pp.top || []).slice(0, 8).map((d, di) => `
+                      <div class="don-pie-row" data-q="${esc(d.nome)}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; padding:2px 4px; border-radius:4px; cursor:pointer;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background=''">
+                        <span style="display:flex; align-items:center; gap:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                          <span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:${pal[di % pal.length]};"></span>
+                          <span title="${esc(d.nome)}" style="overflow:hidden; text-overflow:ellipsis;">${esc(d.nome)}</span>
+                          ${d.anacCnt ? `<span style="padding:0 4px;border-radius:3px;font-size:9px;background:#fee2e2;color:#991b1b;font-weight:700;flex-shrink:0;" title="Appalti ANAC: ${fmtEur(d.anacEur)}">ANAC</span>` : ''}
+                        </span>
+                        <span style="white-space:nowrap; font-weight:700; color:var(--navy-900);">${fmtEur(d.eur)} <span style="font-weight:400; color:var(--slate-500);">(${fmtDec(d.pct, 1)}%)</span></span>
+                      </div>
+                    `).join('')}
+                    ${pp.othersCnt > 0 ? `<div style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--slate-500); padding:2px 4px; font-style:italic;"><span>Altri ${fmtInt(pp.othersCnt)} enti PG</span><span>${fmtEur(pp.othersEur)} (${fmtDec(pp.totEur ? pp.othersEur / pp.totEur * 100 : 0, 1)}%)</span></div>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+      </div>
+      ` : ''}
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control">
+          <button type="button" class="seg-btn don-mode-btn ${isAnac ? 'active' : ''}" data-dm="anac">Incrocio Donatori PG × Appalti ANAC (${fmtInt(m.anacMatchedDonors)})</button>
+          <button type="button" class="seg-btn don-mode-btn ${!isAnac ? 'active' : ''}" data-dm="top">Top 250 Società / Enti Donatori (${fmtInt(m.pgUniqueDonors)} tot.)</button>
+        </div>
+        <input type="text" id="don-q" class="search-input" value="${esc(st.donQ)}" placeholder="Cerca società, P.IVA, partito, regione..." style="flex:1; min-width:200px;" />
+        <select id="don-fam" class="filter-select" style="width:auto;">
+          <option value="">Tutti i partiti / famiglie</option>
+          ${families.map(f => `<option value="${esc(f)}" ${st.donFamily === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+        </select>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="don-multi" ${st.donOnlyMulti ? 'checked' : ''} /> Multi-partito
+        </label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="don-lobby" ${st.donOnlyLobby ? 'checked' : ''} /> Anche Lobby Camera
+        </label>
+        <button type="button" class="btn btn-outline btn-sm" id="don-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="don-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              <tr>
+                <th>Società / Ente Donatore (PG)</th>
+                <th>Partiti / Comitati Beneficiari (L. 3/2019)</th>
+                <th style="text-align:right;">Tot. Donato (21–26)</th>
+                <th style="text-align:right;">Appalti ANAC (17–26)</th>
+                <th style="text-align:right;">N. CIG / Enti PA</th>
+                <th style="text-align:right;">% 1 Offerta</th>
+                <th>Verifica</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${slice.length ? slice.map(r => `
+                <tr>
+                  <td style="max-width:250px;">
+                    <strong>${esc(r.nome)}</strong>
+                    ${r.multiParty ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#ede9fe;color:#5b21b6;font-weight:700;">MULTI-PARTITO</span>' : ''}
+                    ${r.isLobby ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dcfce7;color:#166534;font-weight:700;">LOBBY CAMERA</span>' : ''}
+                    <div style="font-size:10px; color:var(--slate-500);">${r.anacCf ? 'P.IVA/CF: ' + esc(r.anacCf) : 'Persona Giuridica'}${r.topReg ? ' · Top reg. ANAC: ' + esc(r.topReg) : ''}</div>
+                  </td>
+                  <td style="max-width:270px; font-size:11px;">
+                    ${(r.families || []).map(f => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 6px;border-radius:4px;background:#f1f5f9;color:#1e293b;font-weight:600;">${esc(f[0])}: ${fmtEur(f[1])}</span>`).join('')}
+                    <div style="font-size:10px; color:var(--slate-500); margin-top:2px;">Anni: ${(r.years || []).join(', ')} (${r.donCnt} vers.)</div>
+                  </td>
+                  <td style="text-align:right; font-weight:700; color:#0284c7; white-space:nowrap;">${fmtEur(r.donEur)}</td>
+                  <td style="text-align:right; font-weight:700; color:${r.anacEur >= 1e6 ? '#dc2626' : '#0f766e'}; white-space:nowrap;">${r.anacCnt ? fmtEur(r.anacEur) : '—'}</td>
+                  <td style="text-align:right; white-space:nowrap;">${r.anacCnt ? `${fmtInt(r.anacCnt)} CIG · ${fmtInt(r.anacEnts)} PA` : '—'}</td>
+                  <td style="text-align:right; font-weight:700; color:${r.sbPct >= 60 ? '#dc2626' : r.sbPct >= 40 ? '#b45309' : '#0f766e'};">${r.sbPct != null ? fmtDec(r.sbPct, 1) + '%' : '—'}</td>
+                  <td style="white-space:nowrap;">
+                    ${r.anacCnt && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm don-cig-btn" data-q="${esc(r.anacCf || r.nome)}" style="font-size:10.5px; padding:2px 7px;">Cerca CIG →</button>` : `<a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Parlamento ↗</a>`}
+                  </td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna società trovata con i filtri correnti.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.donPage - 1) * PAGE + 1 : 0}–${Math.min(st.donPage * PAGE, list.length)} di ${fmtInt(list.length)} enti PG</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="don-prev" ${st.donPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.donPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="don-next" ${st.donPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Charts
+    const pEl = body.querySelector('#don-ch-party');
+    if (pEl && window.Chart) {
+      const ps = (D.partySummary || []).slice(0, 10);
+      st.charts.donParty = new window.Chart(pEl, {
+        type: 'bar',
+        data: {
+          labels: ps.map(x => x.family),
+          datasets: [{ label: 'Donazioni PG (€ M)', data: ps.map(x => +(x.pgEur / 1e6).toFixed(2)), backgroundColor: '#0284c7', borderRadius: 4 }],
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } },
+        },
+      });
+    }
+    const yEl = body.querySelector('#don-ch-yr');
+    if (yEl && window.Chart) {
+      const ys = D.yearSummary || [];
+      st.charts.donYr = new window.Chart(yEl, {
+        type: 'bar',
+        data: {
+          labels: ys.map(x => String(x.yr)),
+          datasets: [{ label: 'Totale PG (€ M)', data: ys.map(x => +(x.pgEur / 1e6).toFixed(2)), backgroundColor: '#7c3aed', borderRadius: 4 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } },
+        },
+      });
+    }
+    const c2El = body.querySelector('#don-ch-2x1000');
+    if (c2El && window.Chart && window.DUE_PER_MILLE_PARTITI_DATA) {
+      const cmp = (window.DUE_PER_MILLE_PARTITI_DATA.citizensVsCorporate || []).slice(0, 9);
+      st.charts.don2x1000 = new window.Chart(c2El, {
+        type: 'bar',
+        data: {
+          labels: cmp.map(x => x.family.length > 18 ? x.family.slice(0, 17) + '…' : x.family),
+          datasets: [
+            { label: '2×1000 Cittadini (2021–25)', data: cmp.map(x => +(x.dueMille21_25 / 1e6).toFixed(2)), backgroundColor: '#059669', borderRadius: 3 },
+            { label: 'Donazioni Società PG (2021–26)', data: cmp.map(x => +(x.corpPg21_26 / 1e6).toFixed(2)), backgroundColor: '#0284c7', borderRadius: 3 },
+          ],
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } },
+        },
+      });
+    }
+
+    // Render per-party Pie / Doughnut charts (1 per party!)
+    if (st.donShowPies && D.partyPies && window.Chart) {
+      const pal = ['#0284c7','#dc2626','#059669','#d97706','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5'];
+      D.partyPies.forEach((pp, pidx) => {
+        const cv = body.querySelector(`#don-pie-${pidx}`);
+        if (!cv) return;
+        const slices = (pp.top || []).slice(0, 10);
+        const labels = slices.map(d => d.nome.length > 32 ? d.nome.slice(0, 30) + '…' : d.nome);
+        const vals = slices.map(d => d.eur);
+        const colors = slices.map((_, i) => pal[i % pal.length]);
+        if (st.donPieMode === 'full' && pp.othersEur > 0) {
+          labels.push(`Altri ${pp.othersCnt} enti PG`);
+          vals.push(pp.othersEur);
+          colors.push('#cbd5e1');
+        }
+        st.charts[`donPie_${pidx}`] = new window.Chart(cv, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{ data: vals, backgroundColor: colors, borderWidth: 1, borderColor: '#ffffff' }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '46%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => {
+                    const idx = ctx.dataIndex;
+                    const v = ctx.parsed || 0;
+                    const pctTot = pp.totEur ? (v / pp.totEur * 100).toFixed(1).replace('.', ',') : '0';
+                    const d = slices[idx];
+                    const anacInfo = (d && d.anacCnt) ? ` · ANAC: ${fmtEur(d.anacEur)} (${d.anacCnt} CIG)` : '';
+                    return ` ${ctx.label}: ${fmtEur(v)} (${pctTot}% tot. PG)${anacInfo}`;
+                  },
+                },
+              },
+            },
+          },
+        });
+      });
+    }
+
+    body.querySelectorAll('.don-pm-btn').forEach(b => {
+      b.onclick = () => { st.donPieMode = b.dataset.pm; renderDonazioniTab(body, hooks); };
+    });
+    const togPies = body.querySelector('#don-toggle-pies');
+    if (togPies) togPies.onclick = () => { st.donShowPies = !st.donShowPies; renderDonazioniTab(body, hooks); };
+    body.querySelectorAll('.don-pie-filter').forEach(b => {
+      b.onclick = () => { st.donFamily = b.dataset.fam; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    });
+    body.querySelectorAll('.don-pie-row').forEach(el => {
+      el.onclick = () => { st.donMode = 'top'; st.donQ = el.dataset.q; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    });
+    body.querySelectorAll('.don-pie-rep').forEach(b => {
+      b.onclick = () => {
+        const pidx = Number(b.dataset.pidx);
+        const pp = (D.partyPies || [])[pidx];
+        if (!pp || !hooks || !hooks.addToReport) return;
+        const cv = body.querySelector(`#don-pie-${pidx}`);
+        let img = '';
+        try { if (cv) img = cv.toDataURL('image/png'); } catch (_) {}
+        hooks.addToReport({
+          badge: 'DONAZIONI PARTITI (PG)',
+          title: `Chi finanzia ${pp.family} — Top 10 Persone Giuridiche (2021–2026)`,
+          subtitle: `Totale PG: ${fmtEur(pp.totEur)} da ${fmtInt(pp.nDonors)} società/enti (${fmtInt(pp.nAnac)} aggiudicatarie ANAC) · Fonte Parlamento L. 3/2019 (0 PF)`,
+          imageDataUrl: img,
+          headers: ['Finanziatore (PG)', 'Importo Donato €', '% su Tot. PG', 'N. Vers.', 'Appalti ANAC €'],
+          rows: [
+            ...(pp.top || []).map(d => [d.nome, fmtEur(d.eur), fmtDec(d.pct, 1) + '%', fmtInt(d.cnt), d.anacCnt ? fmtEur(d.anacEur) : '—']),
+            ...(pp.othersCnt > 0 ? [[`Altri ${fmtInt(pp.othersCnt)} enti PG`, fmtEur(pp.othersEur), fmtDec(pp.totEur ? pp.othersEur / pp.totEur * 100 : 0, 1) + '%', '—', '—']] : []),
+          ],
+        });
+      };
+    });
+
+    body.querySelectorAll('.don-mode-btn').forEach(b => {
+      b.onclick = () => { st.donMode = b.dataset.dm; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    });
+    const qIn = body.querySelector('#don-q');
+    if (qIn) {
+      let tm = null;
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.donQ = qIn.value; st.donPage = 1; renderDonazioniTab(body, hooks); }, 200); };
+    }
+    body.querySelector('#don-fam').onchange = (e) => { st.donFamily = e.target.value; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    body.querySelector('#don-multi').onchange = (e) => { st.donOnlyMulti = e.target.checked; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    body.querySelector('#don-lobby').onchange = (e) => { st.donOnlyLobby = e.target.checked; st.donPage = 1; renderDonazioniTab(body, hooks); };
+    body.querySelector('#don-prev').onclick = () => { if (st.donPage > 1) { st.donPage--; renderDonazioniTab(body, hooks); } };
+    body.querySelector('#don-next').onclick = () => { if (st.donPage < pages) { st.donPage++; renderDonazioniTab(body, hooks); } };
+    body.querySelectorAll('.don-cig-btn').forEach(b => {
+      b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.q, true);
+    });
+    body.querySelector('#don-csv').onclick = () => exportCsv(
+      ['Società PG', 'P.IVA/CF', 'Tot Donato EUR', 'Partiti', 'Anni', 'Multi-Partito', 'Lobby Camera', 'ANAC EUR', 'N. CIG', 'Enti PA', '% 1 Offerta'],
+      list.map(r => [r.nome, r.anacCf, Math.round(r.donEur), (r.families || []).map(f => `${f[0]} (${f[1]})`).join(' | '), (r.years || []).join(','), r.multiParty ? 'SI' : 'NO', r.isLobby ? 'SI' : 'NO', Math.round(r.anacEur), r.anacCnt, r.anacEnts, r.sbPct ?? '']),
+      'donazioni_partiti_pg_x_anac.csv'
+    );
+    const repBtn = body.querySelector('#don-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        title: `Donazioni ai Partiti (L. 3/2019, Solo PG) × 6M Appalti ANAC (${fmtInt(list.length)} enti)`,
+        subtitle: `Fonte ufficiale Parlamento Italiano (2021–2026) · 0 persone fisiche / 0 CF16`,
+        headers: ['Società PG', 'Partiti Beneficiari', 'Donato €', 'Appalti ANAC €', 'N. CIG', '% 1 Off.'],
+        rows: list.slice(0, 50).map(r => [r.nome, (r.families || []).map(f => f[0]).join(', '), fmtEur(r.donEur), r.anacCnt ? fmtEur(r.anacEur) : '—', r.anacCnt ? fmtInt(r.anacCnt) : '—', r.sbPct != null ? fmtDec(r.sbPct) + '%' : '—']),
+      });
+    }
+  }
+
+  // ── 2. SOVVENZIONI & CONTRIBUTI REGIONALI (PARROCCHIE, SAGRE, PRO LOCO, COOP) ──
+  function renderRegionaliTab(body, hooks) {
+    destroyCharts();
+    const R = window.MANCETTE_REGIONALI_DATA;
+    if (!R || !R.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati Sovvenzioni Regionali Art. 26–27 non disponibili.</div>`;
+      return;
+    }
+    const m = R.meta;
+    const isRec = st.regSec === 'recurring';
+    const srcList = st.regSec === 'parrocchie' ? (R.parrocchie || [])
+      : st.regSec === 'sagre' ? (R.sagreProLoco || [])
+      : st.regSec === 'fondazioni' ? (R.fondAssocCoop || [])
+      : (R.topRecurring || []);
+
+    const q = (st.regQ || '').trim().toLowerCase();
+    const list = srcList.filter(r => {
+      if (st.regFilter && r.reg !== st.regFilter) return false;
+      if (!isRec && st.regOnlyDirect && !r.isDirect) return false;
+      if (q) {
+        const hay = `${r.ben || r.nome} ${r.reg} ${r.cat} ${r.norma || ''} ${r.obj || ''} ${r.mod || ''} ${r.cf || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.regPage > pages) st.regPage = 1;
+    const slice = list.slice((st.regPage - 1) * PAGE, st.regPage * PAGE);
+    const regs = (R.byRegion || []).map(x => x.reg);
+    const tn = R.regionalTabelloniNote || {};
+    const portalByReg = {};
+    (R.regionalPortals20 || []).forEach(p => { portalByReg[p.reg] = p; });
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #7c3aed; background:#faf5ff; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Sovvenzioni &amp; Micro-Contributi Regionali e Locali Art. 26–27 — Copertura ${fmtInt(m.regionsCovered)}/20 Regioni Italiane:</strong>
+        scansionati <strong>${fmtInt(m.rawRowsScanned)} atti</strong> dai portali Open Data ufficiali regionali (Sicilia, Emilia-Romagna, Puglia, Lombardia, Sardegna Laore 2022–25, Liguria 2020–25, Lazio Spettacoli/Cinema/Acquisti, Trentino APPAG, Basilicata ALSIA/FSE, Calabria, Umbria, Piemonte, Marche, Veneto, Toscana, FVG) integrati con il censimento Amministrazione Trasparente Art. 26 su tutte le 20 Regioni, estraendo <strong>${fmtInt(m.pgGrantsRetained)} contributi a Persone Giuridiche / Enti Civici</strong> (${fmtEur(m.pgGrantsEur)}, <strong>0 persone fisiche / 0 CF16</strong>).
+        <div style="margin-top:6px; padding:7px 10px; background:#fff; border:1px solid #e9d5ff; border-radius:6px; font-size:11.5px;">
+          <strong>Nota sui "Tabelloni" delle Leggi Finanziarie Regionali (es. ARS Sicilia FIT):</strong> oltre ai registri Art. 26–27 qui indicizzati, una quota rilevante di micro-finanziamenti a parrocchie e comuni transita nei maxiemendamenti regionali (es. in Sicilia il <em>Fondo Investimenti Territoriali</em> della Finanziaria 2027–29 ha raggiunto <strong>${fmtEur(tn.siciliaFitEur)}</strong>, di cui <strong>${fmtEur(tn.siciliaFitParrocchieEur)} alle parrocchie</strong> e <strong>${fmtEur(tn.siciliaFitComuniEur)} ai Comuni</strong> — consultabili sui portali ufficiali <a href="${esc(tn.arsUrl)}" target="_blank" rel="noopener">ARS Sicilia ↗</a> e <a href="${esc(tn.gursUrl)}" target="_blank" rel="noopener">GURS ↗</a>).
+        </div>
+        <details style="margin-top:8px;">
+          <summary style="cursor:pointer; font-weight:700; color:#6d28d9; font-size:12px;">Mappa di copertura 20/20 Regioni Italiane &amp; Portali Open Data Art. 26–27 (clicca una Regione per filtrare)</summary>
+          <div style="overflow-x:auto; margin-top:8px; background:#fff; border:1px solid #e9d5ff; border-radius:6px;">
+            <table class="data-table" style="width:100%; font-size:11px;">
+              <thead>
+                <tr>
+                  <th>Regione</th>
+                  <th>Fonti Integrate</th>
+                  <th style="text-align:right;">Righe Scansionate</th>
+                  <th style="text-align:right;">Atti PG Estratti</th>
+                  <th style="text-align:right;">Importo Totale</th>
+                  <th style="text-align:right;">Parrocchie</th>
+                  <th style="text-align:right;">Sagre/Pro Loco</th>
+                  <th style="text-align:right;">Coop</th>
+                  <th>Portale</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(R.byRegion || []).map(br => {
+                  const pt = portalByReg[br.reg] || {};
+                  return `<tr>
+                    <td><button type="button" class="btn btn-outline btn-sm reg-pick-btn" data-reg="${esc(br.reg)}" style="font-size:10.5px; padding:1px 6px; font-weight:700;">${esc(br.reg)}</button></td>
+                    <td style="color:var(--slate-600);">${esc(pt.tipo || 'Open Data + AT Art. 26')}</td>
+                    <td style="text-align:right;">${fmtInt(br.rawRows)}</td>
+                    <td style="text-align:right; font-weight:700;">${fmtInt(br.cnt)}</td>
+                    <td style="text-align:right; font-weight:700; color:#7c3aed;">${fmtEur(br.eur)}</td>
+                    <td style="text-align:right;">${fmtInt(br.parrocchie)}</td>
+                    <td style="text-align:right;">${fmtInt(br.sagre)}</td>
+                    <td style="text-align:right;">${fmtInt(br.coop)}</td>
+                    <td>${pt.url ? `<a href="${esc(pt.url)}" target="_blank" rel="noopener" style="font-size:10.5px;">Apri ↗</a>` : '—'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">ATTI REGIONALI PG ESTRATTI</div>
+          <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtInt(m.pgGrantsRetained)}</div>
+          <div class="kpi-sub">Da ${fmtInt(m.rawRowsScanned)} righe · ${fmtEur(m.pgGrantsEur)}</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">PARROCCHIE, CHIESE &amp; ORATORI</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(m.parrocchieCnt)} atti</div>
+          <div class="kpi-sub">Totale: <strong>${fmtEur(m.parrocchieEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">SAGRE, FESTE &amp; PRO LOCO</div>
+          <div class="kpi-val" style="font-size:20px; color:#d97706;">${fmtInt(m.sagreCnt)} atti</div>
+          <div class="kpi-sub">Totale: <strong>${fmtEur(m.sagreEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">FONDAZIONI, ASSOC. &amp; COOP</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(m.fondAssocCoopCnt)} atti</div>
+          <div class="kpi-sub">Totale: <strong>${fmtEur(m.fondAssocCoopEur)}</strong></div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'parrocchie' ? 'active' : ''}" data-rs="parrocchie">Parrocchie, Chiese &amp; Oratori (${fmtInt(m.parrocchieCnt)})</button>
+          <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'sagre' ? 'active' : ''}" data-rs="sagre">Sagre, Feste &amp; Pro Loco (${fmtInt(m.sagreCnt)})</button>
+          <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'fondazioni' ? 'active' : ''}" data-rs="fondazioni">Fondazioni, Associazioni &amp; Coop (Top ${fmtInt((R.fondAssocCoop || []).length)})</button>
+          <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'recurring' ? 'active' : ''}" data-rs="recurring">Beneficiari Ricorrenti (Top 120)</button>
+        </div>
+        <input type="text" id="reg-q" class="search-input" value="${esc(st.regQ)}" placeholder="Cerca parrocchia, pro loco, sagra, cooperativa, città..." style="flex:1; min-width:200px;" />
+        <select id="reg-f-reg" class="filter-select" style="width:auto;">
+          <option value="">Tutte le Regioni (${regs.length})</option>
+          ${regs.map(rg => `<option value="${esc(rg)}" ${st.regFilter === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+        </select>
+        ${!isRec ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="reg-dir" ${st.regOnlyDirect ? 'checked' : ''} /> Solo diretti / L.R.</label>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="reg-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="reg-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${isRec ? `
+                <tr>
+                  <th>Regione</th>
+                  <th>Ente / Beneficiario Ricorrente</th>
+                  <th>Categoria</th>
+                  <th style="text-align:right;">N. Contributi</th>
+                  <th style="text-align:right;">Totale Ricevuto</th>
+                  <th>Anni</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Regione / Anno</th>
+                  <th>Beneficiario (Ente / PG)</th>
+                  <th>Categoria</th>
+                  <th style="text-align:right;">Importo</th>
+                  <th>Norma / Modalità / Oggetto</th>
+                  <th>Fonte</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (isRec ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.reg)}</strong></td>
+                  <td><strong>${esc(r.nome)}</strong>${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">CF/P.IVA: ${esc(r.cf)}</div>` : ''}</td>
+                  <td style="font-size:11px;">${esc(r.cat)}</td>
+                  <td style="text-align:right; font-weight:700;">${fmtInt(r.cnt)}</td>
+                  <td style="text-align:right; font-weight:700; color:#7c3aed;">${fmtEur(r.eur)}</td>
+                  <td style="font-size:11px;">${(r.years || []).join(', ') || '—'}</td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.reg)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${r.yr || '—'} · ${esc(r.ente)}</span></td>
+                  <td style="max-width:250px;"><strong>${esc(r.ben)}</strong>${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">CF/P.IVA: ${esc(r.cf)}</div>` : ''}</td>
+                  <td style="font-size:11px;">${esc(r.cat)}</td>
+                  <td style="text-align:right; font-weight:700; white-space:nowrap;">${r.eur > 0 ? fmtEur(r.eur) : '<em>vedi atto</em>'}</td>
+                  <td style="max-width:340px; font-size:11px; color:var(--slate-600); line-height:1.35;">
+                    ${r.isDirect ? '<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fef3c7;color:#92400e;font-weight:700;margin-right:4px;">DIRETTO / L.R.</span>' : ''}
+                    <strong>${esc(r.norma || r.mod || '')}</strong>${r.obj ? ' — ' + esc(r.obj) : ''}
+                  </td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Portale ↗</a></td>
+                </tr>
+              `).join('')) : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun contributo trovato con i filtri selezionati.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.regPage - 1) * PAGE + 1 : 0}–${Math.min(st.regPage * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="reg-prev" ${st.regPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.regPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="reg-next" ${st.regPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll('.reg-sec-btn').forEach(b => {
+      b.onclick = () => { st.regSec = b.dataset.rs; st.regPage = 1; renderRegionaliTab(body, hooks); };
+    });
+    body.querySelectorAll('.reg-pick-btn').forEach(b => {
+      b.onclick = () => { st.regFilter = b.dataset.reg; st.regPage = 1; renderRegionaliTab(body, hooks); };
+    });
+    const rq = body.querySelector('#reg-q');
+    if (rq) {
+      let tm = null;
+      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.regQ = rq.value; st.regPage = 1; renderRegionaliTab(body, hooks); }, 200); };
+    }
+    body.querySelector('#reg-f-reg').onchange = (e) => { st.regFilter = e.target.value; st.regPage = 1; renderRegionaliTab(body, hooks); };
+    const rdir = body.querySelector('#reg-dir');
+    if (rdir) rdir.onchange = (e) => { st.regOnlyDirect = e.target.checked; st.regPage = 1; renderRegionaliTab(body, hooks); };
+    body.querySelector('#reg-prev').onclick = () => { if (st.regPage > 1) { st.regPage--; renderRegionaliTab(body, hooks); } };
+    body.querySelector('#reg-next').onclick = () => { if (st.regPage < pages) { st.regPage++; renderRegionaliTab(body, hooks); } };
+    body.querySelector('#reg-csv').onclick = () => exportCsv(
+      isRec ? ['Regione', 'Beneficiario', 'Categoria', 'N. Atti', 'Totale EUR', 'Anni'] : ['Regione', 'Anno', 'Ente', 'Beneficiario', 'CF/P.IVA', 'Categoria', 'Importo EUR', 'Norma', 'Oggetto'],
+      isRec ? list.map(r => [r.reg, r.nome, r.cat, r.cnt, Math.round(r.eur), (r.years || []).join(',')]) : list.map(r => [r.reg, r.yr, r.ente, r.ben, r.cf, r.cat, Math.round(r.eur), r.norma, r.obj]),
+      `sovvenzioni_regionali_${st.regSec}.csv`
+    );
+    const rrep = body.querySelector('#reg-rep');
+    if (rrep && hooks && hooks.addToReport) {
+      rrep.onclick = () => hooks.addToReport({
+        title: `Sovvenzioni Regionali Art. 26–27 — ${st.regSec.toUpperCase()} (${fmtInt(list.length)} record)`,
+        subtitle: `Portali Open Data ufficiali & AT Art. 26–27 (${fmtInt(m.regionsCovered)}/20 Regioni Italiane) · GDPR 0-PF/0-CF16`,
+        headers: isRec ? ['Regione', 'Ente', 'Categoria', 'N. Atti', 'Totale €'] : ['Regione/Anno', 'Beneficiario', 'Categoria', 'Importo €', 'Norma / Oggetto'],
+        rows: list.slice(0, 50).map(r => isRec ? [r.reg, r.nome, r.cat, fmtInt(r.cnt), fmtEur(r.eur)] : [`${r.reg} (${r.yr || '—'})`, r.ben, r.cat, r.eur > 0 ? fmtEur(r.eur) : 'vedi atto', (r.norma || r.obj || '').slice(0, 90)]),
+      });
+    }
+  }
+
+  // ── 3. REGISTRO NAZIONALE AIUTI DI STATO (RNA MiMIT 2025–2026) ──────────────
+  function renderRnaTab(body, hooks) {
+    destroyCharts();
+    const A = window.RNA_MISURE_DATA;
+    if (!A || !A.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati Registro Nazionale Aiuti di Stato (RNA) non disponibili.</div>`;
+      return;
+    }
+    const m = A.meta;
+    const isAdHoc = st.rnaSec === 'adhoc';
+    const src = isAdHoc ? (A.adHocNamed || []) : (A.regionalRegimes || []);
+    const q = (st.rnaQ || '').trim().toLowerCase();
+    const list = src.filter(r => {
+      if (!q) return true;
+      return `${r.auth} ${r.uff} ${r.tit} ${r.car} ${r.tipo}`.toLowerCase().includes(q);
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.rnaPage > pages) st.rnaPage = 1;
+    const slice = list.slice((st.rnaPage - 1) * PAGE, st.rnaPage * PAGE);
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Registro Nazionale degli Aiuti di Stato (RNA — MiMIT, 24 mesi 2025–2026):</strong>
+        estratti dai <strong>24 archivi XML mensili ufficiali</strong> (<code>OpenData_Misura_2025_01..2026_12</code>, <a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener">rna.gov.it/open-data ↗</a>).
+        Monitora <strong>${fmtInt(m.totalMeasures)} misure</strong> attivate da <strong>${fmtInt(m.uniqueAuthorities)} autorità pubbliche</strong> (Regioni, Ministeri, Camere di Commercio, Comuni), con focus specifico sui <strong>${fmtInt(m.adHocTotal)} "Aiuti ad hoc"</strong> — cioè aiuti individuali assegnati al di fuori di un regime o bando generale.
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">MISURE RNA (2025–2026)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(m.totalMeasures)}</div>
+          <div class="kpi-sub">24 mesi XML MiMIT ufficiali</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">AIUTI "AD HOC" (FUORI BANDO)</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.adHocTotal)} misure</div>
+          <div class="kpi-sub">Assegnazioni individuali dirette</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">AUTORITÀ CONCEDENTI</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(m.uniqueAuthorities)} enti</div>
+          <div class="kpi-sub">Regioni, Ministeri, CCIAA, Comuni</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">PORTALE TRASPARENZA AIUTI</div>
+          <div class="kpi-val" style="font-size:15px; margin-top:4px;"><a href="https://www.rna.gov.it/rna/rna-trasparenza/aiuti" target="_blank" rel="noopener" style="color:#0284c7;">Cerca singola impresa ↗</a></div>
+          <div class="kpi-sub">Verifica live su RNA MiMIT</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control">
+          <button type="button" class="seg-btn rna-sec-btn ${isAdHoc ? 'active' : ''}" data-rn="adhoc">Aiuti "Ad Hoc" Fuori Regime (${fmtInt(m.adHocTotal)})</button>
+          <button type="button" class="seg-btn rna-sec-btn ${!isAdHoc ? 'active' : ''}" data-rn="regimes">Regimi Regionali &amp; Ministeriali (Top 200)</button>
+        </div>
+        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="Cerca regione, comune, ministero, titolo misura, codice CAR..." style="flex:1; min-width:220px;" />
+        <button type="button" class="btn btn-outline btn-sm" id="rna-csv">CSV</button>
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              <tr>
+                <th>Codice CAR / Data</th>
+                <th>Autorità Concedente</th>
+                <th>Tipo Misura</th>
+                <th>Titolo Misura / Intervento</th>
+                <th>Atto</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${slice.length ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>CAR ${esc(r.car)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.dt || '—')}</span></td>
+                  <td style="max-width:240px;"><strong>${esc(r.auth)}</strong>${r.uff ? `<div style="font-size:10px; color:var(--slate-500);">${esc(r.uff)}</div>` : ''}</td>
+                  <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${isAdHoc ? '#fee2e2' : '#e0f2fe'};color:${isAdHoc ? '#991b1b' : '#0369a1'};">${esc(r.tipo)}</span></td>
+                  <td style="max-width:380px; font-size:11.5px; color:var(--slate-700);">${esc(r.tit)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Norma / RNA ↗</a></td>
+                </tr>
+              `).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna misura trovata.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrate ${list.length ? (st.rnaPage - 1) * PAGE + 1 : 0}–${Math.min(st.rnaPage * PAGE, list.length)} di ${fmtInt(list.length)} misure</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="rna-prev" ${st.rnaPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.rnaPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="rna-next" ${st.rnaPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll('.rna-sec-btn').forEach(b => {
+      b.onclick = () => { st.rnaSec = b.dataset.rn; st.rnaPage = 1; renderRnaTab(body, hooks); };
+    });
+    const rq = body.querySelector('#rna-q');
+    if (rq) {
+      let tm = null;
+      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.rnaQ = rq.value; st.rnaPage = 1; renderRnaTab(body, hooks); }, 200); };
+    }
+    body.querySelector('#rna-prev').onclick = () => { if (st.rnaPage > 1) { st.rnaPage--; renderRnaTab(body, hooks); } };
+    body.querySelector('#rna-next').onclick = () => { if (st.rnaPage < pages) { st.rnaPage++; renderRnaTab(body, hooks); } };
+    body.querySelector('#rna-csv').onclick = () => exportCsv(
+      ['CAR', 'Data', 'Autorità', 'Ufficio', 'Tipo Misura', 'Titolo', 'URL'],
+      list.map(r => [r.car, r.dt, r.auth, r.uff, r.tipo, r.tit, r.url]),
+      `rna_misure_${st.rnaSec}.csv`
+    );
+  }
+
+  // ── 4. 5×1000 NAZIONALE (AGENZIA ENTRATE) & BENCHMARK TERZO SETTORE / RUNTS ─
+  function renderCinquePerMilleTab(body, hooks) {
+    destroyCharts();
+    const C = window.CINQUE_PER_MILLE_DATA;
+    if (!C || !C.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati 5×1000 nazionale non disponibili.</div>`;
+      return;
+    }
+    const m = C.meta;
+    const sec = st.c5Sec;
+    const rawList = sec === 'ldb' ? (C.ldbBenchmark || [])
+      : sec === 'reg' ? (C.regBenchmark || [])
+      : sec === 'fond' ? (C.topFondazioni || [])
+      : (C.topNational || []);
+
+    const q = (st.c5Q || '').trim().toLowerCase();
+    const list = rawList.filter(r => {
+      if (st.c5Reg && (r.reg || '') !== st.c5Reg) return false;
+      if (!q) return true;
+      return `${r.ben || r.nome} ${r.nome5 || ''} ${r.cf || r.cf5 || ''} ${r.com || r.com5 || ''} ${r.pr || r.pr5 || ''} ${r.cat || r.cat5 || ''}`.toLowerCase().includes(q);
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.c5Page > pages) st.c5Page = 1;
+    const slice = list.slice((st.c5Page - 1) * PAGE, st.c5Page * PAGE);
+    const regs = (C.byRegion || []).map(x => x.reg);
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #d97706; background:#fffbeb; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>5×1000 Nazionale (Agenzia delle Entrate, AF ${m.annoFinanziario} agg. ${esc(m.updatedSource)}) &amp; Benchmark Automatico Terzo Settore / RUNTS:</strong>
+        indicizzati tutti gli <strong>${fmtInt(m.totalEntities)} enti italiani</strong> (<strong>${fmtInt(m.totalScelte)} firme</strong>, <strong>${fmtEur(m.totalEur)}</strong> — <a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener">Agenzia delle Entrate ↗</a>).
+        Il 5×1000 misura il <em>consenso civico spontaneo</em> di fondazioni e associazioni: confrontarlo automaticamente con i contributi diretti senza gara in Legge di Bilancio o nelle Regioni evidenzia subito gli enti ad altissima dipendenza da fondi discrezionali rispetto al seguito reale (con link diretto alla scheda <strong>RUNTS</strong> del Ministero del Lavoro).
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">ENTI AMMESSI 5×1000 ITALIA</div>
+          <div class="kpi-val" style="font-size:20px; color:#d97706;">${fmtInt(m.totalEntities)}</div>
+          <div class="kpi-sub">${fmtInt(m.totalScelte)} firme · ${fmtEur(m.totalEur)}</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">TEST MANOVRA VS 5×1000</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.ldbMatched)} enti</div>
+          <div class="kpi-sub">Rapporto automatico Contributo / 5×1000</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">TEST REGIONALI VS 5×1000</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(m.regMatched)} enti</div>
+          <div class="kpi-sub">Incrociati su CF con Art. 26 Regionali</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">REGISTRO TERZO SETTORE (RUNTS)</div>
+          <div class="kpi-val" style="font-size:15px; margin-top:4px;"><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" style="color:#0284c7;">Ricerca ufficiale RUNTS ↗</a></div>
+          <div class="kpi-sub">Bilanci, statuti e organi sociali ETS</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn c5-sec-btn ${sec === 'ldb' ? 'active' : ''}" data-c5="ldb">Benchmark Manovra vs 5×1000 (${fmtInt(m.ldbMatched)})</button>
+          <button type="button" class="seg-btn c5-sec-btn ${sec === 'reg' ? 'active' : ''}" data-c5="reg">Benchmark Regionali vs 5×1000 (${fmtInt(m.regMatched)})</button>
+          <button type="button" class="seg-btn c5-sec-btn ${sec === 'fond' ? 'active' : ''}" data-c5="fond">Top 120 Fondazioni 5×1000</button>
+          <button type="button" class="seg-btn c5-sec-btn ${sec === 'top' ? 'active' : ''}" data-c5="top">Top 200 Nazionale 5×1000</button>
+        </div>
+        <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="Cerca fondazione, associazione, CF, città..." style="flex:1; min-width:200px;" />
+        ${(sec === 'top' || sec === 'fond') ? `
+          <select id="c5-reg" class="filter-select" style="width:auto;">
+            <option value="">Tutte le Regioni</option>
+            ${regs.map(rg => `<option value="${esc(rg)}" ${st.c5Reg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+          </select>
+        ` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="c5-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="c5-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${sec === 'ldb' ? `
+                <tr>
+                  <th>Ente / Fondazione in Manovra</th>
+                  <th>Commi (2019–2026)</th>
+                  <th style="text-align:right;">Stanziamento Manovra</th>
+                  <th style="text-align:right;">5×1000 Ufficiale (€)</th>
+                  <th style="text-align:right;">N. Firme 5×1000</th>
+                  <th style="text-align:right;">Rapporto Manovra / 5×1000</th>
+                  <th>Verifica RUNTS</th>
+                </tr>
+              ` : sec === 'reg' ? `
+                <tr>
+                  <th>Ente / Associazione (Art. 26 Reg.)</th>
+                  <th>Regione / Categoria</th>
+                  <th style="text-align:right;">Contributi Regionali</th>
+                  <th style="text-align:right;">5×1000 Ufficiale (€)</th>
+                  <th style="text-align:right;">N. Firme 5×1000</th>
+                  <th style="text-align:right;">Rapporto Reg. / 5×1000</th>
+                  <th>RUNTS</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Ente Beneficiario 5×1000</th>
+                  <th>Regione / Comune</th>
+                  <th>Categoria</th>
+                  <th style="text-align:right;">N. Firme (Scelte)</th>
+                  <th style="text-align:right;">Importo 5×1000</th>
+                  <th>RUNTS</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (sec === 'ldb' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.ben)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: ${esc(r.cf5)} · ${esc(r.com5)} (${esc(r.pr5)})</div></td>
+                  <td style="font-size:11px;">${esc((r.commi || []).join(', '))}</td>
+                  <td style="text-align:right; font-weight:700;">${fmtEur(r.ldbTotEur)}</td>
+                  <td style="text-align:right; font-weight:700; color:#0284c7;">${fmtEur(r.eur5)}</td>
+                  <td style="text-align:right;"><strong>${fmtInt(r.scelte5)}</strong> firme</td>
+                  <td style="text-align:right; font-weight:800; color:${r.ratioLdbTo5 >= 100 ? '#dc2626' : r.ratioLdbTo5 >= 10 ? '#b45309' : '#0f766e'};">${r.ratioLdbTo5 != null ? fmtDec(r.ratioLdbTo5, 1) + '×' : '—'}</td>
+                  <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
+                </tr>
+              `).join('') : sec === 'reg' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.ben)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: ${esc(r.cf5)}</div></td>
+                  <td style="font-size:11px;"><strong>${esc(r.reg)}</strong><br/><span style="color:var(--slate-500);">${esc(r.cat)}</span></td>
+                  <td style="text-align:right; font-weight:700;">${fmtEur(r.regEur)} (${r.regCnt} atti)</td>
+                  <td style="text-align:right; font-weight:700; color:#0284c7;">${fmtEur(r.eur5)}</td>
+                  <td style="text-align:right;">${fmtInt(r.scelte5)} firme</td>
+                  <td style="text-align:right; font-weight:800; color:${r.ratioRegTo5 >= 50 ? '#dc2626' : '#b45309'};">${fmtDec(r.ratioRegTo5, 1)}×</td>
+                  <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: ${esc(r.cf)}</div></td>
+                  <td style="font-size:11px;"><strong>${esc(r.reg)}</strong><br/><span style="color:var(--slate-500);">${esc(r.com)} (${esc(r.pr)})</span></td>
+                  <td style="font-size:11px;">${esc(r.cat)}</td>
+                  <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}</td>
+                  <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}</td>
+                  <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
+                </tr>
+              `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun ente trovato.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.c5Page - 1) * PAGE + 1 : 0}–${Math.min(st.c5Page * PAGE, list.length)} di ${fmtInt(list.length)} enti</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="c5-prev" ${st.c5Page <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.c5Page} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="c5-next" ${st.c5Page >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll('.c5-sec-btn').forEach(b => {
+      b.onclick = () => { st.c5Sec = b.dataset.c5; st.c5Page = 1; renderCinquePerMilleTab(body, hooks); };
+    });
+    const qIn = body.querySelector('#c5-q');
+    if (qIn) {
+      let tm = null;
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.c5Q = qIn.value; st.c5Page = 1; renderCinquePerMilleTab(body, hooks); }, 200); };
+    }
+    const rSel = body.querySelector('#c5-reg');
+    if (rSel) rSel.onchange = (e) => { st.c5Reg = e.target.value; st.c5Page = 1; renderCinquePerMilleTab(body, hooks); };
+    body.querySelector('#c5-prev').onclick = () => { if (st.c5Page > 1) { st.c5Page--; renderCinquePerMilleTab(body, hooks); } };
+    body.querySelector('#c5-next').onclick = () => { if (st.c5Page < pages) { st.c5Page++; renderCinquePerMilleTab(body, hooks); } };
+    body.querySelector('#c5-csv').onclick = () => exportCsv(
+      sec === 'ldb' ? ['Ente', 'CF', 'Commi', 'Manovra EUR', '5x1000 EUR', 'Firme 5x1000', 'Rapporto x'] : ['Ente', 'CF', 'Regione', 'Comune', 'Firme', 'Importo 5x1000 EUR'],
+      sec === 'ldb' ? list.map(r => [r.ben, r.cf5, (r.commi || []).join(', '), Math.round(r.ldbTotEur), Math.round(r.eur5), r.scelte5, r.ratioLdbTo5 ?? '']) : list.map(r => [r.nome || r.ben, r.cf || r.cf5, r.reg || '', r.com || '', r.scelte || r.scelte5, Math.round(r.eur || r.eur5)]),
+      `cinque_per_mille_${sec}.csv`
+    );
+    const repBtn = body.querySelector('#c5-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: '5×1000 & TERZO SETTORE',
+        title: `Benchmark 5×1000 Nazionale (${sec.toUpperCase()}) — ${fmtInt(list.length)} enti`,
+        subtitle: `Fonte Agenzia delle Entrate AF ${m.annoFinanziario} (${fmtInt(m.totalEntities)} enti, ${fmtEur(m.totalEur)})`,
+        headers: sec === 'ldb' ? ['Ente', 'Commi', 'Manovra €', '5×1000 €', 'Firme', 'Rapporto'] : ['Ente', 'Regione', 'Firme', 'Importo 5×1000 €'],
+        rows: list.slice(0, 50).map(r => sec === 'ldb' ? [r.ben, (r.commi || []).join(', '), fmtEur(r.ldbTotEur), fmtEur(r.eur5), fmtInt(r.scelte5), r.ratioLdbTo5 != null ? fmtDec(r.ratioLdbTo5, 1) + '×' : '—'] : [r.nome || r.ben, r.reg || '', fmtInt(r.scelte || r.scelte5), fmtEur(r.eur || r.eur5)]),
+      });
+    }
+  }
+
+  // ── 5. SCIOGLIMENTI ART. 143 TUEL (MAFIA) × OSL + AMMINISTRATORI REGIONALI ─
+  function renderMafiaAmmTab(body, hooks) {
+    destroyCharts();
+    const M = window.MAFIA_TUEL_AMM_DATA;
+    if (!M || !M.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati Art. 143 TUEL e Amministratori Regionali non disponibili.</div>`;
+      return;
+    }
+    const m = M.meta;
+    const sec = st.m143Sec;
+    const rawList = sec === 'comuni' ? (M.comuni143 || [])
+      : sec === 'active' ? (M.activeCommissions || [])
+      : (M.regAdmins || []);
+
+    const q = (st.m143Q || '').trim().toLowerCase();
+    const list = rawList.filter(r => {
+      if (st.m143Reg && (r.reg || '') !== st.m143Reg) return false;
+      if (sec === 'comuni' && st.m143OnlyRepeat && r.cnt < 2) return false;
+      if (sec === 'comuni' && st.m143OnlyOsl && !r.isOsl) return false;
+      if (!q) return true;
+      return `${r.comune || r.nome} ${r.reg || ''} ${r.prov || r.pr || ''} ${r.carica || ''} ${r.partito || ''} ${r.incarico || ''} ${(r.years || []).join(' ')}`.toLowerCase().includes(q);
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.m143Page > pages) st.m143Page = 1;
+    const slice = list.slice((st.m143Page - 1) * PAGE, st.m143Page * PAGE);
+    const regs = sec === 'regadm' ? (M.regByRegion || []).map(x => x[0]) : (M.byRegion143 || []).map(x => x[0]);
+    const oslPct = m.uniqueComuni143 ? (m.oslOverlap143 / m.uniqueComuni143 * 100) : 0;
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #dc2626; background:#fef2f2; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Scioglimenti Comuni per Infiltrazione Mafiosa (Art. 143 TUEL, 1991–2026) × Dissesto OSL + Anagrafe Amministratori Regionali (Viminale DAIT ${esc(m.daitUpdated)}):</strong>
+        incrocio storico di tutti i <strong>${fmtInt(m.totalDecrees143)} decreti DPR</strong> su <strong>${fmtInt(m.uniqueComuni143)} Comuni</strong> con i bilanci SIOPE, le gestioni commissariali attive (<strong>${fmtInt(m.activeExtraordinaryComuni)} Comuni</strong>, di cui <strong>${fmtInt(m.activeArt143Comuni)} Commissioni Straordinarie art. 143</strong>) e il dissesto finanziario OSL.
+        <strong>Evidenza statistica:</strong> ben <strong>${fmtInt(m.oslOverlap143)} su ${fmtInt(m.uniqueComuni143)} Comuni (${fmtDec(oslPct, 1)}%)</strong> sciolti ex art. 143 sono anche in <strong>dissesto OSL</strong> (rispetto al <code>3,6%</code> della media nazionale — <strong>7,5× più frequente</strong>).
+        Include inoltre l'anagrafe completa degli <strong>${fmtInt(m.regAdminsCount)} Amministratori Regionali in carica</strong> (Presidenti, Assessori e Consiglieri, più ${fmtInt(m.provAdminsCount)} Provinciali e ${fmtInt(m.metroAdminsCount)} Metropolitani — <strong>0 CF16</strong>).
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">DECRETATI ART. 143 (1991–2026)</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.totalDecrees143)} decreti</div>
+          <div class="kpi-sub">${fmtInt(m.uniqueComuni143)} Comuni (${fmtInt(m.repeatComuni143)} recidivi ≥2×)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">INCROCIO ART. 143 × DISSESTO OSL</div>
+          <div class="kpi-val" style="font-size:20px; color:#991b1b;">${fmtInt(m.oslOverlap143)} (${fmtDec(oslPct, 1)}%)</div>
+          <div class="kpi-sub">Media nazionale OSL: 3,6% (7,5×)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">COMMISSIONI ATTIVE (24/08/2026)</div>
+          <div class="kpi-val" style="font-size:20px; color:#b45309;">${fmtInt(m.activeArt143Comuni)} art. 143</div>
+          <div class="kpi-sub">Su ${fmtInt(m.activeExtraordinaryComuni)} organi straordinari DAIT</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">AMMINISTRATORI REGIONALI DAIT</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(m.regAdminsCount)} cariche</div>
+          <div class="kpi-sub">20 Regioni · Agg. ${esc(m.daitUpdated)}</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:12px; margin-bottom:12px;">
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Decreti di Scioglimento Art. 143 TUEL per Regione (1991–2026)</div>
+          <div style="height:190px;"><canvas id="m143-ch-reg"></canvas></div>
+        </div>
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Andamento per Decennio degli Scioglimenti Art. 143 TUEL</div>
+          <div style="height:190px;"><canvas id="m143-ch-dec"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'comuni' ? 'active' : ''}" data-ms="comuni">Comuni Art. 143 TUEL (${fmtInt(m.uniqueComuni143)})</button>
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'active' ? 'active' : ''}" data-ms="active">Commissariamenti Attivi DAIT (${fmtInt(m.activeExtraordinaryComuni)})</button>
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'regadm' ? 'active' : ''}" data-ms="regadm">Amministratori Regionali in Carica (${fmtInt(m.regAdminsCount)})</button>
+        </div>
+        <input type="text" id="m143-q" class="search-input" value="${esc(st.m143Q)}" placeholder="${sec === 'regadm' ? 'Cerca consigliere, assessore, partito, regione...' : 'Cerca comune, provincia, anno...'}" style="flex:1; min-width:200px;" />
+        ${sec !== 'active' ? `
+          <select id="m143-reg" class="filter-select" style="width:auto;">
+            <option value="">Tutte le Regioni</option>
+            ${regs.map(rg => `<option value="${esc(rg)}" ${st.m143Reg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+          </select>
+        ` : ''}
+        ${sec === 'comuni' ? `
+          <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="m143-rep" ${st.m143OnlyRepeat ? 'checked' : ''} /> Solo recidivi (≥2×)</label>
+          <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="m143-osl" ${st.m143OnlyOsl ? 'checked' : ''} /> Anche Dissesto OSL (${m.oslOverlap143})</label>
+        ` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="m143-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="m143-addrep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${sec === 'comuni' ? `
+                <tr>
+                  <th>Comune &amp; Provincia</th>
+                  <th>Regione</th>
+                  <th style="text-align:right;">Abitanti</th>
+                  <th style="text-align:center;">N. Scioglimenti</th>
+                  <th>Anni Decreti DPR</th>
+                  <th>Stato / Incroci</th>
+                  <th>Scheda Bilancio</th>
+                </tr>
+              ` : sec === 'active' ? `
+                <tr>
+                  <th>Comune (Prov.)</th>
+                  <th>Organo Straordinario (DAIT)</th>
+                  <th style="text-align:center;">Componenti</th>
+                  <th>Data Insediamento</th>
+                  <th>Tipologia</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Regione</th>
+                  <th>Amministratore Regionale</th>
+                  <th>Carica Istituzionale</th>
+                  <th>Partito / Lista (DAIT)</th>
+                  <th>Elezione</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (sec === 'comuni' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.comune)}</strong> <span style="font-size:10.5px; color:var(--slate-500);">(${esc(r.prov)})</span></td>
+                  <td style="font-size:11px;">${esc(r.reg)}</td>
+                  <td style="text-align:right;">${r.pop ? fmtInt(r.pop) : '—'}</td>
+                  <td style="text-align:center; font-weight:800; color:${r.cnt >= 3 ? '#991b1b' : r.cnt === 2 ? '#dc2626' : '#b45309'};">${r.cnt}×</td>
+                  <td style="font-size:11px; font-weight:600;">${(r.years || []).join(', ')}</td>
+                  <td style="white-space:nowrap;">
+                    ${r.activeArt143 ? '<span style="padding:1px 6px;border-radius:4px;font-size:10px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:4px;">ATTIVO 2026</span>' : ''}
+                    ${r.isOsl ? '<span style="padding:1px 6px;border-radius:4px;font-size:10px;background:#fef3c7;color:#92400e;font-weight:700;">DISSESTO OSL</span>' : ''}
+                    ${(!r.activeArt143 && !r.isOsl) ? '<span style="color:var(--slate-400); font-size:11px;">Storico</span>' : ''}
+                  </td>
+                  <td>
+                    ${r.id && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm m143-open-com" data-cid="${esc(r.id)}" style="font-size:10.5px; padding:2px 7px;">Bilancio SIOPE →</button>` : '—'}
+                  </td>
+                </tr>
+              `).join('') : sec === 'active' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.comune)}</strong> (${esc(r.pr)})</td>
+                  <td>${esc(r.carica)}</td>
+                  <td style="text-align:center; font-weight:700;">${r.nMembers}</td>
+                  <td>${esc(r.dtNom || '—')}</td>
+                  <td>${r.isArt143 ? '<span style="padding:2px 6px;border-radius:4px;font-size:10px;background:#fee2e2;color:#991b1b;font-weight:700;">Commissione Straordinaria (art. 143)</span>' : '<span style="padding:2px 6px;border-radius:4px;font-size:10px;background:#f1f5f9;color:#475569;">Commissario Prefettizio / Straord.</span>'}</td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.reg)}</strong></td>
+                  <td><strong>${esc(r.nome)}</strong></td>
+                  <td style="font-size:11.5px;">${esc(r.carica)}${r.incarico ? ` · <span style="color:var(--slate-500);">${esc(r.incarico)}</span>` : ''}</td>
+                  <td style="font-size:11px; color:var(--slate-700);">${esc(r.partito || '—')}</td>
+                  <td style="white-space:nowrap; font-size:11px;">${esc(r.dtEl || '—')}</td>
+                </tr>
+              `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun record trovato.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.m143Page - 1) * PAGE + 1 : 0}–${Math.min(st.m143Page * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="m143-prev" ${st.m143Page <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.m143Page} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="m143-next" ${st.m143Page >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Charts
+    const rEl = body.querySelector('#m143-ch-reg');
+    if (rEl && window.Chart) {
+      const br = (M.byRegion143 || []).slice(0, 8);
+      st.charts.m143Reg = new window.Chart(rEl, {
+        type: 'bar',
+        data: { labels: br.map(x => x[0]), datasets: [{ label: 'Decreti Art. 143', data: br.map(x => x[1]), backgroundColor: '#dc2626', borderRadius: 4 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } },
+      });
+    }
+    const dEl = body.querySelector('#m143-ch-dec');
+    if (dEl && window.Chart) {
+      const bd = M.byDecade143 || [];
+      st.charts.m143Dec = new window.Chart(dEl, {
+        type: 'bar',
+        data: { labels: bd.map(x => x[0]), datasets: [{ label: 'Decreti Art. 143', data: bd.map(x => x[1]), backgroundColor: '#b45309', borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } } },
+      });
+    }
+
+    body.querySelectorAll('.m143-sec-btn').forEach(b => {
+      b.onclick = () => { st.m143Sec = b.dataset.ms; st.m143Reg = ''; st.m143Page = 1; renderMafiaAmmTab(body, hooks); };
+    });
+    const qIn = body.querySelector('#m143-q');
+    if (qIn) {
+      let tm = null;
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.m143Q = qIn.value; st.m143Page = 1; renderMafiaAmmTab(body, hooks); }, 200); };
+    }
+    const rSel = body.querySelector('#m143-reg');
+    if (rSel) rSel.onchange = (e) => { st.m143Reg = e.target.value; st.m143Page = 1; renderMafiaAmmTab(body, hooks); };
+    const chkR = body.querySelector('#m143-rep');
+    if (chkR) chkR.onchange = (e) => { st.m143OnlyRepeat = e.target.checked; st.m143Page = 1; renderMafiaAmmTab(body, hooks); };
+    const chkO = body.querySelector('#m143-osl');
+    if (chkO) chkO.onchange = (e) => { st.m143OnlyOsl = e.target.checked; st.m143Page = 1; renderMafiaAmmTab(body, hooks); };
+    body.querySelector('#m143-prev').onclick = () => { if (st.m143Page > 1) { st.m143Page--; renderMafiaAmmTab(body, hooks); } };
+    body.querySelector('#m143-next').onclick = () => { if (st.m143Page < pages) { st.m143Page++; renderMafiaAmmTab(body, hooks); } };
+    body.querySelectorAll('.m143-open-com').forEach(b => {
+      b.onclick = () => hooks && hooks.openDrawerById && hooks.openDrawerById(b.dataset.cid);
+    });
+    body.querySelector('#m143-csv').onclick = () => exportCsv(
+      sec === 'comuni' ? ['Comune', 'Provincia', 'Regione', 'Abitanti', 'N. Scioglimenti', 'Anni', 'Attivo 2026', 'Dissesto OSL'] : sec === 'active' ? ['Comune', 'Prov', 'Carica', 'Componenti', 'Data', 'Art.143'] : ['Regione', 'Nome', 'Carica', 'Incarico', 'Partito', 'Elezione'],
+      sec === 'comuni' ? list.map(r => [r.comune, r.prov, r.reg, r.pop, r.cnt, (r.years || []).join(','), r.activeArt143 ? 'SI' : 'NO', r.isOsl ? 'SI' : 'NO']) : sec === 'active' ? list.map(r => [r.comune, r.pr, r.carica, r.nMembers, r.dtNom, r.isArt143 ? 'SI' : 'NO']) : list.map(r => [r.reg, r.nome, r.carica, r.incarico, r.partito, r.dtEl]),
+      `art143_amministratori_${sec}.csv`
+    );
+    const repBtn = body.querySelector('#m143-addrep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: 'ART. 143 TUEL & VIMINALE DAIT',
+        title: sec === 'comuni' ? `Comuni Sciolti Art. 143 TUEL × Dissesto OSL (${fmtInt(list.length)} enti)` : sec === 'active' ? `Organi Straordinari di Governo Attivi (${fmtInt(list.length)})` : `Amministratori Regionali in Carica (${fmtInt(list.length)})`,
+        subtitle: `Fonte Ministero dell'Interno DAIT (${m.daitUpdated}) & Archivio Decreti DPR 1991–2026`,
+        headers: sec === 'comuni' ? ['Comune (Prov)', 'Regione', 'N.', 'Anni', 'OSL'] : sec === 'active' ? ['Comune', 'Organo', 'Comp.', 'Data'] : ['Regione', 'Nome', 'Carica', 'Partito'],
+        rows: list.slice(0, 50).map(r => sec === 'comuni' ? [`${r.comune} (${r.prov})`, r.reg, `${r.cnt}×`, (r.years || []).join(', '), r.isOsl ? 'SI' : '—'] : sec === 'active' ? [`${r.comune} (${r.pr})`, r.carica, r.nMembers, r.dtNom] : [r.reg, r.nome, r.carica, r.partito]),
+      });
+    }
+  }
+
+  // ── 6. AGCM ANTITRUST (CARTELLI & GARE TRUCCATE) + CORTE DEI CONTI ──────────
+  function renderAgcmCdcTab(body, hooks) {
+    destroyCharts();
+    const G = window.AGCM_CDC_DATA;
+    if (!G || !G.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati AGCM Antitrust &amp; Corte dei Conti non disponibili.</div>`;
+      return;
+    }
+    const m = G.meta;
+    const isEnt = st.agcmSec === 'entities';
+    const src = isEnt ? (G.entityCross || []) : (G.cases || []);
+    const q = (st.agcmQ || '').trim().toLowerCase();
+    const list = src.filter(r => {
+      if (!isEnt && st.agcmOnlyProc && !r.isProc) return false;
+      if (q) {
+        const hay = isEnt
+          ? `${r.nome} ${r.cf || ''} ${(r.casesRif || []).join(' ')} ${(r.donFams || []).join(' ')}`.toLowerCase()
+          : `${r.rif} ${r.caso} ${r.fs} ${r.date} ${(r.entities || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.agcmPage > pages) st.agcmPage = 1;
+    const slice = list.slice((st.agcmPage - 1) * PAGE, st.agcmPage * PAGE);
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #dc2626; background:#fef2f2; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Sanzioni Antitrust AGCM (Cartelli &amp; Abusi 2010–2026) × 6M Appalti ANAC + Corte dei Conti:</strong>
+        estratti tutti i <strong>${fmtInt(m.totalCases)} provvedimenti sanzionatori</strong> dalla banca dati ufficiale AGCM (<strong>${fmtEur(m.totalSanzEur)}</strong> di multe, di cui <strong>${fmtInt(m.procCases)} casi su gare, Consip, sanità e servizi pubblici</strong>), incrociando i gruppi societari sanzionati con i <strong>6 milioni di appalti ANAC 2017–2026</strong>, le <strong>Donazioni ai Partiti</strong> e il <strong>Registro Lobbying Camera</strong>.
+        <a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener" style="margin-left:6px;">Banca Dati AGCM ↗</a>
+        · <a href="${esc(m.cdcPortalUrl)}" target="_blank" rel="noopener">Banca Dati Sentenze Corte dei Conti (Danno Erariale) ↗</a>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">SANZIONI ANTITRUST AGCM (2010–26)</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtEur(m.totalSanzEur)}</div>
+          <div class="kpi-sub">${fmtInt(m.totalCases)} provvedimenti · ${fmtInt(m.procCases)} su gare/servizi PA</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">GRUPPI SANZIONATI × 6M ANAC</div>
+          <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtInt(m.entitiesWithAnac)} / ${fmtInt(m.entitiesTracked)}</div>
+          <div class="kpi-sub">Contratti pubblici 17–26: <strong>${fmtEur(m.entitiesAnacEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">ANCHE LOBBY CAMERA / DONATORI</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(m.entitiesWithLobby)} Lobby · ${fmtInt(m.entitiesWithDon)} Don.</div>
+          <div class="kpi-sub">Sovrapposizione con Registro Camera &amp; L. 3/2019</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">CORTE DEI CONTI (DANNO ERARIALE)</div>
+          <div class="kpi-val" style="font-size:17px; color:#0f766e;"><a href="${esc(m.cdcPortalUrl)}" target="_blank" rel="noopener" style="color:inherit;">Banca Dati ↗</a></div>
+          <div class="kpi-sub">Ricerca sentenze per Comune, ente o impresa</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Sanzioni Antitrust AGCM per Anno (2010–2026, Mln €)</div>
+        <div style="height:175px;"><canvas id="agcm-ch-yr"></canvas></div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control">
+          <button type="button" class="seg-btn agcm-sec-btn ${isEnt ? 'active' : ''}" data-as="entities">Gruppi Sanzionati × 6M ANAC (${fmtInt(m.entitiesTracked)})</button>
+          <button type="button" class="seg-btn agcm-sec-btn ${!isEnt ? 'active' : ''}" data-as="cases">Tutti i Provvedimenti AGCM (${fmtInt(m.totalCases)})</button>
+        </div>
+        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="Cerca società, codice caso (es. I808, Consip, sanità, Hera, Enel)..." style="flex:1; min-width:210px;" />
+        ${!isEnt ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="agcm-proc" ${st.agcmOnlyProc ? 'checked' : ''} /> Solo gare/appalti/PA (${fmtInt(m.procCases)})</label>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="agcm-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="agcm-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${isEnt ? `
+                <tr>
+                  <th>Gruppo / Società PG Sanzionata AGCM</th>
+                  <th>Casi AGCM</th>
+                  <th style="text-align:right;">Multe AGCM</th>
+                  <th style="text-align:right;">Appalti ANAC (17–26)</th>
+                  <th style="text-align:right;">CIG / Enti PA</th>
+                  <th style="text-align:right;">% 1 Off.</th>
+                  <th>Politica / Azioni</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Rif / Data</th>
+                  <th>Procedimento &amp; Fattispecie AGCM</th>
+                  <th>Gruppi PG Rilevati</th>
+                  <th style="text-align:right;">Sanzione (€)</th>
+                  <th>Scheda Ufficiale</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (isEnt ? slice.map(r => `
+                <tr>
+                  <td>
+                    <strong>${esc(r.nome)}</strong>
+                    ${r.isLobby ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dcfce7;color:#166534;font-weight:700;">LOBBY CAMERA</span>' : ''}
+                    ${r.donEur > 0 ? ` <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dbeafe;color:#1d4ed8;font-weight:700;">DONATORE ${fmtEur(r.donEur)}</span>` : ''}
+                    ${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">P.IVA: ${esc(r.cf)}</div>` : ''}
+                  </td>
+                  <td style="font-size:11px;"><strong>${(r.casesRif || []).join(', ')}</strong> (${r.casesCnt})</td>
+                  <td style="text-align:right; font-weight:700; color:#dc2626; white-space:nowrap;">${fmtEur(r.totSanzEur)}</td>
+                  <td style="text-align:right; font-weight:800; color:${r.anacEur >= 1e9 ? '#991b1b' : '#0f766e'}; white-space:nowrap;">${r.anacCnt ? fmtEur(r.anacEur) : '—'}</td>
+                  <td style="text-align:right; white-space:nowrap;">${r.anacCnt ? `${fmtInt(r.anacCnt)} CIG · ${fmtInt(r.anacEnts)} PA` : '—'}</td>
+                  <td style="text-align:right; font-weight:700;">${r.sbPct != null ? fmtDec(r.sbPct, 1) + '%' : '—'}</td>
+                  <td style="white-space:nowrap;">
+                    ${r.anacCnt && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm agcm-cig-btn" data-q="${esc(r.cf || r.nome.split(' ')[0])}" style="font-size:10.5px; padding:2px 7px;">Cerca CIG →</button>` : '—'}
+                  </td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.rif)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.date || String(r.yr))}</span></td>
+                  <td style="max-width:420px;">
+                    ${r.isProc ? '<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:4px;">GARE / PA</span>' : ''}
+                    <strong>${esc(r.caso)}</strong>
+                    <div style="font-size:10.5px; color:var(--slate-500);">${esc(r.fs)}</div>
+                  </td>
+                  <td style="font-size:11px; max-width:220px;">${(r.entities || []).length ? (r.entities || []).map(e => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 5px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(e)}</span>`).join('') : '—'}</td>
+                  <td style="text-align:right; font-weight:700; color:#dc2626; white-space:nowrap;">${fmtEur(r.sanzEur)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">AGCM ↗</a></td>
+                </tr>
+              `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun risultato con i filtri correnti.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.agcmPage - 1) * PAGE + 1 : 0}–${Math.min(st.agcmPage * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="agcm-prev" ${st.agcmPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.agcmPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="agcm-next" ${st.agcmPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const chEl = body.querySelector('#agcm-ch-yr');
+    if (chEl && window.Chart) {
+      const by = G.byYear || [];
+      st.charts.agcmYr = new window.Chart(chEl, {
+        type: 'bar',
+        data: { labels: by.map(x => String(x.yr)), datasets: [{ label: 'Sanzioni AGCM (€ M)', data: by.map(x => +(x.sanzEur / 1e6).toFixed(1)), backgroundColor: '#dc2626', borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } } },
+      });
+    }
+    body.querySelectorAll('.agcm-sec-btn').forEach(b => {
+      b.onclick = () => { st.agcmSec = b.dataset.as; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    });
+    const aq = body.querySelector('#agcm-q');
+    if (aq) {
+      let tm = null;
+      aq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.agcmQ = aq.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); }, 200); };
+    }
+    const ap = body.querySelector('#agcm-proc');
+    if (ap) ap.onchange = (e) => { st.agcmOnlyProc = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    body.querySelector('#agcm-prev').onclick = () => { if (st.agcmPage > 1) { st.agcmPage--; renderAgcmCdcTab(body, hooks); } };
+    body.querySelector('#agcm-next').onclick = () => { if (st.agcmPage < pages) { st.agcmPage++; renderAgcmCdcTab(body, hooks); } };
+    body.querySelectorAll('.agcm-cig-btn').forEach(b => {
+      b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.q);
+    });
+    body.querySelector('#agcm-csv').onclick = () => exportCsv(
+      isEnt ? ['Gruppo PG', 'P.IVA', 'Casi AGCM', 'Multe EUR', 'Appalti ANAC EUR', 'CIG', 'Donazioni EUR', 'Lobby'] : ['Rif', 'Data', 'Caso', 'Fattispecie', 'Gare/PA', 'Sanzione EUR'],
+      isEnt ? list.map(r => [r.nome, r.cf, (r.casesRif || []).join(' '), r.totSanzEur, r.anacEur, r.anacCnt, r.donEur, r.isLobby ? 'SI' : 'NO']) : list.map(r => [r.rif, r.date, r.caso, r.fs, r.isProc ? 'SI' : 'NO', r.sanzEur]),
+      `agcm_antitrust_${st.agcmSec}.csv`
+    );
+    const repBtn = body.querySelector('#agcm-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: 'AGCM ANTITRUST × 6M ANAC',
+        title: `Sanzioni Antitrust AGCM (2010–2026) × Appalti Pubblici ANAC (${fmtInt(list.length)} record)`,
+        subtitle: `Banca Dati ufficiale AGCM · Totale sanzioni ${fmtEur(m.totalSanzEur)} · GDPR 0-CF16`,
+        headers: isEnt ? ['Gruppo PG', 'Casi', 'Multe AGCM', 'Appalti ANAC', 'Lobby/Don'] : ['Rif / Data', 'Caso AGCM', 'Fattispecie', 'Sanzione'],
+        rows: list.slice(0, 50).map(r => isEnt ? [r.nome, (r.casesRif || []).join(', '), fmtEur(r.totSanzEur), r.anacCnt ? fmtEur(r.anacEur) : '—', `${r.isLobby ? 'Lobby ' : ''}${r.donEur ? fmtEur(r.donEur) : ''}` || '—'] : [`${r.rif} (${r.yr})`, r.caso.slice(0, 85), r.fs, fmtEur(r.sanzEur)]),
+      });
+    }
+  }
+
+  // ── 7. PAC AGRICOLTURA (FEASR NAZIONALE) & DEMANIO MARITTIMO / CONCESSIONI ──
+  function renderAgeaDemanioTab(body, hooks) {
+    destroyCharts();
+    const AD = window.AGEA_DEMANIO_DATA;
+    if (!AD || !AD.feasr) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati PAC Agricoltura FEASR &amp; Demanio non disponibili.</div>`;
+      return;
+    }
+    const F = AD.feasr;
+    const DM = AD.demanio || {};
+    const sec = st.pacSec;
+    const isDem = sec === 'demanio';
+    const src = sec === 'priv' ? (F.topPriv || []) : sec === 'pub' ? (F.topPub || []) : sec === 'eccl' ? (F.eccl || []) : (DM.records || []);
+    const q = (st.pacQ || '').trim().toLowerCase();
+    const list = src.filter(r => {
+      if (st.pacReg && r.reg !== st.pacReg) return false;
+      if (q) {
+        const hay = `${r.nome || ''} ${r.cf || ''} ${r.reg || ''} ${r.comune || ''} ${r.forma || ''} ${r.tipo || ''} ${r.sample || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.pacPage > pages) st.pacPage = 1;
+    const slice = list.slice((st.pacPage - 1) * PAGE, st.pacPage * PAGE);
+    const regs = sortedUnique(src.map(x => x.reg));
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #059669; background:#ecfdf5; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Sussidi Agricoli UE (FEASR / PSR Nazionale, agg. ${esc(F.asOf)}) &amp; Concessioni Demaniali Marittime / Balneari / Acque:</strong>
+        analizzati <strong>${fmtInt(F.totProjects)} progetti PSR/FEASR</strong> su tutta Italia (<strong>${fmtEur(F.totFinEur)}</strong>), estraendo <strong>${fmtInt(F.pgProjects)} progetti a Persone Giuridiche</strong> (<strong>${fmtEur(F.pgFinEur)}</strong> su ${fmtInt(F.pgUniqueBens)} società, cooperative, consorzi, enti pubblici ed ecclesiastici · <strong>0 persone fisiche / 0 CF16</strong>), più <strong>${fmtInt(DM.totalRecords)} concessioni demaniali / balneari / porti e acque</strong> con canoni esatti ove disponibili.
+        <a href="${esc(AD.meta.feasrUrl)}" target="_blank" rel="noopener" style="margin-left:6px;">OpenCoesione FEASR ↗</a>
+        · <a href="${esc(DM.mitSidUrl)}" target="_blank" rel="noopener">MIT SID Demanio ↗</a>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">FEASR / PSR NAZIONALE (20 REG.)</div>
+          <div class="kpi-val" style="font-size:20px; color:#059669;">${fmtEur(F.totFinEur)}</div>
+          <div class="kpi-sub">${fmtInt(F.totProjects)} progetti · Pagati ${fmtEur(F.totPagEur)}</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">BENEFICIARI PG (COOP / SOC. / PA)</div>
+          <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtEur(F.pgFinEur)}</div>
+          <div class="kpi-sub">${fmtInt(F.pgProjects)} prog. su ${fmtInt(F.pgUniqueBens)} enti PG (0 PF)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">ENTI ECCLESIASTICI IN FEASR</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(F.ecclCnt)} enti</div>
+          <div class="kpi-sub">Totale: <strong>${fmtEur(F.ecclFinEur)}</strong> (diocesi, parrocchie, abbazie)</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">DEMANIO MARITTIMO &amp; CONCESSIONI</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(DM.totalRecords)} record</div>
+          <div class="kpi-sub">${fmtInt(DM.withCanoneCnt)} con canone (${fmtEur(DM.totCanoniEur)}${DM.avgCanonePerMq ? ` · € ${fmtDec(DM.avgCanonePerMq, 2)}/mq` : ''})</div>
+        </div>
+      </div>
+
+      ${!isDem ? `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Finanziamenti FEASR / PSR per Regione (Totale vs Quota Persone Giuridiche, Mln €)</div>
+        <div style="height:200px;"><canvas id="pac-ch-reg"></canvas></div>
+      </div>` : `
+      <div class="card" style="padding:10px 14px; margin-bottom:12px; background:#eff6ff; border-left:4px solid #0284c7; font-size:11.5px; color:var(--slate-700);">
+        <strong>Nota MIT SID &amp; Autostrade:</strong> ${esc(DM.mitStatusNote)}
+        <a href="${esc(DM.mitSidUrl)}" target="_blank" rel="noopener" style="margin-left:6px;">SID Concessioni Marittime ↗</a>
+        · <a href="${esc(DM.mitAutostradeUrl)}" target="_blank" rel="noopener">MIT Rete Autostradale ↗</a>
+      </div>`}
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn pac-sec-btn ${sec === 'priv' ? 'active' : ''}" data-ps="priv">Top 220 Coop, Aziende &amp; Consorzi (FEASR)</button>
+          <button type="button" class="seg-btn pac-sec-btn ${sec === 'pub' ? 'active' : ''}" data-ps="pub">Top 120 Enti Pubblici / Bonifica (FEASR)</button>
+          <button type="button" class="seg-btn pac-sec-btn ${sec === 'eccl' ? 'active' : ''}" data-ps="eccl">Enti Ecclesiastici FEASR (${fmtInt((F.eccl || []).length)})</button>
+          <button type="button" class="seg-btn pac-sec-btn ${sec === 'demanio' ? 'active' : ''}" data-ps="demanio">Demanio Marittimo, Balneari &amp; Acque (${fmtInt((DM.records || []).length)})</button>
+        </div>
+        <input type="text" id="pac-q" class="search-input" value="${esc(st.pacQ)}" placeholder="Cerca cooperativa, consorzio, comune, lido, porto..." style="flex:1; min-width:190px;" />
+        <select id="pac-reg" class="filter-select" style="width:auto;">
+          <option value="">Tutte le Regioni (${regs.length})</option>
+          ${regs.map(rg => `<option value="${esc(rg)}" ${st.pacReg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" id="pac-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="pac-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${isDem ? `
+                <tr>
+                  <th>Regione / Comune</th>
+                  <th>Concessionario / Stabilimento (PG)</th>
+                  <th>Tipologia</th>
+                  <th style="text-align:right;">Superficie / Fronte</th>
+                  <th style="text-align:right;">Canone Annuo</th>
+                  <th style="text-align:right;">€/mq</th>
+                  <th>Scadenza / Fonte</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Regione / Comune</th>
+                  <th>Beneficiario PG (FEASR / PSR)</th>
+                  <th>Forma Giuridica</th>
+                  <th style="text-align:right;">N. Prog.</th>
+                  <th style="text-align:right;">Finanziamento Pubblico</th>
+                  <th style="text-align:right;">Pagamenti</th>
+                  <th>Progetto / Incroci</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (isDem ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.reg)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.comune)}</span></td>
+                  <td><strong>${esc(r.nome)}</strong>${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">P.IVA: ${esc(r.cf)}</div>` : ''}</td>
+                  <td style="font-size:11px;">${esc(r.tipo)}</td>
+                  <td style="text-align:right; white-space:nowrap;">${r.mq > 0 ? `${fmtInt(r.mq)} mq${r.fronteMl > 0 ? ` · ${fmtDec(r.fronteMl, 0)}m` : ''}` : '—'}</td>
+                  <td style="text-align:right; font-weight:700; color:#0284c7; white-space:nowrap;">${r.canoneEur > 0 ? fmtEur(r.canoneEur) : '—'}</td>
+                  <td style="text-align:right; font-weight:700; color:${r.canonePerMq != null && r.canonePerMq < 2 ? '#dc2626' : '#0f766e'};">${r.canonePerMq != null ? '€ ' + fmtDec(r.canonePerMq, 2) : '—'}</td>
+                  <td style="font-size:11px; white-space:nowrap;">${esc(r.scadenza || '—')} ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.reg)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.comune || '—')}</span></td>
+                  <td style="max-width:270px;">
+                    <strong>${esc(r.nome)}</strong>
+                    ${r.donEur > 0 ? ` <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dbeafe;color:#1d4ed8;font-weight:700;">DONATORE ${fmtEur(r.donEur)}</span>` : ''}
+                    ${r.isLobby ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dcfce7;color:#166534;font-weight:700;">LOBBY</span>' : ''}
+                    ${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">CF/P.IVA: ${esc(r.cf)}</div>` : ''}
+                  </td>
+                  <td style="font-size:11px;">${esc(r.forma)}</td>
+                  <td style="text-align:right;">${fmtInt(r.cnt)}</td>
+                  <td style="text-align:right; font-weight:700; color:#059669; white-space:nowrap;">${fmtEur(r.finEur)}</td>
+                  <td style="text-align:right; white-space:nowrap;">${fmtEur(r.pagEur)}</td>
+                  <td style="font-size:10.5px; color:var(--slate-600); max-width:250px;">${esc(r.sample || '—')}</td>
+                </tr>
+              `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun record trovato.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.pacPage - 1) * PAGE + 1 : 0}–${Math.min(st.pacPage * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="pac-prev" ${st.pacPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.pacPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="pac-next" ${st.pacPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const pEl = body.querySelector('#pac-ch-reg');
+    if (pEl && window.Chart) {
+      const br = (F.byRegion || []).slice(0, 12);
+      st.charts.pacReg = new window.Chart(pEl, {
+        type: 'bar',
+        data: {
+          labels: br.map(x => x.reg.length > 14 ? x.reg.slice(0, 13) + '…' : x.reg),
+          datasets: [
+            { label: 'Totale FEASR (€ M)', data: br.map(x => +(x.finEur / 1e6).toFixed(1)), backgroundColor: '#a7f3d0', borderRadius: 3 },
+            { label: 'Solo Persone Giuridiche (€ M)', data: br.map(x => +(x.pgFinEur / 1e6).toFixed(1)), backgroundColor: '#059669', borderRadius: 3 },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }, scales: { y: { beginAtZero: true, ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, x: { ticks: { font: { size: 9.5 } } } } },
+      });
+    }
+    body.querySelectorAll('.pac-sec-btn').forEach(b => {
+      b.onclick = () => { st.pacSec = b.dataset.ps; st.pacReg = ''; st.pacPage = 1; renderAgeaDemanioTab(body, hooks); };
+    });
+    const pq = body.querySelector('#pac-q');
+    if (pq) {
+      let tm = null;
+      pq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.pacQ = pq.value; st.pacPage = 1; renderAgeaDemanioTab(body, hooks); }, 200); };
+    }
+    body.querySelector('#pac-reg').onchange = (e) => { st.pacReg = e.target.value; st.pacPage = 1; renderAgeaDemanioTab(body, hooks); };
+    body.querySelector('#pac-prev').onclick = () => { if (st.pacPage > 1) { st.pacPage--; renderAgeaDemanioTab(body, hooks); } };
+    body.querySelector('#pac-next').onclick = () => { if (st.pacPage < pages) { st.pacPage++; renderAgeaDemanioTab(body, hooks); } };
+    body.querySelector('#pac-csv').onclick = () => exportCsv(
+      isDem ? ['Regione', 'Comune', 'Concessionario', 'Tipo', 'mq', 'Canone EUR', 'EUR/mq', 'Scadenza'] : ['Regione', 'Comune', 'Beneficiario PG', 'CF/P.IVA', 'Forma', 'Progetti', 'Finanziamento EUR', 'Pagamenti EUR'],
+      isDem ? list.map(r => [r.reg, r.comune, r.nome, r.tipo, r.mq, r.canoneEur, r.canonePerMq ?? '', r.scadenza]) : list.map(r => [r.reg, r.comune, r.nome, r.cf, r.forma, r.cnt, r.finEur, r.pagEur]),
+      `pac_demanio_${sec}.csv`
+    );
+    const repBtn = body.querySelector('#pac-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: 'PAC FEASR & DEMANIO',
+        title: isDem ? `Concessioni Demaniali Marittime, Balneari & Acque (${fmtInt(list.length)} record)` : `Fondi Agricoli UE FEASR/PSR — ${sec.toUpperCase()} (${fmtInt(list.length)} enti PG)`,
+        subtitle: `OpenCoesione FEASR (${F.asOf}) & Open Data Demanio · GDPR 0-PF/0-CF16`,
+        headers: isDem ? ['Regione / Comune', 'Concessionario', 'Tipo', 'mq', 'Canone €'] : ['Regione', 'Beneficiario PG', 'Forma', 'Prog.', 'Finanziamento €'],
+        rows: list.slice(0, 50).map(r => isDem ? [`${r.reg} (${r.comune})`, r.nome, r.tipo, r.mq ? fmtInt(r.mq) : '—', r.canoneEur ? fmtEur(r.canoneEur) : '—'] : [r.reg, r.nome, r.forma, fmtInt(r.cnt), fmtEur(r.finEur)]),
+      });
+    }
+  }
+
+  function sortedUnique(arr) {
+    return Array.from(new Set(arr.filter(Boolean))).sort();
+  }
+
+  function setTabSearch(tab, q, sec) {
+    const qs = String(q || '');
+    if (tab === 'donazioni') { st.donQ = qs; st.donPage = 1; if (sec) st.donMode = sec; }
+    else if (tab === 'regionali') { st.regQ = qs; st.regPage = 1; if (sec) st.regSec = sec; }
+    else if (tab === 'rna') { st.rnaQ = qs; st.rnaPage = 1; if (sec) st.rnaSec = sec; }
+    else if (tab === 'cinquemille') { st.c5Q = qs; st.c5Page = 1; if (sec) st.c5Sec = sec; }
+    else if (tab === 'mafiaamm') { st.m143Q = qs; st.m143Page = 1; if (sec) st.m143Sec = sec; }
+    else if (tab === 'agcm') { st.agcmQ = qs; st.agcmPage = 1; if (sec) st.agcmSec = sec; }
+    else if (tab === 'pacdemanio') { st.pacQ = qs; st.pacPage = 1; if (sec) st.pacSec = sec; }
+  }
+
+  window.POLITICA_EXTRA_UI = {
+    renderDonazioniTab,
+    renderRegionaliTab,
+    renderRnaTab,
+    renderCinquePerMilleTab,
+    renderMafiaAmmTab,
+    renderAgcmCdcTab,
+    renderAgeaDemanioTab,
+    setTabSearch,
+    destroyCharts,
+  };
+})();

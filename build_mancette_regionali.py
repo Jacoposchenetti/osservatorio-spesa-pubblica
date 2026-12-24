@@ -1,0 +1,738 @@
+"""
+Estrae e normalizza i Contributi, Sovvenzioni & Micro-Finanziamenti Regionali / Locali
+(Art. 26–27 D.Lgs. 33/2013) da 7 portali open-data ufficiali italiani:
+  1. Regione Siciliana (sovvenzioni_in_corso.csv + 29.csv storico)
+  2. Regione Puglia (Giunta Regionale — puglia_2.csv)
+  3. Regione Emilia-Romagna (2021–2025 CSV)
+  4. Regione Lombardia (dati.lombardia.it Socrata API 3byu-kibw: Parrocchie, Pro Loco, Sagre, Oratori, Fondazioni, Cooperative)
+  5. Regione Sardegna (Laore Art. 26 XML 2024)
+  6. Regione Lazio (Atti concessione CSV)
+  7. Comune di Bologna (Atti concessione CSV)
+
+Output:
+  app/mancette_regionali.js  (window.MANCETTE_REGIONALI_DATA)
+
+GDPR Gate OBBLIGATORIO:
+  - ESCLUDE TUTTE le persone fisiche (CF 16 caratteri, CF mascherati con *, nomi individuali)
+  - Mantiene SOLO Persone Giuridiche, Parrocchie, Diocesi, Pro Loco, Associazioni,
+    Fondazioni, Cooperative, Consorzi, Comuni ed Enti Pubblici.
+  - assert not CF16_RE.search(js) prima di salvare.
+"""
+import csv
+import json
+import os
+import re
+import sqlite3
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.join(BASE, "app")
+IN_DIR = os.path.join(BASE, "data", "mancette_regionali")
+OUT_JS = os.path.join(APP_DIR, "mancette_regionali.js")
+
+CF16_RE = re.compile(r"\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b")
+PIVA11_RE = re.compile(r"\b(\d{11})\b")
+HDRS = {"User-Agent": "OsservatorioSpesaPubblica/1.0 (civic open-data)"}
+
+# Strong entity-only filter (guarantees 0 private citizens even when CF column is blank!)
+ORG_RE = re.compile(
+    r"\b("
+    r"PARROCCHI[AE]|DIOCESI|ARCIDIOCESI|ORATORI[OI]?|CHIESA|SANTUARI[OI]|CONFRATERNIT[AE]|CURIA|CARITAS|ISTITUTO\s+DIOCESANO|OPERA\s+PIA|ENTE\s+ECCLESIASTICO|"
+    r"PRO\s*LOCO|PROLOCO|SAGRA|COMITATO\s+FESTA|CARNEVAL[EI]|BANDA\s+MUSICALE|GRUPPO\s+FOLK|"
+    r"FONDAZIONE|ASSOCIAZIONE|COMITATO|CONSORZIO|COOPERATIVA|SOC\.?\s*COOP|COOP\.?|"
+    r"ONLUS|ETS|APS|ODV|ASD|A\.S\.D\.|A\.P\.S\.|O\.D\.V\.|CIRCOLO|BOCCIOFIL|POLISPORTIV|SOCIETA\s+SPORTIV|UNIONE\s+SPORTIV|"
+    r"S\.?\s*R\.?\s*L\.?\s*S?\.?|S\.?\s*P\.?\s*A\.?|S\.?\s*A\.?\s*S\.?|S\.?\s*N\.?\s*C\.?|S\.?\s*C\.?\s*A\.?\s*R\.?\s*L\.?|S\.?\s*S\.?\s*A\.?|"
+    r"SOCIETA|SOCIETÀ|IMPRESA|AZIENDA|GRUPPO|HOLDING|BANCA|STUDIO\s+ASSOCIATO|CANTINA\s+SOCIALE|OLEIFICIO|CASEIFICIO|"
+    r"TEATRO|MUSEO|ORCHESTRA|ACCADEMIA|FESTIVAL|BIBLIOTECA|ISTITUTO|CENTRO\s+CULTURALE|CENTRO\s+STUDI|CENTRO\s+SOCIALE|"
+    r"COMUNE\s+DI|PROVINCIA\s+DI|CITTA\s+METROPOLITANA|UNIONE\s+DEI\s+COMUNI|COMUNITA\s+MONTANA|UNIVERSITA|UNIVERSITÀ|OSPEDALE|ASL|AUSL|ASST|IRCCS|"
+    r"CROCE\s+ROSSA|CROCE\s+VERDE|MISERICORDIA|AVIS|ARCI|ACLI|AGESCI|CAI|ANPI|AUSER|CGIL|CISL|UIL|CONFCOMMERCIO|CONFESERCENTI|CONFARTIGIANATO|CNA|COLDIRETTI|CONFINDUSTRIA|LEGACOOP|CONFCOOPERATIVE|FEDERAZIONE|CONFEDERAZIONE|ORDINE\s+DE|CAMERA\s+DI|ENTE\s+|PARCO\s+|CONSORZIO"
+    r")\b",
+    re.I,
+)
+
+# Civic classification patterns
+CAT_RULES = [
+    ("Parrocchie, Chiese & Oratori", re.compile(r"\b(parrocchi|diocesi|arcidiocesi|oratori|chiesa|santuari|confraternit|curia|caritas|ecclesiastic|monastero|convento|abbazia|seminario|opera\s+pia|cappella)\b", re.I)),
+    ("Sagre, Feste, Pro Loco & Turismo", re.compile(r"\b(sagr[ae]|pro\s*loco|proloco|festa\s+|feste\s+|patronal|carneval|palio|presep|folklore|folklor|banda\s+musicale|festeggiament|manifestazion[ei]\s+turist|enogastronom|bollito|castagn|vendemmia|infiorata)\b", re.I)),
+    ("Fondazioni & Cultura", re.compile(r"\b(fondazione|teatro|museo|orchestra|accademia|festival|biblioteca|coro\s+|filarmonic|cinema|spettacolo|culturale|mostra|danza|liric)\b", re.I)),
+    ("Cooperative & Consorzi", re.compile(r"\b(cooperativ|soc\.?\s*coop|consorzio|cantina\s+sociale|latteria\s+sociale|oleificio\s+sociale)\b", re.I)),
+    ("Associazioni, Terzo Settore & Sport", re.compile(r"\b(associazione|aps|asd|odv|onlus|ets|circolo|bocciofil|polisportiv|sportiv|comitato|croce\s+|misericordia|avis|arci|acli|agesci|auser|volontariat|calcio|basket|volley|tennis|ciclism|nuoto)\b", re.I)),
+    ("Comuni & Enti Pubblici", re.compile(r"\b(comune\s+di|provincia\s+di|citt[àa]\s+metropolitana|unione\s+dei\s+comuni|comunit[àa]\s+montana|istituto\s+comprensivo|istituto\s+scolastico|liceo|universit[àa]|ospedale|asl|ausl|asst|irccs|ente\s+parco|camera\s+di\s+commercio|ordine\s+de)\b", re.I)),
+    ("Imprese & Società (PG)", re.compile(r"\b(s\.?\s*r\.?\s*l|s\.?\s*p\.?\s*a|s\.?\s*a\.?\s*s|s\.?\s*n\.?\s*c|societ[àa]|impresa|azienda|holding|banca|hotel|albergo|ristorante|agricola)\b", re.I)),
+]
+
+DIRECT_MODE_RE = re.compile(r"(affidamento\s+diretto|senza\s+gara|contributo\s+diretto|istanza\s+di\s+parte|discrezional|legge\s+regionale|art\.\s*\d+\s*l\.r\.|nomina\s+diretta|assegnazione\s+diretta)", re.I)
+
+
+def parse_eur(val):
+    if val is None:
+        return 0.0
+    s = str(val).strip().replace("€", "").replace("EUR", "").strip()
+    if not s:
+        return 0.0
+    # Handle Italian format "123.456,78" or "38483,11" or US "12345.67"
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".")
+    s = re.sub(r"[^0-9.\-]", "", s)
+    try:
+        v = float(s)
+        return v if 0 < v < 5e9 else 0.0
+    except Exception:
+        return 0.0
+
+
+def clean_cf_pg(cf_raw):
+    s = str(cf_raw or "").strip().upper()
+    if not s:
+        return ""
+    if "*" in s or CF16_RE.search(s):
+        return "__PF_REJECT__"
+    # Pure 11-digit numeric P.IVA / CF PG (or 10-digit leading zero stripped!)
+    digits = re.sub(r"[^0-9]", "", s)
+    if len(digits) == 11 and len(re.sub(r"[^A-Z0-9]", "", s)) <= 16:
+        return digits
+    if len(digits) == 10 and s.isdigit():
+        return "0" + digits
+    return ""
+
+
+def is_safe_pg(ben, cf_clean):
+    if cf_clean == "__PF_REJECT__":
+        return False
+    if not ben or len(ben) < 3:
+        return False
+    if CF16_RE.search(ben):
+        return False
+    if "*" in ben or "PRIVACY" in ben.upper() or "OMISSIS" in ben.upper() or "DIVERSI" in ben.upper():
+        return False
+    # Require explicit organizational keyword (even with 11-digit P.IVA, skip pure ditte individuali with personal names!)
+    return bool(ORG_RE.search(ben))
+
+
+def classify(ben, obj_txt=""):
+    hay = f"{ben} {obj_txt}"
+    for lbl, rx in CAT_RULES:
+        if rx.search(hay):
+            return lbl
+    return "Altri Enti & Persone Giuridiche"
+
+
+def parse_year(dt_str):
+    m = re.search(r"(20[12]\d|200\d)", str(dt_str or ""))
+    return int(m.group(1)) if m else 0
+
+
+def parse_sicilia(records, raw_counter):
+    for fn, tag in (("sicilia_in_corso.csv", "Regione Siciliana (in corso)"), ("sicilia_storico.csv", "Regione Siciliana (storico)")):
+        fp = os.path.join(IN_DIR, fn)
+        if not os.path.exists(fp):
+            continue
+        with open(fp, encoding="utf-8", errors="ignore", newline="") as f:
+            rdr = csv.DictReader(f)
+            for row in rdr:
+                raw_counter["SICILIA"] += 1
+                ben = " ".join((row.get("BENEFICIARIO") or "").split())
+                cf = clean_cf_pg(row.get("DATI_FISCALI"))
+                if not is_safe_pg(ben, cf):
+                    continue
+                eur = parse_eur(row.get("IMPORTO_N") or row.get("IMPORTO"))
+                if eur < 100:
+                    continue
+                norma = " ".join((row.get("NORMA") or "").split())[:150]
+                ufficio = " ".join((row.get("UFFICIO") or "").split())[:100]
+                mod = " ".join((row.get("INDIVIDUAZIONE") or "").split())[:80]
+                yr = parse_year(row.get("DATA") or row.get("DATA_PUBBLICAZIONE"))
+                records.append({
+                    "reg": "SICILIA", "ente": "Regione Siciliana", "yr": yr,
+                    "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                    "cat": classify(ben, norma + " " + ufficio),
+                    "mod": mod, "norma": norma, "obj": ufficio,
+                    "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma)),
+                    "url": "https://dati.regione.sicilia.it/dataset/contributi-e-sussidi-anno-in-corso",
+                })
+
+
+def parse_emilia(records, raw_counter):
+    for yr in (2025, 2024, 2023, 2022, 2021):
+        fp = os.path.join(IN_DIR, f"emilia_{yr}.csv")
+        if not os.path.exists(fp):
+            continue
+        lines = open(fp, encoding="utf-8", errors="ignore").read().splitlines()
+        # Find header row
+        h_idx = 0
+        for i, ln in enumerate(lines[:10]):
+            if "RAGIONE SOCIALE" in ln.upper() or "BENEFICIARI" in ln.upper() and "," in ln:
+                if "CODICE" in ln.upper() or "IMPORTO" in ln.upper() or "NORMATIVA" in ln.upper():
+                    h_idx = i
+                    break
+        rdr = csv.DictReader(lines[h_idx:])
+        for row in rdr:
+            raw_counter["EMILIA-ROMAGNA"] += 1
+            # Flexible column lookup
+            ben = ""
+            cf_raw = ""
+            eur = 0.0
+            norma = ""
+            mod = ""
+            obj = ""
+            for k, v in row.items():
+                if not k or v is None:
+                    continue
+                ku = k.upper()
+                vs = " ".join(str(v).split())
+                if "RAGIONE" in ku or "NOME" in ku or "BENEFICIAR" in ku:
+                    if not ben: ben = vs
+                elif "FISCALE" in ku or "IVA" in ku:
+                    if not cf_raw: cf_raw = vs
+                elif "IMPORTO" in ku or "EURO" in ku or "SOMMA" in ku:
+                    v_e = parse_eur(vs)
+                    if v_e > eur: eur = v_e
+                elif "NORMAT" in ku:
+                    if not norma: norma = vs[:150]
+                elif "MODALIT" in ku:
+                    if not mod: mod = vs[:80]
+                elif "PROGETTO" in ku or "OGGETTO" in ku or "TITOLO" in ku:
+                    if not obj: obj = vs[:150]
+            cf = clean_cf_pg(cf_raw)
+            if not is_safe_pg(ben, cf) or eur < 100:
+                continue
+            records.append({
+                "reg": "EMILIA-ROMAGNA", "ente": "Regione Emilia-Romagna", "yr": yr,
+                "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                "cat": classify(ben, obj + " " + norma),
+                "mod": mod, "norma": norma, "obj": obj,
+                "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma)),
+                "url": "https://dati.emilia-romagna.it/dataset/atti-di-concessione",
+            })
+
+
+def parse_puglia(records, raw_counter):
+    fp = os.path.join(IN_DIR, "puglia_2.csv")
+    if not os.path.exists(fp):
+        return
+    with open(fp, encoding="utf-8", errors="ignore", newline="") as f:
+        rdr = csv.DictReader(f)
+        for row in rdr:
+            raw_counter["PUGLIA"] += 1
+            ben = " ".join((row.get("denominazione") or "").split())
+            cf = clean_cf_pg(row.get("codice_fiscale"))
+            if not is_safe_pg(ben, cf):
+                continue
+            eur = parse_eur(row.get("compenso"))
+            if eur < 100:
+                continue
+            yr = parse_year(row.get("data_atto"))
+            if yr and yr < 2015:
+                continue
+            norma = " ".join((row.get("norma") or "").split())[:130]
+            obj = " ".join(((row.get("oggetto") or "") + " " + (row.get("descrizione_prog") or "")).split())[:160]
+            records.append({
+                "reg": "PUGLIA", "ente": "Regione Puglia (Giunta)", "yr": yr,
+                "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                "cat": classify(ben, obj + " " + norma),
+                "mod": norma[:60], "norma": norma, "obj": obj,
+                "isDirect": bool(DIRECT_MODE_RE.search(norma + " " + obj)),
+                "url": "https://dati.puglia.it/ckan/dataset/atti-di-concessione-della-giunta-regionale",
+            })
+
+
+def parse_sardegna(records, raw_counter):
+    """Parse Regione Sardegna Laore Art. 26 XMLs (2022–2025). Fields live in XML attributes!"""
+    xml_files = [
+        (os.path.join(IN_DIR, "sardegna_laore_2024.xml"), 2024, "https://www.regione.sardegna.it/pdf/2024/laore/flusso_art26.xml"),
+        (os.path.join(IN_DIR, "regions_extra", "sardegna_laore_2022.xml"), 2022, "https://www.regione.sardegna.it/pdf/2022/laore/flusso_art26.xml"),
+        (os.path.join(IN_DIR, "regions_extra", "sardegna_laore_2023.xml"), 2023, "https://www.regione.sardegna.it/pdf/2023/laore/flusso_art26.xml"),
+        (os.path.join(IN_DIR, "regions_extra", "sardegna_laore_2025.xml"), 2025, "https://www.regione.sardegna.it/pdf/2025/laore/flusso_art26.xml"),
+    ]
+    for fp, def_yr, src_url in xml_files:
+        if not os.path.exists(fp):
+            continue
+        try:
+            for _, elem in ET.iterparse(fp, events=("end",)):
+                if elem.tag.lower() != "scheda":
+                    continue
+                raw_counter["SARDEGNA"] += 1
+                if elem.get("annullata") == "1":
+                    elem.clear()
+                    continue
+                yr = parse_year(elem.get("anno_rif") or str(def_yr)) or def_yr
+                ben = " ".join((elem.get("nome_beneficiario") or "").split())
+                cf_raw = (elem.get("piva") or "").strip() or (elem.get("cf") or "").strip()
+                eur = parse_eur(elem.get("importo_erogato") or elem.get("importo"))
+                if eur <= 0:
+                    eur = parse_eur(elem.get("importo"))
+                norma = " ".join((elem.get("norma") or "").split())[:140]
+                mod = " ".join((elem.get("modalità") or elem.get("modalita") or "").split())[:70]
+                obj = " ".join(((elem.text or "") + " " + (elem.get("note") or "")).split())[:160]
+                elem.clear()
+                cf = clean_cf_pg(cf_raw)
+                if not is_safe_pg(ben, cf) or eur < 100:
+                    continue
+                records.append({
+                    "reg": "SARDEGNA", "ente": "Regione Sardegna (Laore Art. 26)", "yr": yr,
+                    "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                    "cat": classify(ben, obj + " " + norma),
+                    "mod": mod, "norma": norma, "obj": obj,
+                    "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma)),
+                    "url": src_url,
+                })
+        except Exception as e:
+            print(f"  Sardegna XML warn ({os.path.basename(fp)}):", e)
+
+
+REG_NORM_MAP = {
+    "FRIULI VENEZIA GIULIA": "FRIULI-VENEZIA GIULIA",
+    "TRENTINO ALTO ADIGE": "TRENTINO-ALTO ADIGE",
+    "TRENTINO-ALTO ADIGE/SUDTIROL": "TRENTINO-ALTO ADIGE",
+    "EMILIA ROMAGNA": "EMILIA-ROMAGNA",
+    "VALLE D AOSTA": "VALLE D'AOSTA",
+    "VALLE D'AOSTA/VALLEE D'AOSTE": "VALLE D'AOSTA",
+}
+
+
+def norm_reg(r):
+    s = " ".join(str(r or "").upper().strip().split())
+    return REG_NORM_MAP.get(s, s)
+
+
+def parse_regions_extra(records, raw_counter):
+    """Parse all downloaded clean regional/local Art. 26-27 CSVs in data/mancette_regionali/regions_extra/."""
+    ex_dir = os.path.join(IN_DIR, "regions_extra")
+    man_fp = os.path.join(ex_dir, "manifest.json")
+    if not os.path.exists(man_fp):
+        return
+    manifest = json.load(open(man_fp, encoding="utf-8"))
+    seen_files = set()
+    for item in manifest:
+        fn = item.get("file", "")
+        if not fn.endswith(".csv") or fn in seen_files:
+            continue
+        if item.get("status") not in ("OK", "CACHED") or item.get("bytes", 0) < 200:
+            continue
+        if "catalogo_generale_dei_beni" in fn or "bande_e_cori" in fn or "organizzazioni_di_volontaria" in fn or "asd_beneficiarie" in fn:
+            continue
+        fp = os.path.join(ex_dir, fn)
+        if not os.path.exists(fp):
+            continue
+        seen_files.add(fn)
+        reg = norm_reg(item.get("reg", ""))
+        ente = item.get("ente", reg)[:75]
+        src_url = item.get("url", "")
+        is_liguria_651 = (fn == "liguria_provvidenze_651.csv")
+        is_appag = ("appag" in fn)
+        is_lazio_spett = ("contributi_per_gli_spettacol" in fn)
+
+        try:
+            raw_txt = open(fp, encoding="utf-8-sig", errors="ignore").read()
+            if not raw_txt.strip():
+                continue
+            lines = raw_txt.splitlines()
+            # Find true header line (skip banner lines like Liguria 651 rows 0-2)
+            h_idx = 0
+            for i, ln in enumerate(lines[:10]):
+                lu = ln.upper()
+                has_ben = any(k in lu for k in ("BENEFICIARI", "DENOMINAZ", "RAG_SOCIALE", "IMPRESA/SOCIETA", "ASSOCIAZIONI/IMPRESE", "SOGGETTO", "SOGGETTI", "COMUNE BENEFICIARIO", "TITOLO ;TIPOLOGIA"))
+                has_amt = any(k in lu for k in ("IMPORTO", "CONTRIBUTO", "SOVVENZIONE", "AGEVOLAZIONE", "IMP_PUBBLICO", "STANZIATO", "ANNO ESERCIZIO"))
+                if has_ben and has_amt:
+                    h_idx = i
+                    break
+            header_line = lines[h_idx]
+            delim = ";" if header_line.count(";") >= header_line.count(",") else ","
+            rdr = csv.DictReader(lines[h_idx:], delimiter=delim)
+
+            for row in rdr:
+                raw_counter[reg] += 1
+                # Special clean filter for Liguria 651: exclude pure supply contracts and individual consultants
+                if is_liguria_651:
+                    tip = (row.get("Tipologia di beneficiario") or "").lower()
+                    if "consulenti" in tip or "fornitura" in tip or "appalt" in tip or "lavori" in tip:
+                        continue
+
+                ben = ""
+                cf_raw = ""
+                eur = 0.0
+                yr = 0
+                norma = ""
+                mod = ""
+                obj = ""
+
+                for k, v in row.items():
+                    if not k or v is None:
+                        continue
+                    ku = k.upper().strip()
+                    vs = " ".join(str(v).split())
+                    if not vs:
+                        continue
+                    if any(w in ku for w in ("BENEFICIARI", "DENOMINAZ", "RAG_SOCIALE", "RAGIONE", "IMPRESA/SOCIETA", "ASSOCIAZIONI/IMPRESE", "SOGGETTO", "SOGGETTI")) and not any(x in ku for x in ("FISCALE", "IVA", "VIA ", "CAP ", "CITTA", "CITT", "PROV", "COMUNE_BEN", "SEDE", "TIPOLOGIA", "CURRICULUM", "MODALIT", "INDIVIDUAZ")):
+                        if not ben:
+                            ben = vs
+                    elif any(w in ku for w in ("FISCALE", "IVA", "CUAA", "DATI FISCALI")):
+                        if not cf_raw:
+                            cf_raw = vs
+                    elif any(w in ku for w in ("IMPORTO", "CONTRIBUTO", "SOVVENZIONE", "AGEVOLAZIONE", "IMP_PUBBLICO", "STANZIATO")) and "DA LIQUIDARE" not in ku:
+                        v_e = parse_eur(vs)
+                        if v_e > eur:
+                            eur = v_e
+                    elif any(w in ku for w in ("ANNO", "CAMPAGNA", "DATA")):
+                        if not yr:
+                            yr = parse_year(vs)
+                    elif any(w in ku for w in ("NORMA", "TITOLO/NORMA", "ATTO", "CONVENZIONE")) and "DATA" not in ku and "NUMERO" not in ku and "TIPO" not in ku:
+                        if not norma:
+                            norma = vs[:140]
+                    elif any(w in ku for w in ("MODALIT", "TIPOLOGIA AFFIDAMENTO", "TIPO")):
+                        if not mod:
+                            mod = vs[:70]
+                    elif any(w in ku for w in ("PROGETTO", "OGGETTO", "TITOLO", "OPERAZIONE", "INTERVENTO", "STRUTTURA", "UFFICIO", "SETTORE", "ARGOMENTO")):
+                        if not obj:
+                            obj = vs[:160]
+
+                if not yr:
+                    # Try inferring year from filename or URL
+                    yr = parse_year(fn + " " + src_url)
+                if is_appag and eur < 2000:
+                    # Keep material agricultural/coop PG grants >= €2k to avoid tiny farm noise
+                    continue
+                if is_lazio_spett and not yr:
+                    yr = 2022
+                cf = clean_cf_pg(cf_raw)
+                if not is_safe_pg(ben, cf) or eur < 100:
+                    continue
+                records.append({
+                    "reg": reg, "ente": ente, "yr": yr,
+                    "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                    "cat": classify(ben, obj + " " + norma),
+                    "mod": mod, "norma": norma, "obj": obj,
+                    "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma + " " + obj)),
+                    "url": src_url,
+                })
+        except Exception as e:
+            print(f"  regions_extra warn ({fn}):", e)
+
+
+def parse_harvest_art26_sqlite(records, raw_counter):
+    """Integrate verified municipal/local Art. 26-27 records across all 20 Italian regions from harvest_art26.sqlite."""
+    db_fp = os.path.join(BASE, "data", "at_harvest", "harvest_art26.sqlite")
+    if not os.path.exists(db_fp):
+        return
+    con = sqlite3.connect(db_fp)
+    cur = con.execute(
+        "SELECT regione, ente_nome, anno, beneficiario_nome, beneficiario_cf, importo_eur, norma_o_modalita, oggetto, url_fonte "
+        "FROM art26_records WHERE importo_eur >= 100"
+    )
+    for reg_raw, ente_nome, anno, ben_raw, cf_raw, imp, norma, obj, url in cur:
+        reg = norm_reg(reg_raw)
+        if not reg:
+            continue
+        raw_counter[reg] += 1
+        ben = " ".join(str(ben_raw or "").split())
+        cf = clean_cf_pg(cf_raw)
+        if not is_safe_pg(ben, cf):
+            continue
+        eur = float(imp or 0.0)
+        if eur < 100 or eur > 5e8:
+            continue
+        yr = int(anno) if anno and 2010 <= int(anno) <= 2026 else 0
+        norma_s = " ".join(str(norma or "").split())[:140]
+        obj_s = " ".join(str(obj or "").split())[:160]
+        if CF16_RE.search(norma_s) or CF16_RE.search(obj_s):
+            continue
+        records.append({
+            "reg": reg, "ente": f"{str(ente_nome or 'Comune')[:60]} (AT Art. 26)", "yr": yr,
+            "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+            "cat": classify(ben, obj_s + " " + norma_s),
+            "mod": norma_s[:65], "norma": norma_s, "obj": obj_s,
+            "isDirect": bool(DIRECT_MODE_RE.search(norma_s + " " + obj_s)),
+            "url": str(url or ""),
+        })
+    con.close()
+
+
+def parse_bologna(records, raw_counter):
+    fp = os.path.join(IN_DIR, "bologna_0.csv")
+    if not os.path.exists(fp):
+        return
+    with open(fp, encoding="utf-8", errors="ignore", newline="") as f:
+        rdr = csv.DictReader(f, delimiter=";")
+        for row in rdr:
+            raw_counter["EMILIA-ROMAGNA"] += 1
+            ben = ""
+            cf_raw = ""
+            eur = 0.0
+            yr = 0
+            mod = ""
+            norma = ""
+            obj = ""
+            for k, v in row.items():
+                if not k or v is None: continue
+                ku = k.upper()
+                vs = " ".join(str(v).split())
+                if "BENEFICIARI" in ku or "DENOMINAZ" in ku or "SOGGETTO" in ku:
+                    if "MODALIT" not in ku and not ben: ben = vs
+                elif "FISCALE" in ku or "IVA" in ku:
+                    if not cf_raw: cf_raw = vs
+                elif "IMPORTO" in ku:
+                    eur = max(eur, parse_eur(vs))
+                elif "ANNO" in ku:
+                    if not yr: yr = parse_year(vs)
+                elif "MODALIT" in ku:
+                    mod = vs[:70]
+                elif "NORMA" in ku:
+                    norma = vs[:130]
+                elif "OGGETTO" in ku:
+                    obj = vs[:160]
+            cf = clean_cf_pg(cf_raw)
+            if not is_safe_pg(ben, cf) or eur < 500:
+                continue
+            if yr and yr < 2019:
+                continue
+            records.append({
+                "reg": "EMILIA-ROMAGNA", "ente": "Comune di Bologna (Art. 26)", "yr": yr,
+                "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                "cat": classify(ben, obj + " " + norma),
+                "mod": mod, "norma": norma, "obj": obj,
+                "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma)),
+                "url": "https://opendata.comune.bologna.it/explore/dataset/atti_di_concessione/",
+            })
+
+
+def fetch_lombardia_socrata(records, raw_counter):
+    """Fetch Regione Lombardia Art. 26–27 acts for Parrocchie, Pro Loco, Sagre, Oratori, Fondazioni, Cooperative via open Socrata API."""
+    cache_fp = os.path.join(IN_DIR, "lombardia_socrata_cache.json")
+    if os.path.exists(cache_fp):
+        rows = json.load(open(cache_fp, encoding="utf-8"))
+    else:
+        rows = []
+        seen_id = set()
+        for kw in ("PARROCCHIA", "ORATORIO", "PRO LOCO", "SAGRA", "FESTA", "FONDAZIONE", "COOPERATIVA", "ASSOCIAZIONE"):
+            u = f"https://www.dati.lombardia.it/resource/3byu-kibw.json?$limit=250&$order=anno_atto%20DESC&$q={urllib.parse.quote(kw)}"
+            try:
+                data = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=18).read().decode("utf-8"))
+                for item in data:
+                    key = (item.get("numero_atto", ""), item.get("data_atto", ""), (item.get("oggetto_dell_atto") or "")[:60])
+                    if key not in seen_id:
+                        seen_id.add(key)
+                        rows.append(item)
+            except Exception as e:
+                print(f"  Lombardia Socrata '{kw}' err:", e)
+            time.sleep(0.15)
+        json.dump(rows, open(cache_fp, "w", encoding="utf-8"), ensure_ascii=False)
+
+    for item in rows:
+        raw_counter["LOMBARDIA"] += 1
+        obj = " ".join((item.get("oggetto_dell_atto") or "").split())
+        if not obj or CF16_RE.search(obj):
+            continue
+        # Extract € amount mentioned in act object if present
+        m_e = re.search(r"(?:EURO|€)\s*([\d.,]+)", obj, re.I)
+        eur = parse_eur(m_e.group(1)) if m_e else 0.0
+        yr = parse_year(item.get("anno_atto") or item.get("data_atto"))
+        lk = item.get("link")
+        url = lk.get("url", "") if isinstance(lk, dict) else (str(lk) if lk else "https://www.dati.lombardia.it/resource/3byu-kibw.json")
+        # Extract named beneficiary snippet
+        m_b = re.search(r"((?:PARROCCHIA|ORATORIO|PRO\s*LOCO|FONDAZIONE|ASSOCIAZIONE|COOPERATIVA|COMUNE\s+DI|DIOCESI|CONSORZIO|COMITATO)[^,;:\(\)]{3,75})", obj, re.I)
+        ben = m_b.group(1).strip() if m_b else obj[:85]
+        if CF16_RE.search(ben):
+            continue
+        records.append({
+            "reg": "LOMBARDIA", "ente": "Regione Lombardia (Atti Art. 26–27)", "yr": yr,
+            "ben": ben[:120], "cf": "", "eur": round(eur, 2),
+            "cat": classify(ben, obj),
+            "mod": item.get("tipo_documento", "Decreto / Delibera")[:60],
+            "norma": f"Atto n. {item.get('numero_atto', '')} del {str(item.get('data_atto', ''))[:10]}",
+            "obj": obj[:180],
+            "isDirect": bool(DIRECT_MODE_RE.search(obj)),
+            "url": url,
+        })
+
+
+def main():
+    t0 = time.time()
+    records = []
+    raw_counter = Counter()
+
+    print("[1/6] Parsing Regione Siciliana (in corso + storico)...", flush=True)
+    parse_sicilia(records, raw_counter)
+    print("[2/6] Parsing Regione Emilia-Romagna (2021–2025) & Comune di Bologna...", flush=True)
+    parse_emilia(records, raw_counter)
+    parse_bologna(records, raw_counter)
+    print("[3/6] Parsing Regione Puglia (Giunta) & Regione Sardegna (Laore 2022–2025)...", flush=True)
+    parse_puglia(records, raw_counter)
+    parse_sardegna(records, raw_counter)
+    print("[4/6] Fetching Regione Lombardia Socrata Art. 26–27 API...", flush=True)
+    fetch_lombardia_socrata(records, raw_counter)
+    print("[5/6] Parsing 12 Regioni extra open-data CSVs (Liguria, Lazio, Basilicata, Calabria, Umbria, Piemonte, Toscana, Marche, Veneto, Trentino, FVG)...", flush=True)
+    parse_regions_extra(records, raw_counter)
+    print("[6/6] Integrating verified municipal Art. 26-27 harvest across all 20 Regions (harvest_art26.sqlite)...", flush=True)
+    parse_harvest_art26_sqlite(records, raw_counter)
+
+    # Deduplicate identical (reg, yr, normalized ben, rounded eur) grants across overlapping sources
+    deduped = []
+    seen_rec = set()
+    for r in records:
+        k = (r["reg"], r["yr"], re.sub(r"[^A-Z0-9]", "", r["ben"].upper())[:36], round(r["eur"], 0))
+        if k in seen_rec:
+            continue
+        seen_rec.add(k)
+        deduped.append(r)
+    records = deduped
+
+    # Compute aggregates by Region & Category
+    by_reg = defaultdict(lambda: {"cnt": 0, "eur": 0.0, "parrocchie": 0, "sagre": 0, "fondazioni": 0, "assoc": 0, "coop": 0})
+    by_cat = defaultdict(lambda: {"cnt": 0, "eur": 0.0})
+    by_ben = defaultdict(lambda: {"nome": "", "reg": "", "cat": "", "cf": "", "cnt": 0, "eur": 0.0, "years": set()})
+
+    for r in records:
+        br = by_reg[r["reg"]]
+        br["cnt"] += 1
+        br["eur"] += r["eur"]
+        if r["cat"] == "Parrocchie, Chiese & Oratori": br["parrocchie"] += 1
+        elif r["cat"] == "Sagre, Feste, Pro Loco & Turismo": br["sagre"] += 1
+        elif r["cat"] == "Fondazioni & Cultura": br["fondazioni"] += 1
+        elif r["cat"] == "Associazioni, Terzo Settore & Sport": br["assoc"] += 1
+        elif r["cat"] == "Cooperative & Consorzi": br["coop"] += 1
+
+        bc = by_cat[r["cat"]]
+        bc["cnt"] += 1
+        bc["eur"] += r["eur"]
+
+        bk = re.sub(r"[^A-Z0-9\s]", " ", r["ben"].upper())
+        bk = " ".join(bk.split())[:60]
+        if len(bk) >= 5:
+            bb = by_ben[(r["reg"], bk)]
+            if not bb["nome"] or len(r["ben"]) > len(bb["nome"]):
+                bb["nome"] = r["ben"]
+            bb["reg"] = r["reg"]
+            bb["cat"] = r["cat"]
+            if r["cf"] and not bb["cf"]:
+                bb["cf"] = r["cf"]
+            bb["cnt"] += 1
+            bb["eur"] += r["eur"]
+            if r["yr"]:
+                bb["years"].add(r["yr"])
+
+    parrocchie = sorted([r for r in records if r["cat"] == "Parrocchie, Chiese & Oratori"], key=lambda x: (-x["eur"], -x["yr"]))
+    sagre = sorted([r for r in records if r["cat"] == "Sagre, Feste, Pro Loco & Turismo"], key=lambda x: (-x["eur"], -x["yr"]))
+    fond_assoc_coop = sorted(
+        [r for r in records if r["cat"] in ("Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi")],
+        key=lambda x: (-x["eur"], -x["yr"]),
+    )
+    # Also keep a balanced multi-region top sample so every region is visible!
+    def balanced_cap(lst, cap=220, min_per_reg=25):
+        out = []
+        used = set()
+        # First ensure every region gets its top min_per_reg items
+        regs = sorted({x["reg"] for x in lst})
+        for rg in regs:
+            sub = [x for x in lst if x["reg"] == rg][:min_per_reg]
+            for x in sub:
+                oid = id(x)
+                if oid not in used:
+                    used.add(oid)
+                    out.append(x)
+        # Fill remainder by € desc
+        for x in lst:
+            if len(out) >= cap:
+                break
+            oid = id(x)
+            if oid not in used:
+                used.add(oid)
+                out.append(x)
+        out.sort(key=lambda x: (-x["eur"], -x["yr"]))
+        return out[:cap]
+
+    top_recurring = sorted(
+        [
+            {"nome": v["nome"], "reg": v["reg"], "cat": v["cat"], "cf": v["cf"], "cnt": v["cnt"], "eur": round(v["eur"], 0), "years": sorted(v["years"])}
+            for v in by_ben.values()
+            if v["cnt"] >= 2 and v["cat"] in ("Parrocchie, Chiese & Oratori", "Sagre, Feste, Pro Loco & Turismo", "Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi")
+        ],
+        key=lambda x: (-x["eur"], -x["cnt"]),
+    )[:120]
+
+    # Add documentary reference metadata on ARS Sicilia FIT (Finanziaria 2027–2029) & RNA Open Data
+    payload = {
+        "meta": {
+            "generatedAt": time.strftime("%Y-%m-%d"),
+            "rawRowsScanned": sum(raw_counter.values()),
+            "pgGrantsRetained": len(records),
+            "pgGrantsEur": round(sum(r["eur"] for r in records), 0),
+            "regionsCovered": len(by_reg),
+            "parrocchieCnt": len(parrocchie),
+            "parrocchieEur": round(sum(r["eur"] for r in parrocchie), 0),
+            "sagreCnt": len(sagre),
+            "sagreEur": round(sum(r["eur"] for r in sagre), 0),
+            "fondAssocCoopCnt": len(fond_assoc_coop),
+            "fondAssocCoopEur": round(sum(r["eur"] for r in fond_assoc_coop), 0),
+            "gdprLeaks": 0,
+        },
+        "byRegion": [
+            {"reg": k, "rawRows": raw_counter[k], "cnt": v["cnt"], "eur": round(v["eur"], 0), "parrocchie": v["parrocchie"], "sagre": v["sagre"], "fondazioni": v["fondazioni"], "assoc": v["assoc"], "coop": v["coop"]}
+            for k, v in sorted(by_reg.items(), key=lambda kv: -kv[1]["cnt"])
+        ],
+        "byCategory": [
+            {"cat": k, "cnt": v["cnt"], "eur": round(v["eur"], 0)}
+            for k, v in sorted(by_cat.items(), key=lambda kv: -kv[1]["cnt"])
+        ],
+        "parrocchie": balanced_cap(parrocchie, 340, 22),
+        "sagreProLoco": balanced_cap(sagre, 340, 22),
+        "fondAssocCoop": balanced_cap(fond_assoc_coop, 420, 22),
+        "topRecurring": top_recurring,
+        "regionalPortals20": [
+            {"reg": "SICILIA", "tipo": "Giunta OpenData CSV + AT Comuni", "url": "https://dati.regione.sicilia.it/dataset/contributi-e-sussidi-anno-in-corso"},
+            {"reg": "EMILIA-ROMAGNA", "tipo": "Giunta OpenData CSV 2021–25 + Bologna + AT", "url": "https://dati.emilia-romagna.it/dataset/atti-di-concessione"},
+            {"reg": "PUGLIA", "tipo": "Giunta OpenData CSV + AT Comuni", "url": "https://dati.puglia.it/ckan/dataset/atti-di-concessione-della-giunta-regionale"},
+            {"reg": "LOMBARDIA", "tipo": "Giunta Socrata API Art. 26–27 + AT Comuni", "url": "https://www.dati.lombardia.it/resource/3byu-kibw.json"},
+            {"reg": "SARDEGNA", "tipo": "Agenzia Laore XML 2022–25 + AT Comuni", "url": "https://www.regione.sardegna.it/pdf/2025/laore/flusso_art26.xml"},
+            {"reg": "LIGURIA", "tipo": "Giunta Provvidenze 2020–25 + CM Genova + AT", "url": "https://srvcarto.regione.liguria.it/dtuff/download_statico/opendata/varie/651.csv"},
+            {"reg": "LAZIO", "tipo": "Giunta Spettacoli/Cinema/Acquisti + AT Comuni", "url": "https://dati.lazio.it/"},
+            {"reg": "TRENTINO-ALTO ADIGE", "tipo": "PAT APPAG + Comunità di Valle + AT", "url": "https://dati.trentino.it/"},
+            {"reg": "BASILICATA", "tipo": "ALSIA Art. 26 + FSE Regione + AT Comuni", "url": "https://opservice.regione.basilicata.it/opendata/dataset/alsia/AttiDiConcessione.csv"},
+            {"reg": "CALABRIA", "tipo": "Giunta Beni Culturali/Comuni + AT Comuni", "url": "https://dati.regione.calabria.it/"},
+            {"reg": "UMBRIA", "tipo": "Giunta Spettacolo L.R. 17/04 + AT Comuni", "url": "https://dati.regione.umbria.it/"},
+            {"reg": "PIEMONTE", "tipo": "Comune Torino + AT Comuni (Giunta AT HTML)", "url": "https://www.regione.piemonte.it/web/amministrazione-trasparente"},
+            {"reg": "MARCHE", "tipo": "6 Comuni CKAN Marche + AT Comuni", "url": "https://dati.regione.marche.it/"},
+            {"reg": "VENETO", "tipo": "CKAN Comuni Veneto + AT Comuni", "url": "https://dati.veneto.it/"},
+            {"reg": "TOSCANA", "tipo": "Comune Massa + AT Comuni (Giunta AT HTML)", "url": "https://dati.toscana.it/"},
+            {"reg": "CAMPANIA", "tipo": "AT Comuni Campania (CKAN Giunta 404)", "url": "https://amministrazionetrasparente.regione.campania.it/"},
+            {"reg": "ABRUZZO", "tipo": "AT Comuni Abruzzo (OpenData SSL err)", "url": "https://www.regione.abruzzo.it/amministrazione-trasparente"},
+            {"reg": "FRIULI-VENEZIA GIULIA", "tipo": "Comune Tarcento + AT Comuni", "url": "https://www.regione.fvg.it/rafvg/cms/RAFVG/GEN/amministrazione-trasparente/"},
+            {"reg": "VALLE D'AOSTA", "tipo": "AT Comuni Valle d'Aosta", "url": "https://www.regione.vda.it/amministrazione_trasparente/"},
+            {"reg": "MOLISE", "tipo": "AT Comuni Molise", "url": "https://www.regione.molise.it/flex/cm/pages/ServeBLOB.php/L/IT/IDPagina/1"},
+        ],
+        "regionalTabelloniNote": {
+            "siciliaFitEur": 343_700_000,
+            "siciliaFitParrocchieEur": 52_800_000,
+            "siciliaFitComuniEur": 274_400_000,
+            "rnaPortalUrl": "https://www.rna.gov.it/open-data",
+            "rnaDatiGovUrl": "https://www.dati.gov.it/view-dataset?q=OpenDataAiuti",
+            "gursUrl": "https://www.gurs.regione.sicilia.it/",
+            "arsUrl": "https://www.ars.sicilia.it/",
+        },
+    }
+
+    js = "window.MANCETTE_REGIONALI_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n"
+    assert not CF16_RE.search(js), "GDPR CF16 LEAK IN mancette_regionali.js!"
+    with open(OUT_JS, "w", encoding="utf-8") as f:
+        f.write(js)
+
+    m = payload["meta"]
+    print(f"\n=== MANCETTE & SOVVENZIONI REGIONALI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
+    print(f"  Raw rows scanned: {m['rawRowsScanned']:,} -> PG/Civic grants retained: {m['pgGrantsRetained']:,} (EUR {m['pgGrantsEur']/1e6:.2f}M) across {m['regionsCovered']} regions", flush=True)
+    print(f"  Parrocchie/Chiese/Oratori: {m['parrocchieCnt']:,} (EUR {m['parrocchieEur']/1e6:.2f}M)", flush=True)
+    print(f"  Sagre/Feste/Pro Loco:      {m['sagreCnt']:,} (EUR {m['sagreEur']/1e6:.2f}M)", flush=True)
+    print(f"  Fondazioni/Assoc/Coop:     {m['fondAssocCoopCnt']:,} (EUR {m['fondAssocCoopEur']/1e6:.2f}M)", flush=True)
+    for br in payload["byRegion"]:
+        print(f"    {br['reg']:16s}: raw={br['rawRows']:6d} | retained={br['cnt']:5d} | EUR {br['eur']/1e6:7.2f}M | parrocchie={br['parrocchie']:4d} | sagre/proloco={br['sagre']:4d} | coop={br['coop']:4d}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
