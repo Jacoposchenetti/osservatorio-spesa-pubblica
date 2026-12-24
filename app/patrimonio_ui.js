@@ -400,13 +400,13 @@
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:14px; margin-top:9px; align-items:center; justify-content:space-between;">
             <div style="display:flex; flex-wrap:wrap; gap:14px; font-size:12px;">
-              <label style="cursor:pointer;"><input type="checkbox" id="pat-chk-pg" ${uiState.onlyPg ? 'checked' : ''} /> Solo <strong>Persone Giuridiche (PG)</strong> / società / associazioni</label>
-              <label style="cursor:pointer;"><input type="checkbox" id="pat-chk-zero" ${uiState.onlyZero ? 'checked' : ''} /> Solo <strong>Canone € 0 / Uso gratuito</strong></label>
-              <label style="cursor:pointer;"><input type="checkbox" id="pat-chk-scad" ${uiState.onlyScad ? 'checked' : ''} /> Solo <strong>Scaduti / Indennità occupazione</strong></label>
+              <label data-tip="Mostra solo immobili, concessioni o contributi intestati a Persone Giuridiche (società, cooperative, associazioni, fondazioni, enti) con denominazione pubblica e P.IVA/CF a 11 cifre." data-tip-title="Solo Persone Giuridiche (PG)" style="cursor:pointer;"><input type="checkbox" id="pat-chk-pg" ${uiState.onlyPg ? 'checked' : ''} /> Solo <strong>Persone Giuridiche (PG)</strong> / società / associazioni</label>
+              <label data-tip="Filtra immobili pubblici assegnati in comodato gratuito, uso a canone zero oppure con canone non dichiarato dall’ente." data-tip-title="Canone € 0 / Uso gratuito" style="cursor:pointer;"><input type="checkbox" id="pat-chk-zero" ${uiState.onlyZero ? 'checked' : ''} /> Solo <strong>Canone € 0 / Uso gratuito</strong></label>
+              <label data-tip="Filtra contratti o concessioni la cui data di scadenza risulta già trascorsa (possibili proroghe tacite, rinnovi mancati o indennità di occupazione senza titolo)." data-tip-title="Contratti scaduti" style="cursor:pointer;"><input type="checkbox" id="pat-chk-scad" ${uiState.onlyScad ? 'checked' : ''} /> Solo <strong>Scaduti / Indennità occupazione</strong></label>
             </div>
             <div style="display:flex; gap:6px;">
-              <button type="button" class="btn btn-outline btn-sm" id="pat-btn-csv" ${sorted.length ? '' : 'disabled'}>&#8681; CSV (${fmtInt(sorted.length)})</button>
-              <button type="button" class="btn-add-rep" id="pat-btn-rep" ${sorted.length ? '' : 'disabled'}>+ Aggiungi a Report</button>
+              <button type="button" class="btn btn-outline btn-sm" id="pat-btn-csv" ${sorted.length ? '' : 'disabled'} data-tip="Scarica in formato Excel/CSV tutti i risultati filtrati."> &#8681; CSV (${fmtInt(sorted.length)})</button>
+              <button type="button" class="btn-add-rep" id="pat-btn-rep" ${sorted.length ? '' : 'disabled'} data-tip="Aggiunge questa tabella filtrata a 'I tuoi Report' per esportarla in Word/PDF.">+ Aggiungi a Report</button>
             </div>
           </div>
         </div>
@@ -415,21 +415,21 @@
 
         ${uiState.loading ? `<div class="card" style="padding:28px; text-align:center; color:var(--slate-500);">Interrogazione archivio SQLite FTS5 via HTTP Range in corso...</div>` : `
           <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:10px;">
-            <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-lbl">RECORD TROVATI (MAX 3.000)</div><div class="kpi-val" style="font-size:20px;">${fmtInt(sorted.length)}</div><div class="kpi-sub">PG privati/enti: ${fmtInt(totPg)}</div></div>
-            <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-lbl">CANONI ANNUI SOMMATI</div><div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtEur(totCanone)}</div><div class="kpi-sub">Sui risultati filtrati</div></div>
-            <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-lbl">CANONE € 0 / GRATUITO</div><div class="kpi-val" style="font-size:20px; color:#d97706;">${fmtInt(totZero)}</div><div class="kpi-sub">${sorted.length ? Math.round(totZero * 100 / sorted.length) : 0}% dei risultati</div></div>
-            <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-lbl">SCADUTI / INDENNITÀ</div><div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(totScad)}</div><div class="kpi-sub">Contratti con scadenza trascorsa</div></div>
+            <div class="kpi-card" style="padding:10px 12px;" data-tip="Numero di immobili, concessioni o sovvenzioni trovati nella Regione selezionata (limite visualizzazione 3.000 righe per query)."><div class="kpi-lbl">RECORD TROVATI (MAX 3.000)</div><div class="kpi-val" style="font-size:20px;">${fmtInt(sorted.length)}</div><div class="kpi-sub">PG privati/enti: ${fmtInt(totPg)}</div></div>
+            <div class="kpi-card" style="padding:10px 12px;" data-tip="Somma dei canoni annui di concessione/locazione o degli importi di contributo dichiarati sui record filtrati."><div class="kpi-lbl">CANONI ANNUI SOMMATI</div><div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtEur(totCanone)}</div><div class="kpi-sub">Sui risultati filtrati</div></div>
+            <div class="kpi-card" style="padding:10px 12px;" data-tip="Numero di record con canone annuo pari a € 0 (uso gratuito/comodato) o importo non valorizzato dall’ente pubblico."><div class="kpi-lbl">CANONE € 0 / GRATUITO</div><div class="kpi-val" style="font-size:20px; color:#d97706;">${fmtInt(totZero)}</div><div class="kpi-sub">${sorted.length ? Math.round(totZero * 100 / sorted.length) : 0}% dei risultati</div></div>
+            <div class="kpi-card" style="padding:10px 12px;" data-tip="Numero di concessioni o locazioni la cui scadenza contrattuale risulta già superata."><div class="kpi-lbl">SCADUTI / INDENNITÀ</div><div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(totScad)}</div><div class="kpi-sub">Contratti con scadenza trascorsa</div></div>
           </div>
           <div class="table-wrap">
             <table class="data-tbl">
               <thead><tr>
-                <th class="pat-sort" data-col="ente_nome" style="cursor:pointer;">Ente Pubblico${arrow('ente_nome')}</th>
-                <th class="pat-sort" data-col="categoria" style="cursor:pointer;">Categoria / Titolo${arrow('categoria')}</th>
-                <th class="pat-sort" data-col="indirizzo" style="cursor:pointer;">Immobile &amp; Indirizzo${arrow('indirizzo')}</th>
-                <th class="pat-sort" data-col="beneficiario_nome" style="cursor:pointer;">Beneficiario / Concessionario (GDPR)${arrow('beneficiario_nome')}</th>
-                <th class="pat-sort" data-col="canone_eur" style="cursor:pointer; text-align:right;">Canone/anno${arrow('canone_eur')}</th>
-                <th class="pat-sort" data-col="data_scadenza" style="cursor:pointer;">Scadenza${arrow('data_scadenza')}</th>
-                <th>Fonte &amp; Azioni</th>
+                <th class="pat-sort" data-col="ente_nome" data-tip="Amministrazione proprietaria o erogante (Comune, Regione, ASL, Ministero) e fonte ufficiale del dato (passa il mouse sul codice fonte per la spiegazione)." style="cursor:pointer;">Ente Pubblico${arrow('ente_nome')}</th>
+                <th class="pat-sort" data-col="categoria" data-tip="Tipologia di bene o atto (es. Concessione, Locazione, Impianto sportivo, Sovvenzione Art. 26) e titolo giuridico di utilizzo." style="cursor:pointer;">Categoria / Titolo${arrow('categoria')}</th>
+                <th class="pat-sort" data-col="indirizzo" data-tip="Indirizzo catastale/stradale dell’immobile, superficie in metri quadri (mq) e oggetto della concessione o del contributo." style="cursor:pointer;">Immobile &amp; Indirizzo${arrow('indirizzo')}</th>
+                <th class="pat-sort" data-col="beneficiario_nome" data-tip="Soggetto che utilizza l’immobile o riceve il contributo. Badge PG = Persona Giuridica (società/associazione), PA = Ente pubblico, PF = Persona Fisica oscurata per privacy GDPR." style="cursor:pointer;">Beneficiario / Concessionario (GDPR)${arrow('beneficiario_nome')}</th>
+                <th class="pat-sort" data-col="canone_eur" data-tip="Canone annuo versato dal concessionario/affittuario (o importo del contributo per Art. 26, o affitto pagato dal Comune per i Fitti Passivi)." style="cursor:pointer; text-align:right;">Canone/anno${arrow('canone_eur')}</th>
+                <th class="pat-sort" data-col="data_scadenza" data-tip="Data di scadenza contrattuale dichiarata dall’ente. Badge rosso 'Scaduta' se antecedente all’anno corrente." style="cursor:pointer;">Scadenza${arrow('data_scadenza')}</th>
+                <th data-tip="Link al file/portale ufficiale dell’ente e pulsante FOIA per richiedere in 1 clic copia della concessione o del canone ai sensi del D.Lgs. 33/2013.">Fonte &amp; Azioni</th>
               </tr></thead>
               <tbody>
                 ${slice.length ? slice.map(r => `
@@ -692,15 +692,15 @@
         <div class="table-wrap">
           <table class="data-tbl">
             <thead><tr>
-              <th class="pat-asort" data-col="ente" style="cursor:pointer;">Comune${arr('ente')}</th>
-              <th class="pat-asort" data-col="mefAdemp" style="cursor:pointer;">MEF 2024${arr('mefAdemp')}</th>
-              <th class="pat-asort" data-col="nImm" style="cursor:pointer; text-align:right;">Immobili${arr('nImm')}</th>
-              <th class="pat-asort" data-col="nInut" style="cursor:pointer; text-align:right;">Inutilizzati${arr('nInut')}</th>
-              <th class="pat-asort" data-col="nTerzi" style="cursor:pointer; text-align:right;">A Terzi${arr('nTerzi')}</th>
-              <th class="pat-asort" data-col="canone" style="cursor:pointer; text-align:right;">Canoni/a${arr('canone')}</th>
-              <th class="pat-asort" data-col="cms" style="cursor:pointer;">CMS Portale AT${arr('cms')}</th>
-              <th class="pat-asort" data-col="grade" style="cursor:pointer;">Qualità Art. 30${arr('grade')}</th>
-              <th>Azioni</th>
+              <th class="pat-asort" data-col="ente" data-tip="Nome del Comune (clicca per aprire la Scheda Bilancio completa), provincia e popolazione." style="cursor:pointer;">Comune${arr('ente')}</th>
+              <th class="pat-asort" data-col="mefAdemp" data-tip="Indica se il Comune ha inviato o meno la comunicazione obbligatoria del patrimonio immobiliare al MEF nel 2024 (D.L. 201/2011)." style="cursor:pointer;">MEF 2024${arr('mefAdemp')}</th>
+              <th class="pat-asort" data-col="nImm" data-tip="Numero totale di immobili di proprietà o in uso dichiarati dal Comune al MEF." style="cursor:pointer; text-align:right;">Immobili${arr('nImm')}</th>
+              <th class="pat-asort" data-col="nInut" data-tip="Immobili comunali dichiarati al MEF come inutilizzati o sfitti." style="cursor:pointer; text-align:right;">Inutilizzati${arr('nInut')}</th>
+              <th class="pat-asort" data-col="nTerzi" data-tip="Immobili comunali dati in concessione, affitto o comodato a soggetti terzi." style="cursor:pointer; text-align:right;">A Terzi${arr('nTerzi')}</th>
+              <th class="pat-asort" data-col="canone" data-tip="Somma dei canoni annui di concessione/locazione dichiarati al MEF dal Comune." style="cursor:pointer; text-align:right;">Canoni/a${arr('canone')}</th>
+              <th class="pat-asort" data-col="cms" data-tip="Software / piattaforma web su cui gira il portale Amministrazione Trasparente del Comune (es. Halley, Designers Italia, ISWeb, DigitalPA, Maggioli)." style="cursor:pointer;">CMS Portale AT${arr('cms')}</th>
+              <th class="pat-asort" data-col="grade" data-tip="Qualità tecnica dei dati pubblicati nella sezione Art. 30 (Beni immobili e canoni): Open Data (ottimo) > Tabella HTML > Solo PDF > Sezione vuota." style="cursor:pointer;">Qualità Art. 30${arr('grade')}</th>
+              <th data-tip="Link diretto al portale Art. 30 del Comune e pulsante FOIA per richiedere la pubblicazione in formato aperto (art. 5 co. 1 D.Lgs. 33/2013).">Azioni</th>
             </tr></thead>
             <tbody>
               ${slice.map(r => {
@@ -794,32 +794,32 @@
     const nonAdPct = m.comuniTot ? (m.comuniMefNonAdemp * 100 / m.comuniTot).toFixed(1).replace('.', ',') : '0';
     slot.innerHTML = `
       <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-bottom:14px;">
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Totale degli immobili censiti nella banca dati ufficiale MEF 'Patrimonio della PA' 2024 su 11.228 enti pubblici italiani, con quota di beni dichiarati inutilizzati.">
           <div class="kpi-lbl">IMMOBILI PUBBLICI (MEF 2024)</div>
           <div class="kpi-val" style="font-size:21px;">${fmtInt(m.immTot)}</div>
           <div class="kpi-sub">Inutilizzati: <strong style="color:#dc2626;">${fmtInt(m.immInutil)}</strong></div>
         </div>
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Totale dei record ricercabili full-text: concessioni/locazioni MEF 2024 + piloti Roma/Bologna/Napoli + righe estratte dai portali Art. 30 (patrimonio) e Art. 26–27 (sovvenzioni).">
           <div class="kpi-lbl">CONCESSIONI &amp; AFFITTI INDICIZZATI</div>
           <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(m.totalIndexedRecords)}</div>
           <div class="kpi-sub">MEF 2024 + Pilota Comuni + Art. 30</div>
         </div>
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Somma dei canoni annui di concessione e locazione dichiarati dalle PA, con evidenza del numero di immobili in uso gratuito o a canone € 0.">
           <div class="kpi-lbl">CANONI ANNUI DICHIARATI</div>
           <div class="kpi-val" style="font-size:21px; color:#059669;">${fmtEur(m.canoneTotEur)}</div>
           <div class="kpi-sub">A € 0 / gratuiti: <strong>${fmtInt(m.canoneZero)}</strong></div>
         </div>
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Comuni italiani che non hanno trasmesso al Ministero dell’Economia (MEF) i dati obbligatori del proprio patrimonio immobiliare 2024.">
           <div class="kpi-lbl">COMUNI MEF NON-ADEMPIENTI</div>
           <div class="kpi-val" style="font-size:21px; color:#dc2626;">${fmtInt(m.comuniMefNonAdemp)}</div>
           <div class="kpi-sub">${nonAdPct}% dei 7.896 Comuni</div>
         </div>
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Censimento automatico dei siti web di tutti i 7.896 Comuni italiani (rispettando robots.txt) per rilevare la piattaforma CMS e le sezioni Amministrazione Trasparente Art. 30 e Art. 26.">
           <div class="kpi-lbl">PORTALI COMUNI CENSITI</div>
           <div class="kpi-val" style="font-size:21px;">${fmtInt(m.censusDone)}</div>
           <div class="kpi-sub">AT ok: ${fmtInt(m.censusAtOk)} · Art. 30: <strong>${fmtInt(m.censusArt30Found)}</strong></div>
         </div>
-        <div class="kpi-card" style="padding:12px;">
+        <div class="kpi-card" style="padding:12px;" data-tip="Numero di file ufficiali (CSV, ODS, XLSX, PDF) estratti dalle sezioni Art. 30 e Art. 26 dei portali comunali e indicizzati nel catalogo ricercabile (0 CF di persone fisiche).">
           <div class="kpi-lbl">DOCUMENTI ART. 30 ESTRATTI</div>
           <div class="kpi-val" style="font-size:21px; color:#7c3aed;">${fmtInt(m.totalAtDocs)}</div>
           <div class="kpi-sub">GDPR 0-CF verificato (${(m.dbBytes / 1024 / 1024).toFixed(0)} MB FTS5)</div>

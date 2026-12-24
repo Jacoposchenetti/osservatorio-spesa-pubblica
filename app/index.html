@@ -24,13 +24,13 @@
       </div>
 
       <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-tab="overview">Mappa</button>
-        <button class="nav-tab" data-tab="explorer">Comuni</button>
-        <button class="nav-tab" data-tab="appalti">Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
-        <button class="nav-tab" data-tab="cerca">Cerca CIG<span class="tab-badge" style="background:#059669;color:#fff;">6M</span></button>
-        <button class="nav-tab" data-tab="workspace">Confronto<span class="tab-badge" id="ws-tab-badge">0</span></button>
-        <button class="nav-tab" data-tab="dossiers">Dossier</button>
-        <button class="nav-tab" data-tab="tutorials">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">9</span></button>
+        <button class="nav-tab active" data-tab="overview" data-tip-title="Mappa &amp; Panoramica Italia" data-tip="Mappa interattiva dei 7.896 Comuni italiani per gravità degli indicatori contabili SIOPE, ritardi PCC e verifiche formali Lean 4.">Mappa</button>
+        <button class="nav-tab" data-tab="explorer" data-tip-title="Bilanci Comuni (7.896)" data-tip="Esplora i bilanci comunali 2017–2026 (entrate, spese, investimenti, debiti, contenziosi), confronta gemelli statistici, ciclo elettorale, tasse IRPEF e qualità servizi.">Comuni</button>
+        <button class="nav-tab" data-tab="appalti" data-tip-title="Radar Appalti, Sanità, Patrimonio, Municipi &amp; Bilancio" data-tip="18 viste specialistiche su appalti ANAC 2017–2026, test forensi, PNRR/UE, Sanità &amp; LEA, Concessioni, Patrimonio PA, Municipi delle 10 Città Metropolitane, Partecipate e Leggi di Bilancio.">Appalti<span class="tab-badge" id="anac-tab-badge">ANAC</span></button>
+        <button class="nav-tab" data-tab="cerca" data-tip-title="Motore di Ricerca Integrale 6 Milioni di CIG" data-tip="Cerca per parola chiave, impresa (P.IVA), Comune, ASL o codice CIG dentro tutti i ~6 milioni di appalti pubblici italiani 2017–2026.">Cerca CIG<span class="tab-badge" style="background:#059669;color:#fff;">6M</span></button>
+        <button class="nav-tab" data-tab="workspace" data-tip-title="Confronto &amp; Watchlist" data-tip="Confronta fianco a fianco più Comuni salvati nella tua Watchlist personale e scarica grafici comparativi.">Confronto<span class="tab-badge" id="ws-tab-badge">0</span></button>
+        <button class="nav-tab" data-tab="dossiers" data-tip-title="Dossier Metodologici &amp; Guida" data-tip="Fonti ufficiali, formule degli indicatori, teoremi Lean 4 e spiegazione dettagliata dei criteri statistici.">Dossier</button>
+        <button class="nav-tab" data-tab="tutorials" data-tip-title="Video Tutorial &amp; Casi d'Uso" data-tip="Guide video commentate in italiano per casi pratici (commissione sanità, giornalisti, consiglieri) e spiegazione di ogni singola sezione.">Tutorial<span class="tab-badge" style="background:#0284c7;color:#fff;">9</span></button>
       </nav>
 
       <div class="global-search-wrap">
@@ -254,10 +254,10 @@
           <span>Esploratore Comuni, Gemelli Statistici &amp; Ciclo Elettorale (7.896 comuni)</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <div class="seg-control" id="exp-subview-ctrl">
-              <button class="seg-btn active" data-esv="table">Tabella Comuni (7.896)</button>
-              <button class="seg-btn" data-esv="peers">Gemelli Statistici (Z-score)</button>
-              <button class="seg-btn" data-esv="elections">Ciclo Elettorale &amp; Commissariati</button>
-              <button class="seg-btn" data-esv="fiscal">Tasse &amp; Servizi (SOSE/ISPRA)</button>
+              <button class="seg-btn active" data-esv="table" data-tip="Bilanci SIOPE 2017–2026 di tutti i 7.896 Comuni italiani: entrate, spese, investimenti, contenziosi, ritardi PCC e verifiche Lean 4.">Tabella Comuni (7.896)</button>
+              <button class="seg-btn" data-esv="peers" data-tip="Confronta ogni Comune con i suoi 'gemelli statistici' (stessa fascia di popolazione e macro-area geografica) tramite Z-score robusto (MAD).">Gemelli Statistici (Z-score)</button>
+              <button class="seg-btn" data-esv="elections" data-tip="Incrocio tra elezioni amministrative, commissariamenti prefettizi/antimafia (Viminale DAIT) e picchi di spesa pre-elettorali.">Ciclo Elettorale &amp; Commissariati</button>
+              <button class="seg-btn" data-esv="fiscal" data-tip="Confronta redditi IRPEF (MEF 2017–2024), tasse locali, raccolta differenziata ISPRA (9 anni) e qualità servizi OpenCivitas/SOSE.">Tasse &amp; Servizi (SOSE/ISPRA)</button>
             </div>
             <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-explorer" title="Aggiungi i dati filtrati (con i filtri attivi) a un tuo Report">+ Aggiungi a Report</button>
             <button class="btn btn-outline btn-sm" id="btn-exp-csv">Esporta .CSV</button>
@@ -469,33 +469,33 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div class="anac-macro-bar" id="anac-macro-bar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <span style="font-size:11px; font-weight:800; color:var(--subtle); text-transform:uppercase; margin-right:2px;">Area:</span>
-                <button type="button" class="preset-chip active" data-amgrp="core">1. Appalti &amp; Settori (5)</button>
-                <button type="button" class="preset-chip" data-amgrp="forensic">2. Forense &amp; Concorrenza (4)</button>
-                <button type="button" class="preset-chip" data-amgrp="eu">3. PNRR &amp; Fondi UE (2)</button>
-                <button type="button" class="preset-chip" data-amgrp="pa">4. Sanità, Partecipate, Patrimonio, Municipi &amp; Bilancio (7)</button>
-                <button type="button" class="preset-chip" data-amgrp="all">Tutte (18)</button>
+                <button type="button" class="preset-chip active" data-amgrp="core" data-tip="Classifiche enti appaltanti, affidamenti diretti ripetuti (RF1), 12 settori civici, top 800 imprese (P.IVA) e 600 singoli bandi atipici.">1. Appalti &amp; Settori (5)</button>
+                <button type="button" class="preset-chip" data-amgrp="forensic" data-tip="Test statistici avanzati: effetto soglia (bunching), ritardi/varianti, grafo delle relazioni Enti↔Imprese, concorrenza OCSE/AGCM, Legge di Benford e aggregazione CUP.">2. Forense &amp; Concorrenza (4)</button>
+                <button type="button" class="preset-chip" data-amgrp="eu" data-tip="Monitoraggio cantieri PNRR/PNC, 334k subappalti ANAC, assorbimento fondi UE OpenCoesione 2014–2027 e imprese con doppio flusso (UE + ANAC).">3. PNRR &amp; Fondi UE (2)</button>
+                <button type="button" class="preset-chip" data-amgrp="pa" data-tip="Sanità Regionale &amp; LEA, Concessioni &amp; PPP, Patrimonio immobiliare PA (7.896 portali), Municipi 10 Città Metropolitane, Leggi di Bilancio &amp; Lobby, Partecipate TUSP e Bilanci ASL/Regioni.">4. Sanità, Partecipate, Patrimonio, Municipi &amp; Bilancio (7)</button>
+                <button type="button" class="preset-chip" data-amgrp="all" data-tip="Mostra contemporaneamente tutti i 18 moduli specialistici del Radar.">Tutte (18)</button>
               </div>
               <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-anac" title="Aggiungi i dati della vista e dei filtri correnti a un tuo Report">+ Aggiungi a Report</button>
             </div>
             <div class="seg-control" id="anac-subview-ctrl" style="flex-wrap:wrap;">
-              <button class="seg-btn active" data-sv="entities" data-mgrp="core">Appalti Enti (1.500)</button>
-              <button class="seg-btn" data-sv="splits" data-mgrp="core">Diretti Ripetuti (RF1)</button>
-              <button class="seg-btn" data-sv="sectors" data-mgrp="core">Settori &amp; Materie (12)</button>
-              <button class="seg-btn" data-sv="suppliers" data-mgrp="core">Imprese / P.IVA (800)</button>
-              <button class="seg-btn" data-sv="cases" data-mgrp="core">Singoli Bandi (600 CIG)</button>
-              <button class="seg-btn" data-sv="econ" data-mgrp="forensic">Effetto Soglia &amp; Ritardi</button>
-              <button class="seg-btn" data-sv="network" data-mgrp="forensic">Grafo Relazioni</button>
-              <button class="seg-btn" data-sv="rigging" data-mgrp="forensic">Concorrenza &amp; Offerenti</button>
-              <button class="seg-btn" data-sv="forensics" data-mgrp="forensic">Benford, Soglie &amp; CUP</button>
-              <button class="seg-btn" data-sv="pnrr" data-mgrp="eu">Subappalti &amp; PNRR</button>
-              <button class="seg-btn" data-sv="eurna" data-mgrp="eu">Fondi UE &amp; Doppio Flusso</button>
-              <button class="seg-btn" data-sv="sanita" data-mgrp="pa">Sanità Regionale &amp; LEA (21 · 204 ASL)</button>
-              <button class="seg-btn" data-sv="concessioni" data-mgrp="pa">Concessioni &amp; PPP (84k)</button>
-              <button class="seg-btn" data-sv="patrimonio" data-mgrp="pa">Patrimonio &amp; Portali (7.896)</button>
-              <button class="seg-btn" data-sv="municipi" data-mgrp="pa">Municipi &amp; Atti Città (10 · 81)</button>
-              <button class="seg-btn" data-sv="politica" data-mgrp="pa">Leggi di Bilancio &amp; Lobby (2019–2026)</button>
-              <button class="seg-btn" data-sv="partecipate" data-mgrp="pa">Galassia Partecipate</button>
-              <button class="seg-btn" data-sv="macro" data-mgrp="pa">Bilanci &amp; Debiti ASL/Regioni</button>
+              <button class="seg-btn active" data-sv="entities" data-mgrp="core" data-tip="Classifica dei 1.500 principali enti pubblici (Comuni, ASL, Regioni, Ministeri) per concentrazione e indicatori statistici ANAC RF1–RF6.">Appalti Enti (1.500)</button>
+              <button class="seg-btn" data-sv="splits" data-mgrp="core" data-tip="Affidamenti diretti ripetuti (≥ 3 procedure distinte nello stesso anno allo stesso fornitore, esclusi Accordi Quadro e convenzioni).">Diretti Ripetuti (RF1)</button>
+              <button class="seg-btn" data-sv="sectors" data-mgrp="core" data-tip="Spesa appalti ANAC suddivisa in 12 ambiti civici (Sanità, Psicologia, Sociale, Strade/Edilizia, Rifiuti, Informatica, Cultura, Ristorazione...).">Settori &amp; Materie (12)</button>
+              <button class="seg-btn" data-sv="suppliers" data-mgrp="core" data-tip="Classifica delle 800 principali imprese/cooperative (solo persone giuridiche P.IVA, GDPR 0-CF) per volumi vinti e numero di enti serviti.">Imprese / P.IVA (800)</button>
+              <button class="seg-btn" data-sv="cases" data-mgrp="core" data-tip="600 singoli bandi (CIG verificabili su ANAC) caratterizzati da 1 solo offerente con ribasso ≤ 1%, somma urgenza o bandi lampo ≤ 10 giorni.">Singoli Bandi (600 CIG)</button>
+              <button class="seg-btn" data-sv="econ" data-mgrp="forensic" data-tip="Analisi econometrica dell'addensamento subito sotto soglia di affidamento diretto (€ 140k servizi / € 150k lavori) e sforamenti di tempi/costi.">Effetto Soglia &amp; Ritardi</button>
+              <button class="seg-btn" data-sv="network" data-mgrp="forensic" data-tip="Rete relazionale interattiva tra stazioni appaltanti e fornitori (PG): individua fornitori mono-ente (≥ 75% su 1 ente) e fornitori ponte.">Grafo Relazioni</button>
+              <button class="seg-btn" data-sv="rigging" data-mgrp="forensic" data-tip="Indicatori OCSE/AGCM su 71.084 gare competitive multi-offerente: co-partecipazioni asimmetriche, rotazione e tassi di vittoria anomali.">Concorrenza &amp; Offerenti</button>
+              <button class="seg-btn" data-sv="forensics" data-mgrp="forensic" data-tip="Test matematico di Benford sulla 1ª cifra degli importi, soglia chirurgica (97–100% del limite) e ricomposizione della spesa per singolo CUP.">Benford, Soglie &amp; CUP</button>
+              <button class="seg-btn" data-sv="pnrr" data-mgrp="eu" data-tip="Avanzamento reale dei cantieri PNRR/PNC (avvio, SAL, collaudi, sospensioni) e registro di 334.301 autorizzazioni di subappalto ANAC.">Subappalti &amp; PNRR</button>
+              <button class="seg-btn" data-sv="eurna" data-mgrp="eu" data-tip="Assorbimento dei fondi europei OpenCoesione 2014–2027 (FESR, FSE, FSC) e incrocio P.IVA con imprese che ricevono sia fondi UE sia appalti ANAC.">Fondi UE &amp; Doppio Flusso</button>
+              <button class="seg-btn" data-sv="sanita" data-mgrp="pa" data-tip="Punteggi LEA delle 21 Regioni/P.A., mobilità sanitaria interregionale (€ 5,15 Mld) e radiografia di 204 ASL/Ospedali (gettonisti, privato accreditato, malasanità, psichiatria).">Sanità Regionale &amp; LEA (21 · 204 ASL)</button>
+              <button class="seg-btn" data-sv="concessioni" data-mgrp="pa" data-tip="84.000+ concessioni pubbliche e Partenariati Pubblico-Privati (PPP) su impianti sportivi, chioschi, spiagge, parcheggi, cultura ed energia.">Concessioni &amp; PPP (84k)</button>
+              <button class="seg-btn" data-sv="patrimonio" data-mgrp="pa" data-tip="3,36M immobili pubblici (MEF 2024), 636k concessioni/locazioni/sovvenzioni Art. 30 &amp; Art. 26–27 ricercabili full-text e audit trasparenza dei 7.896 portali comunali.">Patrimonio &amp; Portali (7.896)</button>
+              <button class="seg-btn" data-sv="municipi" data-mgrp="pa" data-tip="113.311 atti, appalti, delibere, chioschi e concessioni suddivisi negli 81 Municipi, Quartieri, Municipalità e Circoscrizioni delle 10 Città Metropolitane.">Municipi &amp; Atti Città (10 · 81)</button>
+              <button class="seg-btn" data-sv="politica" data-mgrp="pa" data-tip="Analisi bipartisan delle 8 Leggi di Bilancio 2019–2026 (Normattiva), test DiD su 7.771 Sindaci × SIOPE e incrocio Registro Lobbying Camera (369 PG) × 6M appalti ANAC.">Leggi di Bilancio &amp; Lobby (2019–2026)</button>
+              <button class="seg-btn" data-sv="partecipate" data-mgrp="pa" data-tip="Censimento MEF Tesoro 2023 di 7.979 società partecipate da 8.360 PA con verifiche di legge TUSP (perdite croniche 4/5 anni, 0 dipendenti, più amministratori che dipendenti).">Galassia Partecipate</button>
+              <button class="seg-btn" data-sv="macro" data-mgrp="pa" data-tip="Flussi di cassa SIOPE e debiti scaduti verso fornitori (PCC MEF) di 725 macro-enti pubblici (Regioni, ASL, Ospedali, Province, Ministeri, Università).">Bilanci &amp; Debiti ASL/Regioni</button>
             </div>
           </div>
         </div>
@@ -954,6 +954,7 @@
   <script src="build_meta.js"></script>
   <script src="vendor/httpvfs/index.js"></script>
   <script src="cig_search.js"></script>
+  <script src="tooltip.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

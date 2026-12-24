@@ -220,13 +220,13 @@
       <div class="table-wrap">
         <table class="data-tbl">
           <thead><tr>
-            <th class="mun-sort" data-col="sub_ente" style="cursor:pointer;">${esc(cityObj.subType)} / Struttura${arr('sub_ente')}</th>
-            <th class="mun-sort" data-col="tipo_atto" style="cursor:pointer;">Tipo &amp; Tema${arr('tipo_atto')}</th>
-            <th class="mun-sort" data-col="anno" style="cursor:pointer;">Data${arr('anno')}</th>
-            <th class="mun-sort" data-col="titolo" style="cursor:pointer;">Oggetto, Indirizzo &amp; Dettagli${arr('titolo')}</th>
-            <th class="mun-sort" data-col="beneficiario" style="cursor:pointer;">Beneficiario / Impresa (GDPR)${arr('beneficiario')}</th>
-            <th class="mun-sort" data-col="importo_eur" style="cursor:pointer; text-align:right;">Importo / Canone${arr('importo_eur')}</th>
-            <th>Atto &amp; FOIA</th>
+            <th class="mun-sort" data-col="sub_ente" data-tip="Municipio, Quartiere, Municipalità o Circoscrizione a cui è attribuito l’atto (o 'Centrale' per atti trasversali dell’intera città). Passa il mouse sul codice fonte sotto il badge per i dettagli." style="cursor:pointer;">${esc(cityObj.subType)} / Struttura${arr('sub_ente')}</th>
+            <th class="mun-sort" data-col="tipo_atto" data-tip="Natura amministrativa del record (Appalto ANAC, Delibera di Giunta/Consiglio, Concessione, Bene confiscato, OSP/Chiosco) e area tematica." style="cursor:pointer;">Tipo &amp; Tema${arr('tipo_atto')}</th>
+            <th class="mun-sort" data-col="anno" data-tip="Anno dell’atto o del bando e relativo codice identificativo (CIG ANAC o numero di delibera/protocollo)." style="cursor:pointer;">Data${arr('anno')}</th>
+            <th class="mun-sort" data-col="titolo" data-tip="Oggetto integrale della delibera, dell’appalto o della concessione, con eventuale via/piazza o note di localizzazione." style="cursor:pointer;">Oggetto, Indirizzo &amp; Dettagli${arr('titolo')}</th>
+            <th class="mun-sort" data-col="beneficiario" data-tip="Impresa aggiudicataria o concessionario (solo Persone Giuridiche; i dati di persone fisiche sono oscurati per privacy GDPR)." style="cursor:pointer;">Beneficiario / Impresa (GDPR)${arr('beneficiario')}</th>
+            <th class="mun-sort" data-col="importo_eur" data-tip="Importo a base d’asta/aggiudicazione (per appalti ANAC) o canone annuo dichiarato (per concessioni e locazioni)." style="cursor:pointer; text-align:right;">Importo / Canone${arr('importo_eur')}</th>
+            <th data-tip="Link diretto alla scheda ufficiale dell’atto/CIG e pulsante FOIA per generare in 1 clic un’istanza di Accesso Civico Generalizzato (D.Lgs. 33/2013) verso il Comune/Municipio.">Atto &amp; FOIA</th>
           </tr></thead>
           <tbody>
             ${slice.length ? slice.map(r => `
@@ -319,10 +319,10 @@
 
     slot.innerHTML = `
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-        <div class="kpi-card" style="padding:11px 13px;"><div class="kpi-lbl">CITTÀ METROPOLITANE &amp; MUNICIPI</div><div class="kpi-val" style="font-size:21px;">${m.citiesCount} città · ${m.totalSubs}</div><div class="kpi-sub">Municipi, Municipalità, Circoscrizioni, Quartieri</div></div>
-        <div class="kpi-card" style="padding:11px 13px;"><div class="kpi-lbl">ATTI, DELIBERE &amp; BANDI INDICIZZATI</div><div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(m.totalRecords)}</div><div class="kpi-sub">Attribuiti a singolo Municipio/Quartiere: <strong>${fmtInt(m.subAttributedRecords)}</strong></div></div>
-        <div class="kpi-card" style="padding:11px 13px;"><div class="kpi-lbl">${esc(cityObj.label.toUpperCase())} — ATTI NELLO SHARD</div><div class="kpi-val" style="font-size:21px; color:#059669;">${fmtInt(cityObj.total)}</div><div class="kpi-sub">${cityObj.nSubs} ${esc(cityObj.subType)} · Sub-comunali: <strong>${fmtInt(cityObj.subTotal)}</strong></div></div>
-        <div class="kpi-card" style="padding:11px 13px;"><div class="kpi-lbl">${esc(cityObj.label.toUpperCase())} — VALORE APPALTI/CANONI</div><div class="kpi-val" style="font-size:21px;">${fmtEur(cityObj.eurTot)}</div><div class="kpi-sub">GDPR 0-CF · Archivi SQLite FTS5 (${(m.dbBytes / 1024 / 1024).toFixed(0)} MB)</div></div>
+        <div class="kpi-card" style="padding:11px 13px;" data-tip="Le 10 maggiori Città Metropolitane italiane suddivise negli 81 enti sub-comunali (Municipi a Roma/Milano/Genova/Bari, Quartieri a Bologna/Firenze, Municipalità a Napoli/Venezia, Circoscrizioni a Torino/Palermo)."><div class="kpi-lbl">CITTÀ METROPOLITANE &amp; MUNICIPI</div><div class="kpi-val" style="font-size:21px;">${m.citiesCount} città · ${m.totalSubs}</div><div class="kpi-sub">Municipi, Municipalità, Circoscrizioni, Quartieri</div></div>
+        <div class="kpi-card" style="padding:11px 13px;" data-tip="Totale di appalti ANAC 2017–2026, delibere di Giunta/Consiglio, concessioni patrimoniali, chioschi e beni confiscati indicizzati nelle 10 città, con quota attribuita a uno specifico Municipio/Quartiere."><div class="kpi-lbl">ATTI, DELIBERE &amp; BANDI INDICIZZATI</div><div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(m.totalRecords)}</div><div class="kpi-sub">Attribuiti a singolo Municipio/Quartiere: <strong>${fmtInt(m.subAttributedRecords)}</strong></div></div>
+        <div class="kpi-card" style="padding:11px 13px;" data-tip="Numero di atti disponibili nell’archivio SQLite FTS5 dedicato alla città selezionata e numero di atti agganciati ai suoi singoli Municipi/Quartieri."><div class="kpi-lbl">${esc(cityObj.label.toUpperCase())} — ATTI NELLO SHARD</div><div class="kpi-val" style="font-size:21px; color:#059669;">${fmtInt(cityObj.total)}</div><div class="kpi-sub">${cityObj.nSubs} ${esc(cityObj.subType)} · Sub-comunali: <strong>${fmtInt(cityObj.subTotal)}</strong></div></div>
+        <div class="kpi-card" style="padding:11px 13px;" data-tip="Somma degli importi di appalti e canoni annui negli atti indicizzati per questa città (0 CF di persone fisiche, GDPR verificato)."><div class="kpi-lbl">${esc(cityObj.label.toUpperCase())} — VALORE APPALTI/CANONI</div><div class="kpi-val" style="font-size:21px;">${fmtEur(cityObj.eurTot)}</div><div class="kpi-sub">GDPR 0-CF · Archivi SQLite FTS5 (${(m.dbBytes / 1024 / 1024).toFixed(0)} MB)</div></div>
       </div>
 
       <div class="card" style="padding:12px 14px; margin-bottom:12px;">

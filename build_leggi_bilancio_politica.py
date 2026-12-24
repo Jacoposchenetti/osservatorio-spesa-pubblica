@@ -35,6 +35,8 @@ from bs4 import BeautifulSoup
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_LDB_DIR = os.path.join(BASE_DIR, "data", "leggi_bilancio", "raw")
 LOBBY_JSON = os.path.join(BASE_DIR, "data", "leggi_bilancio", "lobby_camera.json")
+PARL_ITER_JSON = os.path.join(BASE_DIR, "data", "leggi_bilancio", "parlamento_iter.json")
+ENRICHED_META_JSON = os.path.join(BASE_DIR, "data", "leggi_bilancio", "enriched_meta.json")
 VIM_CSV = os.path.join(BASE_DIR, "data", "viminale", "sindaciincarica.csv")
 APP_DIR = os.path.join(BASE_DIR, "app")
 SEARCHDB_DIR = os.path.join(APP_DIR, "searchdb")
@@ -450,13 +452,42 @@ def parse_budget_law_file(yr, law, gov, urn, comuni_by_norm, prov_to_reg):
 
         reg, com_cf, com_nome = detect_region(ben_type, ben_name, body, comuni_by_norm, prov_to_reg)
         is_micro = 1 if eur_tot <= 2_000_000 else 0
-        estratto = CF16_RE.sub("[CF]", body[:310])
+        clean_full = CF16_RE.sub("[CF]", body)
+        estratto = clean_full[:300]
+        # Extract individual annual tranches & statutory references for the detail drawer
+        main_body = COVERAGE_SPLIT_RE.split(clean_full, maxsplit=1)[0] or clean_full
+        tranches = []
+        for tm in re.finditer(
+            r"(\d[\d.]*(?:,\d+)?\s*(?:milioni|milione|miliardi|miliardo|mila)\s+di\s+euro|(?:euro|€)\s*\d[\d.]*(?:,\d+)?|\d{1,3}(?:\.\d{3})+\s*(?:euro|€))"
+            r"(?:[^.;]{0,75}?(?:20\d{2}(?:(?:\s*,\s*|\s+e\s+|\s*-\s*|\s+al\s+)20\d{2})*|annui))?",
+            main_body,
+            re.I,
+        ):
+            s_tr = " ".join(tm.group(0).split()).strip(" ,;:")
+            if len(s_tr) >= 6 and s_tr not in tranches:
+                tranches.append(s_tr[:110])
+            if len(tranches) >= 6:
+                break
+        refs = []
+        for rm in re.finditer(
+            r"\b(?:decreto[\s\-]legge|decreto\s+legislativo|legge)\s+\d{1,2}\s+[a-z]+\s+\d{4},\s*n\.\s*\d+",
+            clean_full,
+            re.I,
+        ):
+            r_s = " ".join(rm.group(0).split())
+            if r_s not in refs:
+                refs.append(r_s)
+            if len(refs) >= 6:
+                break
         items.append({
             "yr": yr, "law": law, "gov": gov, "comma": cnum,
             "ben": ben_name, "tipo": ben_type, "eur": eur_tot,
             "rec": 1 if recurring else 0, "micro": is_micro,
             "reg": reg, "cf": com_cf, "com": com_nome,
             "txt": estratto,
+            "full": clean_full[:2400],
+            "tranches": tranches,
+            "refs": refs,
             "url": f"https://www.normattiva.it/uri-res/N2Ls?{urn}~art1-com{cnum}",
         })
     return items, len(commas)
@@ -474,7 +505,7 @@ def is_distinctive_corp_key(kn):
 
 
 def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
-    """Cross-matches all 369 corporate lobbying entities + clients against ALL 21 regional 6M ANAC shards & LdB."""
+    """Cross-matches all 369 corporate lobbying entities + clients AND all 295 Budget Law beneficiaries against ALL 21 regional 6M ANAC shards!"""
     targets = {}  # norm_name -> (display_name, role, lobby_meta)
     for lb in lobby_raw:
         cands = [(lb["nome"], "Iscritto Diretto")] + [(c, f"Cliente di {lb['nome'][:42]}") for c in lb.get("clienti", [])]
@@ -485,8 +516,18 @@ def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
             if kn not in targets or role == "Iscritto Diretto":
                 targets[kn] = (raw_n[:130], role, lb)
 
-    # Scan ALL 21 regional ANAC FTS5 shards (exact normalized corporate winner match)
+    # Also build lookup for all Budget Law beneficiaries (for winner & SA cross-match!)
+    ben_keys = set()
+    for x in all_allocs:
+        if x["tipo"] not in ("Regione / Territorio", "Comune"):
+            kn = norm_corp(x["ben"])
+            if is_distinctive_corp_key(kn) and len(kn) >= 5:
+                ben_keys.add(kn)
+    all_scan_keys = set(targets.keys()) | ben_keys
+
+    # Scan ALL 21 regional ANAC FTS5 shards (winner match + SA match for Budget Law entities)
     anac_agg = defaultdict(lambda: {"eur": 0.0, "cnt": 0, "cf": "", "singleBid": 0, "compCnt": 0, "ents": set()})
+    sa_agg = defaultdict(lambda: {"eur": 0.0, "cnt": 0, "cf": ""})
     shard_dirs = sorted(d for d in os.listdir(SEARCHDB_DIR) if os.path.isdir(os.path.join(SEARCHDB_DIR, d)))
     for sd in shard_dirs:
         chunks = sorted(glob.glob(os.path.join(SEARCHDB_DIR, sd, "db.sqlite3.*")))
@@ -498,24 +539,53 @@ def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
                 with open(ch, "rb") as f:
                     out.write(f.read())
         con = sqlite3.connect(tmp)
-        for cf_w, w, eur, cf_sa, n_off, flags in con.execute(
-            "SELECT cf_w, w, eur, cf_sa, n_off, flags FROM cigs WHERE w != '' AND w NOT LIKE 'Operatore individuale%'"
+        for cf_w, w, eur, cf_sa, sa, n_off, flags in con.execute(
+            "SELECT cf_w, w, eur, cf_sa, sa, n_off, flags FROM cigs WHERE w != '' OR sa != ''"
         ):
-            kn = norm_corp(w)
-            if kn in targets:
-                ag = anac_agg[kn]
-                ag["eur"] += float(eur or 0)
-                ag["cnt"] += 1
-                if cf_w and not ag["cf"]:
-                    ag["cf"] = cf_w
-                if cf_sa:
-                    ag["ents"].add(cf_sa)
-                if (n_off or 0) >= 1:
-                    ag["compCnt"] += 1
-                    if n_off == 1:
-                        ag["singleBid"] += 1
+            val = float(eur or 0)
+            if w and not w.startswith("Operatore individuale"):
+                kn = norm_corp(w)
+                if kn in all_scan_keys:
+                    ag = anac_agg[kn]
+                    ag["eur"] += val
+                    ag["cnt"] += 1
+                    if cf_w and not ag["cf"]:
+                        ag["cf"] = cf_w
+                    if cf_sa:
+                        ag["ents"].add(cf_sa)
+                    if (n_off or 0) >= 1:
+                        ag["compCnt"] += 1
+                        if n_off == 1:
+                            ag["singleBid"] += 1
+            if sa and ben_keys:
+                ksa = norm_corp(sa)
+                if ksa in ben_keys:
+                    sg = sa_agg[ksa]
+                    sg["eur"] += val
+                    sg["cnt"] += 1
+                    if cf_sa and not sg["cf"]:
+                        sg["cf"] = cf_sa
         con.close()
         os.remove(tmp)
+
+    # Enrich every Budget Law allocation with ANAC winner/SA stats + Lobby hit!
+    for x in all_allocs:
+        kn = norm_corp(x["ben"])
+        if kn in ben_keys:
+            ag = anac_agg.get(kn)
+            sg = sa_agg.get(kn)
+            if ag and ag["cnt"] > 0:
+                x["anacWEur"] = round(ag["eur"], 0)
+                x["anacWCnt"] = ag["cnt"]
+                x["anacCf"] = ag["cf"]
+            if sg and sg["cnt"] > 0:
+                x["anacSaEur"] = round(sg["eur"], 0)
+                x["anacSaCnt"] = sg["cnt"]
+                if not x.get("anacCf") and sg["cf"]:
+                    x["anacCf"] = sg["cf"]
+            if kn in targets:
+                disp, role, lb = targets[kn]
+                x["lobbyHit"] = {"nome": disp, "role": role, "url": lb.get("url", "")}
 
     # Strict anti-false-positive Budget Law matching (ONLY corporate/institutional distinctive names, never Regions/Cities!)
     ldb_by_norm = defaultdict(list)
@@ -530,7 +600,6 @@ def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
     for kn, (disp, role, lb) in targets.items():
         ag = anac_agg.get(kn)
         ldb_hits = list(ldb_by_norm.get(kn, []))
-        # Safe substring fallback only when BOTH keys are >= 10 chars, distinctive, and share >= 2 non-geo tokens or exact long brand
         if not ldb_hits and len(kn) >= 10:
             kn_toks = set(t for t in kn.split() if t not in GEO_STOPWORDS and len(t) >= 4)
             for lk, llist in ldb_by_norm.items():
@@ -546,9 +615,10 @@ def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
         results.append({
             "nome": disp,
             "role": role,
-            "cat": lb.get("categoria", "")[:70],
+            "cat": lb.get("categoria", "")[:90],
             "prov": lb.get("prov", ""),
-            "desc": lb.get("descrizione", "")[:180],
+            "desc": lb.get("descrizione", "")[:650],
+            "cl": lb.get("clienti", [])[:25],
             "url": lb.get("url", ""),
             "anacCf": ag["cf"] if ag else "",
             "anacEur": round(ag["eur"], 0) if ag else 0,
@@ -558,6 +628,7 @@ def cross_match_lobby_against_6m_anac(lobby_raw, all_allocs):
             "ldbCnt": len(ldb_hits),
             "ldbEur": round(sum(z["eur"] for z in ldb_hits), 0),
             "ldbYears": sorted(set(z["yr"] for z in ldb_hits)),
+            "ldbItems": [[z["yr"], z["comma"], round(z["eur"], 0), z["ben"][:60]] for z in ldb_hits[:12]],
         })
 
     results.sort(key=lambda x: -(x["anacEur"] + x["ldbEur"]))
@@ -655,11 +726,42 @@ def main():
             area = classify_party(lista)
             dt_el = (row.get("data_elezione") or "").strip()
             yr_el = int(dt_el[-4:]) if len(dt_el) >= 4 and dt_el[-4:].isdigit() else 0
-            mayor_by_cf[cf] = {"area": area, "lista": lista[:90], "yrEl": yr_el}
+            s_nome = " ".join(
+                w.capitalize() for w in f"{(row.get('nome') or '').strip()} {(row.get('cognome') or '').strip()}".split()
+            )
+            s_carica = (row.get("descrizione_carica") or "Sindaco").strip()
+            s_prof = (row.get("professione") or "").strip()[:60]
+            s_tit = (row.get("titolo_studio") or "").strip()[:60]
+            mayor_by_cf[cf] = {
+                "area": area, "lista": lista[:90], "yrEl": yr_el, "dtEl": dt_el,
+                "sindaco": s_nome, "carica": s_carica, "prof": s_prof, "tit": s_tit,
+            }
             party_counts[area] += 1
 
     for x in all_allocs:
-        x["area"] = mayor_by_cf[x["cf"]]["area"] if (x["cf"] and x["cf"] in mayor_by_cf) else ""
+        if x["cf"] and x["cf"] in mayor_by_cf:
+            my = mayor_by_cf[x["cf"]]
+            x["area"] = my["area"]
+            cm = comuni_by_cf.get(x["cf"])
+            if cm:
+                pop = int(cm.get("pop") or 1)
+                x["comInfo"] = {
+                    "id": cm.get("id", ""),
+                    "pop": pop,
+                    "prov": cm.get("sigla") or cm.get("prov") or "",
+                    "sindaco": my["sindaco"],
+                    "carica": my["carica"],
+                    "dtEl": my["dtEl"],
+                    "prof": my["prof"],
+                    "tit": my["tit"],
+                    "lista": my["lista"],
+                    "yrEl": my["yrEl"],
+                    "u4pc": round(float(cm.get("u4") or 0) / max(pop, 1), 1),
+                    "totEpc": round(float(cm.get("totE") or 0) / max(pop, 1), 1),
+                    "anacPc": round(float(cm.get("anacImp") or 0) / max(pop, 1), 1),
+                }
+        else:
+            x["area"] = ""
 
     ldb_by_cf_19_22 = defaultdict(float)
     ldb_by_cf_23_26 = defaultdict(float)
@@ -814,6 +916,36 @@ def main():
 
     all_allocs.sort(key=lambda x: (-x["yr"], -x["eur"]))
 
+    parl_meta = json.load(open(PARL_ITER_JSON, encoding="utf-8")) if os.path.exists(PARL_ITER_JSON) else {}
+    enr = json.load(open(ENRICHED_META_JSON, encoding="utf-8")) if os.path.exists(ENRICHED_META_JSON) else {}
+    cam_amends = enr.get("cameraAmendments", {})
+    cam_rels = enr.get("cameraRelatori", {})
+    reg_pres = enr.get("regionPresidents", {})
+    wiki_profs = enr.get("wikiProfiles", {})
+    part_profs = enr.get("partecipateProfiles", {})
+
+    for yk, lv in parl_meta.items():
+        if yk in cam_rels:
+            lv["camRelatori"] = cam_rels[yk]
+
+    def _enr_norm(s):
+        s = (s or "").upper().replace("'", " ").replace("’", " ").replace("-", " ")
+        s = re.sub(r"\b(S\.?P\.?A\.?|S\.?R\.?L\.?|ONLUS|ETS|APS|ODV|SOCIETA|SOCIETÀ)\b", " ", s)
+        s = re.sub(r"[^A-Z0-9\s]", " ", s)
+        return " ".join(s.split())
+
+    for x in all_allocs:
+        ak = f"{x['yr']}:{x['comma']}"
+        if ak in cam_amends:
+            x["amends"] = cam_amends[ak]
+        bk = _enr_norm(x["ben"])
+        if bk in wiki_profs:
+            x["wiki"] = wiki_profs[bk]
+        if bk in part_profs:
+            x["part"] = part_profs[bk]
+        if x["reg"] and x["reg"] in reg_pres:
+            x["regPres"] = reg_pres[x["reg"]]
+
     payload = {
         "meta": {
             "generated": time.strftime("%Y-%m-%d %H:%M"),
@@ -832,6 +964,7 @@ def main():
             "lobbyAnacTotEur": round(sum(x["anacEur"] for x in lobby_cross), 0),
             "gdprLeaks": 0,
         },
+        "lawMeta": parl_meta,
         "byLaw": by_law_stats,
         "byGov": [
             {
@@ -857,7 +990,7 @@ def main():
         },
         "lobbyCross": lobby_cross[:250],
         "lobbyAll": [
-            {"n": x["nome"], "c": x["categoria"], "p": x["prov"], "cl": x["clienti"][:3], "d": x["descrizione"][:140], "u": x["url"]}
+            {"n": x["nome"], "c": x["categoria"], "p": x["prov"], "cl": x["clienti"][:25], "d": x["descrizione"][:650], "u": x["url"]}
             for x in lobby_raw
         ],
         "allocs": all_allocs,

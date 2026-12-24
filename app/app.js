@@ -8530,11 +8530,28 @@
     if (sv === 'politica') {
       if (window.POLITICA_UI) {
         window.POLITICA_UI.renderView(slot, {
+          openDrawerById,
+          jumpToCigSearch: (queryStr, isWinner) => {
+            switchTab('cerca');
+            if (window.CIG_SEARCH && window.CIG_SEARCH.init) {
+              window.CIG_SEARCH.init(isWinner ? { swin: queryStr } : { sq: queryStr });
+            }
+          },
+          jumpToPatrimonio: (enteName, regName) => {
+            if (window.PATRIMONIO_UI && window.PATRIMONIO_UI.jumpToComune) {
+              const sl = (regName || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '');
+              window.PATRIMONIO_UI.jumpToComune(enteName, sl || 'lazio');
+            }
+            state.anacSubView = 'patrimonio';
+            if (window.syncAnacMacroGroup) window.syncAnacMacroGroup('pa');
+            document.querySelectorAll('#anac-subview-ctrl .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.sv === 'patrimonio'));
+            renderAppaltiTab();
+          },
           addToReport: (pkg) => window._ossOpenReport && window._ossOpenReport({
             type: 'table',
             title: pkg.title,
             subtitle: pkg.subtitle,
-            source: 'Normattiva Leggi di Bilancio 2019–2026 + Viminale DAIT + SIOPE + Registro Lobbying Camera × ANAC',
+            source: 'Normattiva Leggi di Bilancio 2019–2026 + Senato Open Data + Viminale DAIT + SIOPE + Registro Lobbying Camera × ANAC',
             headers: pkg.headers,
             rows: pkg.rows,
           }),
