@@ -3479,6 +3479,10 @@
     if (art143) {
       badges.push(`<span class="badge b-red" title="Fonte: Ministero dell'Interno / Decreti DPR art. 143 TUEL (${art143.years.join(', ')})">Art. 143 TUEL: ${art143.cnt}× (${art143.years.join(', ')})${art143.active ? ' · ATTIVO' : ''}</span>`);
     }
+    const giurHit = window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.byComuneId ? window.GIURISPRUDENZA_DATA.byComuneId[m.id] : null;
+    if (giurHit) {
+      badges.push(`<span class="badge b-navy" title="${escHtml(giurHit.sample || 'Sentenze TAR/CdS 2025-26 su spesa pubblica')}">TAR/CdS 25–26: ${giurHit.cnt} sent.${giurHit.app ? ` (${giurHit.app} appalti)` : ''}${giurHit.maf ? ` · ${giurHit.maf} antimafia` : ''}</span>`);
+    }
     if (m.l2b) {
       const cls = m.l2b.cat === 'confermato' ? 'b-red' : (m.l2b.cat === 'sommerso' ? 'b-purple' : 'b-amber');
       badges.push(`<span class="badge ${cls}">${escHtml(m.l2b.badge)}</span>`);
@@ -3501,7 +3505,21 @@
     links.push(`<a class="ext-link" href="https://cruscotto-italia.dati.gov.it/?comune=${escHtml(m.ist)}" target="_blank" rel="noopener">Cruscotto Italia &nearr;</a>`);
     const q = encodeURIComponent(`"Comune di ${m.ente}" "Corte dei Conti" OR "debiti fuori bilancio" OR "dissesto"`);
     links.push(`<a class="ext-link" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Delibere Corte Conti &nearr;</a>`);
+    if (window.ALERTS_CENTER) {
+      const wOn = window.ALERTS_CENTER.isWatched(m.ente);
+      links.push(`<button type="button" class="btn btn-outline btn-sm" id="dr-btn-watch-alert" style="padding:2px 8px;font-size:11px;border-color:#d97706;color:${wOn ? '#fff' : '#92400e'};background:${wOn ? '#d97706' : '#fffbeb'};font-weight:700;">${wOn ? '★ Alert Attivo' : '☆ Segui Alert'}</button>`);
+    }
     document.getElementById('dr-ext-links').innerHTML = links.join('');
+    const btnWatchCom = document.getElementById('dr-btn-watch-alert');
+    if (btnWatchCom && window.ALERTS_CENTER) {
+      btnWatchCom.onclick = () => {
+        const added = window.ALERTS_CENTER.toggleWatch(m.ente, `Comune di ${m.ente} (${m.sigla || m.prov})`);
+        btnWatchCom.textContent = added ? '★ Alert Attivo' : '☆ Segui Alert';
+        btnWatchCom.style.background = added ? '#d97706' : '#fffbeb';
+        btnWatchCom.style.color = added ? '#fff' : '#92400e';
+        showToast(added ? `Alert attivato per ${m.ente}` : `Alert rimosso per ${m.ente}`);
+      };
+    }
 
     const hRows = buildHistoryRows(m);
     const recCells = hRows.map(r => {
@@ -4943,6 +4961,8 @@
     const pacHit = pacData ? ((pacData.topPriv || []).find(x => sameCorp(x.nome, x.cf)) || (pacData.topPub || []).find(x => sameCorp(x.nome, x.cf))) : null;
     const c5Data = window.CINQUE_PER_MILLE_DATA;
     const c5Hit = c5Data ? ((c5Data.ldbMatches || []).find(x => sameCorp(x.nome5, x.cf)) || (c5Data.top120 || []).find(x => sameCorp(x.nome, x.cf)) || (c5Data.topFondazioni || []).find(x => sameCorp(x.nome, x.cf))) : null;
+    const osData = window.OPENSANCTIONS_DATA;
+    const osHit = osData ? ((osData.crossMatches || []).find(x => sameCorp(x.itName || x.name, x.itCf)) || (osData.italyEntities || []).find(x => sameCorp(x.name, ''))) : null;
 
     document.getElementById('dr-title').textContent = s.n;
     document.getElementById('dr-meta').textContent = `Dossier Unificato Impresa (persona giuridica) · P.IVA: ${piva} · Presente in ${fmtInt(s.ents || (nSup ? nSup.deg : 0))} enti pubblici`;
@@ -4957,6 +4977,7 @@
       donHit ? `<span class="badge b-navy" style="background:#dbeafe;color:#1d4ed8;">Donatore Partiti: ${fmtEur(donHit.donEur)}</span>` : '',
       lobbyHit ? `<span class="badge b-teal">Lobby Camera</span>` : '',
       agcmHit ? `<span class="badge b-red">Sanzionata AGCM: ${fmtEur(agcmHit.totSanzEur)}</span>` : '',
+      osHit ? `<span class="badge b-red">OpenSanctions / EDES: ${escHtml(osHit.dataset.slice(0, 32))}</span>` : '',
       ldbHits.length ? `<span class="badge b-amber">Legge di Bilancio (${ldbHits.length})</span>` : '',
       pacHit ? `<span class="badge b-teal">FEASR / PAC: ${fmtEur(pacHit.finEur)}</span>` : ''
     ].filter(Boolean).join(' ');
@@ -4968,6 +4989,7 @@
       <a class="ext-link" href="https://www.inipec.gov.it/cerca-pec" target="_blank" rel="noopener" title="Cerca PEC aziendale su INI-PEC (MIMIT)">INI-PEC &nearr;</a>
       <a class="ext-link" href="https://banchedati.corteconti.it/" target="_blank" rel="noopener" title="Cerca eventuali sentenze di danno erariale su Corte dei Conti">Corte dei Conti &nearr;</a>
       <button type="button" class="btn btn-outline btn-sm" id="dr-btn-copy-piva" style="padding:2px 8px;font-size:11px;">Copia P.IVA</button>
+      ${window.ALERTS_CENTER ? (() => { const wOn = window.ALERTS_CENTER.isWatched(s.n.split(' ')[0]); return `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-watch-sup" style="padding:2px 8px;font-size:11px;border-color:#d97706;color:${wOn ? '#fff' : '#92400e'};background:${wOn ? '#d97706' : '#fffbeb'};font-weight:700;">${wOn ? '★ Alert Attivo' : '☆ Segui Alert'}</button>`; })() : ''}
       ${nSup ? `<button type="button" class="btn btn-outline btn-sm" id="dr-btn-open-net" style="padding:2px 8px;font-size:11px;border-color:#0284c7;color:#0284c7;font-weight:700;">Esplora nel Grafo Relazioni &rarr;</button>` : ''}
     `;
 
@@ -5001,8 +5023,9 @@
         <div class="diag-sub">Risultato 2023: <strong>${partHit.r23 != null ? fmtEur(partHit.r23) : 'n/d'}</strong> · Addetti/Amm.: ${partHit.add ?? '—'}/${partHit.amm ?? '—'}</div>
       </div>`);
     }
-    if (donHit || lobbyHit || agcmHit || ldbHits.length || regHit || pacHit || c5Hit) {
+    if (donHit || lobbyHit || agcmHit || osHit || ldbHits.length || regHit || pacHit || c5Hit) {
       const pLines = [];
+      if (osHit) pLines.push(`<strong style="color:#991b1b;">OpenSanctions / Esclusione Internazionale (${escHtml(osHit.dataset)}):</strong> ${escHtml(osHit.sanctions || osHit.list)} · <a href="${escHtml(osHit.url)}" target="_blank" rel="noopener">Scheda OpenSanctions ↗</a>.`);
       if (donHit) pLines.push(`<strong>Donazioni Partiti (L. 3/2019, 2021–26):</strong> ${fmtEur(donHit.donEur)} (${fmtInt(donHit.donCnt || 1)} vers.) a ${(donHit.families || []).map(f => `${escHtml(f[0])} (${fmtEur(f[1])})`).join(', ')}.`);
       if (lobbyHit) pLines.push(`<strong>Registro Lobbying Camera:</strong> soggetto registrato (${escHtml(lobbyHit.ruolo || lobbyHit.cat || 'Rappresentante di interessi')}).`);
       if (agcmHit) pLines.push(`<strong>Sanzioni Antitrust AGCM:</strong> ${fmtEur(agcmHit.totSanzEur)} su ${agcmHit.casesCnt} procedimenti (${escHtml((agcmHit.casesRif || []).join(', '))}).`);
@@ -5061,6 +5084,17 @@
       btnCopyPiva.onclick = () => {
         if (navigator.clipboard) navigator.clipboard.writeText(piva).then(() => showToast(`P.IVA ${piva} copiata negli appunti`)).catch(() => {});
         else showToast(`P.IVA: ${piva}`);
+      };
+    }
+    const btnWatchSup = document.getElementById('dr-btn-watch-sup');
+    if (btnWatchSup && window.ALERTS_CENTER) {
+      const watchTerm = s.n.split(' ')[0];
+      btnWatchSup.onclick = () => {
+        const added = window.ALERTS_CENTER.toggleWatch(watchTerm, s.n);
+        btnWatchSup.textContent = added ? '★ Alert Attivo' : '☆ Segui Alert';
+        btnWatchSup.style.background = added ? '#d97706' : '#fffbeb';
+        btnWatchSup.style.color = added ? '#fff' : '#92400e';
+        showToast(added ? `Alert attivato per ${s.n}` : `Alert rimosso per ${s.n}`);
       };
     }
     wireRiByokPanel(piva, s);
@@ -10173,7 +10207,32 @@
           }
         }
       }
-      hits.push(...polHits.slice(0, 8));
+      if (window.GIURISPRUDENZA_DATA) {
+        for (const r of (window.GIURISPRUDENZA_DATA.rulings || [])) {
+          if (`${r.court} ${r.num} ${r.ogg} ${r.comune || ''} ${r.cig || ''}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'giurisprudenza', q: raw.slice(0, 28), title: `${r.court} n. ${r.num} (${r.dt})`, sub: `${r.cat} · ${r.esito} — ${r.ogg.slice(0, 70)}`, badgeCls: 'b-navy', badgeTxt: 'TAR / CdS' });
+            if (polHits.length >= 17) break;
+          }
+        }
+      }
+      if (window.OPENSANCTIONS_DATA) {
+        const osPool = (window.OPENSANCTIONS_DATA.crossMatches || []).concat(window.OPENSANCTIONS_DATA.italyEntities || []);
+        for (const x of osPool) {
+          if (`${x.name} ${x.itName || ''} ${x.dataset}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'tedsanctions', q: x.name.slice(0, 24), sec: x.itName ? 'cross' : 'italy', title: x.name, sub: `${x.dataset} · ${x.sanctions ? x.sanctions.slice(0, 65) : x.countries}`, badgeCls: 'b-red', badgeTxt: 'OPENSANCTIONS' });
+            if (polHits.length >= 19) break;
+          }
+        }
+      }
+      if (window.TED_BANDI_APERTI_DATA) {
+        for (const t of (window.TED_BANDI_APERTI_DATA.tenders || [])) {
+          if (`${t.id} ${t.buyer} ${t.city} ${t.title}`.toLowerCase().includes(qLow)) {
+            polHits.push({ kind: 'politica', ptab: 'tedsanctions', q: t.id, sec: 'tenders', title: `Bando UE ${t.id} — ${t.buyer.slice(0, 48)}`, sub: `Scad. ${t.deadDt} · ${t.eur ? fmtEur(t.eur) : '—'} · ${t.title.slice(0, 60)}`, badgeCls: 'b-teal', badgeTxt: 'BANDO TED UE' });
+            if (polHits.length >= 21) break;
+          }
+        }
+      }
+      hits.push(...polHits.slice(0, 10));
 
       lastUniversalHits = hits;
       if (!hits.length) {
@@ -12852,4 +12911,20 @@
   wireDeepLinkButtons();
   refreshAll();
   applyUrlDeepLink();
+  if (window.ALERTS_CENTER && window.ALERTS_CENTER.init) {
+    window.ALERTS_CENTER.init({
+      openDrawerById: (cid) => openDrawerById(cid),
+      jumpToCigSearch: (qStr) => {
+        switchTab('cerca');
+        if (window.CIG_SEARCH) window.CIG_SEARCH.init({ sq: qStr });
+      },
+      jumpToPoliticaSubtab: (ptab, qStr) => {
+        state.anacSubView = 'politica';
+        if (window.POLITICA_UI && window.POLITICA_UI.jumpToSubtab) window.POLITICA_UI.jumpToSubtab(ptab, qStr);
+        if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('politica');
+        switchTab('appalti');
+        renderAppaltiTab();
+      },
+    });
+  }
 })();

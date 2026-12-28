@@ -1874,6 +1874,8 @@
     else if (st.tab === 'mafiaamm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderMafiaAmmTab(body, hooks);
     else if (st.tab === 'agcm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgcmCdcTab(body, hooks);
     else if (st.tab === 'pacdemanio' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgeaDemanioTab(body, hooks);
+    else if (st.tab === 'giurisprudenza' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderGiurisprudenzaTab(body, hooks);
+    else if (st.tab === 'tedsanctions' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderTedSanctionsTab(body, hooks);
     else if (st.tab === 'indagine' && window.INDAGINE_POLITICA_DATA) renderIndagineTab(body, D, hooks);
     else renderMethodTab(body, D);
   }
@@ -1889,7 +1891,7 @@
       _didCheckUrlPtab = true;
       try {
         const pt = new URLSearchParams(window.location.search).get('ptab');
-        if (pt && ['allocs', 'alignment', 'lobby', 'donazioni', 'regionali', 'rna', 'cinquemille', 'mafiaamm', 'agcm', 'pacdemanio', 'indagine', 'method'].includes(pt)) st.tab = pt;
+        if (pt && ['allocs', 'alignment', 'lobby', 'donazioni', 'regionali', 'rna', 'cinquemille', 'mafiaamm', 'agcm', 'pacdemanio', 'giurisprudenza', 'tedsanctions', 'indagine', 'method'].includes(pt)) st.tab = pt;
       } catch (_) {}
     }
     const m = D.meta;
@@ -1931,6 +1933,8 @@
           ${window.MAFIA_TUEL_AMM_DATA ? `<button type="button" class="seg-btn ${st.tab === 'mafiaamm' ? 'active' : ''}" data-ptab="mafiaamm" ${tip('Tutti i 379 decreti di scioglimento per mafia (art. 143 TUEL, 1991–2026) incrociati con OSL + 94 commissariamenti attivi + 866 Amministratori Regionali DAIT.')}>8. Art. 143 TUEL &amp; Amm. Regionali (${fmtInt(window.MAFIA_TUEL_AMM_DATA.meta?.uniqueComuni143 || 0)})</button>` : ''}
           ${window.AGCM_CDC_DATA ? `<button type="button" class="seg-btn ${st.tab === 'agcm' ? 'active' : ''}" data-ptab="agcm" ${tip('222 sanzioni Antitrust AGCM (2010–2026, € 5,44 Mld) incrociate con 6M appalti ANAC, Donazioni Partiti & Lobbying + link Corte dei Conti.')}>9. AGCM Cartelli &amp; Corte Conti (${fmtInt(window.AGCM_CDC_DATA.meta?.totalCases || 0)})</button>` : ''}
           ${window.AGEA_DEMANIO_DATA ? `<button type="button" class="seg-btn ${st.tab === 'pacdemanio' ? 'active' : ''}" data-ptab="pacdemanio" ${tip('Fondi Agricoli UE FEASR/PSR Nazionale (1,54M progetti, 65k PG € 3,08 Mld) + Concessioni Demaniali Marittime, Balneari, Porti & Acque.')}>10. PAC Agricoltura &amp; Demanio</button>` : ''}
+          ${window.GIURISPRUDENZA_DATA ? `<button type="button" class="seg-btn ${st.tab === 'giurisprudenza' ? 'active' : ''}" data-ptab="giurisprudenza" ${tip('10.286 sentenze amministrative 2025–2026 su appalti, antimafia, demanio e sanità da tutti i 31 TAR/CdS italiani (OpenGA) + statistiche live Corte dei Conti.')}>11. Giurisprudenza TAR/CdS (${fmtInt(window.GIURISPRUDENZA_DATA.meta?.publicInterestTotal || 0)})</button>` : ''}
+          ${(window.TED_BANDI_APERTI_DATA || window.OPENSANCTIONS_DATA) ? `<button type="button" class="seg-btn ${st.tab === 'tedsanctions' ? 'active' : ''}" data-ptab="tedsanctions" ${tip('Bandi di gara italiani aperti oggi sopra soglia UE (TED API v3) + Sanzioni Internazionali & Esclusioni Appalti EU EDES / OpenSanctions (solo PG).')}>12. Bandi Aperti UE &amp; Sanzioni Int. (${fmtInt(window.TED_BANDI_APERTI_DATA?.meta?.totalOpenEu || 0)})</button>` : ''}
           ${window.INDAGINE_POLITICA_DATA ? `<button type="button" class="seg-btn ${st.tab === 'indagine' ? 'active' : ''}" data-ptab="indagine" style="${st.tab === 'indagine' ? '' : 'border-color:#f59e0b; color:#92400e; background:#fffbeb;'}" ${tip('Dossier locale di sintesi (non pushato su GitHub): emendamenti a casa propria, 7 case study, micro-comuni e contributi ad entem.')}>Report Indagine (Locale)</button>` : ''}
           <button type="button" class="seg-btn ${st.tab === 'method' ? 'active' : ''}" data-ptab="method" ${tip('Fonti ufficiali, limiti metodologici e link diretti ai registri parlamentari.')}>Metodologia</button>
         </div>
