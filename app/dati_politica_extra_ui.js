@@ -50,6 +50,18 @@
     pacReg: '',
     pacQ: '',
     pacPage: 1,
+    // Giurisprudenza TAR/CdS & Corte Conti
+    giurCat: '',
+    giurReg: '',
+    giurYr: '',
+    giurQ: '',
+    giurOnlyLinked: false,
+    giurPage: 1,
+    // TED Open Tenders & OpenSanctions
+    tedSec: 'tenders', // tenders | cross | italy
+    tedSector: '',
+    tedQ: '',
+    tedPage: 1,
     charts: {},
   };
 
@@ -1617,6 +1629,402 @@
     }
   }
 
+  // ── 8. GIURISPRUDENZA AMMINISTRATIVA (31 TAR/CdS 2025–26) & CORTE DEI CONTI ──
+  function renderGiurisprudenzaTab(body, hooks) {
+    destroyCharts();
+    const G = window.GIURISPRUDENZA_DATA;
+    if (!G || !G.meta) {
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati Giurisprudenza Amministrativa &amp; Corte dei Conti non disponibili.</div>`;
+      return;
+    }
+    const m = G.meta;
+    const cdc = G.cdcStats || {};
+    const q = (st.giurQ || '').trim().toLowerCase();
+    const src = G.rulings || [];
+    const list = src.filter(r => {
+      if (st.giurCat && r.cat !== st.giurCat) return false;
+      if (st.giurReg && r.reg !== st.giurReg) return false;
+      if (st.giurYr && String(r.yr) !== String(st.giurYr)) return false;
+      if (st.giurOnlyLinked && !r.cid && !r.cig) return false;
+      if (q) {
+        const hay = `${r.court} ${r.reg} ${r.num} ${r.ric} ${r.cat} ${r.esito} ${r.ogg} ${r.comune || ''} ${r.cig || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.giurPage > pages) st.giurPage = 1;
+    const slice = list.slice((st.giurPage - 1) * PAGE, st.giurPage * PAGE);
+    const cats = (G.byCategory || []).map(x => x.cat);
+    const regs = sortedUnique(src.map(x => x.reg));
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #1e3a8a; background:#eff6ff; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Giurisprudenza Amministrativa (Consiglio di Stato, CGA Sicilia &amp; 29 TAR/TRGA, 2025–2026) &amp; Corte dei Conti:</strong>
+        scansionate <strong>${fmtInt(m.totalScanned)} sentenze ufficiali</strong> da <a href="${esc(m.sourceGaUrl)}" target="_blank" rel="noopener">OpenGA (Giustizia Amministrativa Open Data) ↗</a> su tutti i <strong>${m.courtsCovered}/31 tribunali italiani</strong>, estraendo <strong>${fmtInt(m.publicInterestTotal)} pronunce su spesa pubblica, gare, interdittive antimafia, demanio e sanità</strong> (indicizzate le ${fmtInt(m.indexedSample)} più recenti/rilevanti · <strong>0 persone fisiche / 0 CF16</strong>), incrociate con <strong>${fmtInt(m.comuniMatched)} Comuni</strong> e <strong>${fmtInt(m.cigsExtracted)} codici CIG</strong>.
+        <div style="margin-top:6px; padding:7px 10px; background:#fff; border:1px solid #bfdbfe; border-radius:6px; font-size:11.5px;">
+          <strong>Archivio Ufficiale Corte dei Conti (live):</strong> <strong>${fmtInt(cdc.giurisdizioneTot)}</strong> sentenze giurisdizionali (<strong>${fmtInt(cdc.sentenze2026)}</strong> nel 2026 · ${fmtInt(cdc.sentenze2025)} nel 2025) e <strong>${fmtInt(cdc.controlloTot)}</strong> deliberazioni di controllo (<strong>${fmtInt(cdc.novitaControllo)}</strong> novità recenti). Consulta il testo integrale sul portale ufficiale:
+          <a href="${esc(cdc.portalUrl || 'https://banchedati.corteconti.it/')}" target="_blank" rel="noopener" style="font-weight:700; margin-left:4px;">Banca Dati Unificata Corte dei Conti ↗</a>
+          · <a href="${esc(cdc.serviziUrl || 'https://servizionline.corteconti.it/')}" target="_blank" rel="noopener">Servizi Online CdC ↗</a>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">SENTENZE TAR / CdS (2025–26)</div>
+          <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtInt(m.publicInterestTotal)}</div>
+          <div class="kpi-sub">Su ${fmtInt(m.totalScanned)} totali · ${m.courtsCovered}/31 tribunali</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">APPALTI, GARE &amp; ANTIMAFIA</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(((G.byCategory || []).find(x => x.cat.includes('Appalti')) || {}).cnt || 0)} · ${fmtInt(((G.byCategory || []).find(x => x.cat.includes('Antimafia')) || {}).cnt || 0)}</div>
+          <div class="kpi-sub">Appalti/Gare/ANAC · Interdittive Antimafia/143</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">INCROCI COMUNI &amp; CODICI CIG</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(m.comuniMatched)} Comuni · ${fmtInt(m.cigsExtracted)} CIG</div>
+          <div class="kpi-sub">Collegamento diretto a SIOPE &amp; 6M ANAC</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">CORTE DEI CONTI (ARCHIVIO LIVE)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(cdc.giurisdizioneTot)}</div>
+          <div class="kpi-sub">+ ${fmtInt(cdc.controlloTot)} delibere controllo (${fmtInt(cdc.sentenze2026)} nel 2026)</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:12px; margin-bottom:12px;">
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Pronunce TAR &amp; Consiglio di Stato (2025–26) per Materia ed Esito (Accolti vs Respinti)</div>
+          <div style="height:210px;"><canvas id="giur-ch-cat"></canvas></div>
+        </div>
+        <div class="card" style="padding:12px 14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Top Regioni / Consiglio di Stato per Contenzioso su Spesa Pubblica (2025–26)</div>
+          <div style="height:210px;"><canvas id="giur-ch-reg"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <input type="text" id="giur-q" class="search-input" value="${esc(st.giurQ)}" placeholder="Ricerca full-text su oggetto ricorso, Comune, CIG, Consip, interdittiva, balneari, ASL..." style="flex:1; min-width:220px;" />
+        <select id="giur-cat" class="filter-select" style="width:auto;">
+          <option value="">Tutte le materie (${cats.length})</option>
+          ${cats.map(c => `<option value="${esc(c)}" ${st.giurCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <select id="giur-reg" class="filter-select" style="width:auto;">
+          <option value="">Tutte le Regioni / CdS (${regs.length})</option>
+          ${regs.map(rg => `<option value="${esc(rg)}" ${st.giurReg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+        </select>
+        <select id="giur-yr" class="filter-select" style="width:auto;">
+          <option value="">2025–2026</option>
+          <option value="2026" ${st.giurYr === '2026' ? 'selected' : ''}>Solo 2026</option>
+          <option value="2025" ${st.giurYr === '2025' ? 'selected' : ''}>Solo 2025</option>
+        </select>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="giur-lnk" ${st.giurOnlyLinked ? 'checked' : ''} /> Solo con Comune / CIG
+        </label>
+        <button type="button" class="btn btn-outline btn-sm" id="giur-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="giur-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              <tr>
+                <th>Tribunale / Data / N.</th>
+                <th>Materia</th>
+                <th>Esito</th>
+                <th>Oggetto del Ricorso (Full-Text OpenGA)</th>
+                <th>Incroci</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${slice.length ? slice.map(r => {
+                const eu = (r.esito || '').toUpperCase();
+                const eCls = (eu.includes('ACCOGL') || eu.includes('ACCOLT')) ? 'background:#dcfce7;color:#166534;' : (eu.includes('RESPING') || eu.includes('INFONDAT')) ? 'background:#fee2e2;color:#991b1b;' : 'background:#f1f5f9;color:#334155;';
+                return `<tr>
+                  <td style="white-space:nowrap;">
+                    <strong>${esc(r.court)}</strong><br/>
+                    <span style="font-size:10px; color:var(--slate-500);">${esc(r.dt)} · Sent. ${esc(r.num)}</span>
+                  </td>
+                  <td style="font-size:11px; max-width:160px;"><strong>${esc(r.cat)}</strong></td>
+                  <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;${eCls}">${esc(r.esito || '—')}</span></td>
+                  <td style="max-width:440px; font-size:11.5px; color:var(--slate-700); line-height:1.4;">${esc(r.ogg)}</td>
+                  <td style="white-space:nowrap;">
+                    ${r.cid && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm giur-com-btn" data-cid="${esc(r.cid)}" style="font-size:10.5px; padding:2px 6px; margin-bottom:2px;">${esc(r.comune)} →</button><br/>` : ''}
+                    ${r.cig && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm giur-cig-btn" data-cig="${esc(r.cig)}" style="font-size:10.5px; padding:2px 6px; border-color:#0284c7; color:#0284c7;">CIG ${esc(r.cig)} →</button>` : (!r.cid ? '—' : '')}
+                  </td>
+                </tr>`;
+              }).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna sentenza trovata con i filtri correnti.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.giurPage - 1) * PAGE + 1 : 0}–${Math.min(st.giurPage * PAGE, list.length)} di ${fmtInt(list.length)} sentenze indicizzate (${fmtInt(m.publicInterestTotal)} tot.)</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="giur-prev" ${st.giurPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.giurPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="giur-next" ${st.giurPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const cEl = body.querySelector('#giur-ch-cat');
+    if (cEl && window.Chart) {
+      const bc = G.byCategory || [];
+      st.charts.giurCat = new window.Chart(cEl, {
+        type: 'bar',
+        data: {
+          labels: bc.map(x => x.cat.length > 26 ? x.cat.slice(0, 25) + '…' : x.cat),
+          datasets: [
+            { label: 'Ricorsi Accolti', data: bc.map(x => x.accolto), backgroundColor: '#059669', borderRadius: 3 },
+            { label: 'Ricorsi Respinti / Inamm.', data: bc.map(x => x.respinto), backgroundColor: '#dc2626', borderRadius: 3 },
+          ],
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } }, scales: { x: { stacked: true, ticks: { font: { size: 10 } } }, y: { stacked: true, ticks: { font: { size: 10 } } } } },
+      });
+    }
+    const rEl = body.querySelector('#giur-ch-reg');
+    if (rEl && window.Chart) {
+      const br = (G.byRegion || []).slice(0, 10);
+      st.charts.giurReg = new window.Chart(rEl, {
+        type: 'bar',
+        data: { labels: br.map(x => x.reg.length > 16 ? x.reg.slice(0, 15) + '…' : x.reg), datasets: [{ label: 'Sentenze Spesa Pubblica', data: br.map(x => x.pub), backgroundColor: '#1e3a8a', borderRadius: 4 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } },
+      });
+    }
+
+    const gq = body.querySelector('#giur-q');
+    if (gq) {
+      let tm = null;
+      gq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.giurQ = gq.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); }, 200); };
+    }
+    body.querySelector('#giur-cat').onchange = (e) => { st.giurCat = e.target.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
+    body.querySelector('#giur-reg').onchange = (e) => { st.giurReg = e.target.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
+    body.querySelector('#giur-yr').onchange = (e) => { st.giurYr = e.target.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
+    body.querySelector('#giur-lnk').onchange = (e) => { st.giurOnlyLinked = e.target.checked; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
+    body.querySelector('#giur-prev').onclick = () => { if (st.giurPage > 1) { st.giurPage--; renderGiurisprudenzaTab(body, hooks); } };
+    body.querySelector('#giur-next').onclick = () => { if (st.giurPage < pages) { st.giurPage++; renderGiurisprudenzaTab(body, hooks); } };
+    body.querySelectorAll('.giur-com-btn').forEach(b => {
+      b.onclick = () => hooks && hooks.openDrawerById && hooks.openDrawerById(b.dataset.cid);
+    });
+    body.querySelectorAll('.giur-cig-btn').forEach(b => {
+      b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.cig);
+    });
+    body.querySelector('#giur-csv').onclick = () => exportCsv(
+      ['Tribunale', 'Regione', 'Data', 'Numero', 'Materia', 'Esito', 'Comune', 'CIG', 'Oggetto'],
+      list.map(r => [r.court, r.reg, r.dt, r.num, r.cat, r.esito, r.comune, r.cig, r.ogg]),
+      'giurisprudenza_tar_cds_2025_2026.csv'
+    );
+    const repBtn = body.querySelector('#giur-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: 'GIURISPRUDENZA TAR / CdS & CdC',
+        title: `Giurisprudenza Amministrativa su Spesa Pubblica (${fmtInt(list.length)} sentenze filtrate)`,
+        subtitle: `OpenGA Giustizia Amministrativa (31 tribunali, 2025–2026) & Corte dei Conti · GDPR 0-CF16`,
+        headers: ['Tribunale / Data', 'Materia', 'Esito', 'Oggetto Ricorso'],
+        rows: list.slice(0, 50).map(r => [`${r.court} (${r.dt})`, r.cat, r.esito, r.ogg.slice(0, 110)]),
+      });
+    }
+  }
+
+  // ── 9. BANDI APERTI UE (TED API v3) & OPENSANCTIONS / EU EDES (PG ONLY) ─────
+  function renderTedSanctionsTab(body, hooks) {
+    destroyCharts();
+    const T = window.TED_BANDI_APERTI_DATA || { meta: {}, bySector: [], tenders: [] };
+    const S = window.OPENSANCTIONS_DATA || { meta: {}, crossMatches: [], italyEntities: [] };
+    const mt = T.meta || {};
+    const ms = S.meta || {};
+    const sec = st.tedSec;
+    const isT = sec === 'tenders';
+    const isC = sec === 'cross';
+    const src = isT ? (T.tenders || []) : isC ? (S.crossMatches || []) : (S.italyEntities || []);
+    const q = (st.tedQ || '').trim().toLowerCase();
+    const list = src.filter(r => {
+      if (isT && st.tedSector && r.sec !== st.tedSector) return false;
+      if (q) {
+        const hay = isT
+          ? `${r.id} ${r.buyer} ${r.city} ${r.title} ${r.sec} ${r.cpv}`.toLowerCase()
+          : `${r.name} ${r.itName || ''} ${r.itCf || ''} ${r.dataset} ${r.sanctions} ${r.countries} ${r.addr || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (st.tedPage > pages) st.tedPage = 1;
+    const slice = list.slice((st.tedPage - 1) * PAGE, st.tedPage * PAGE);
+    const sectors = (T.bySector || []).map(x => x.sec);
+
+    body.innerHTML = `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0284c7; background:#f0f9ff; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
+        <strong>Bandi di Gara Aperti Oggi sopra Soglia UE (TED API v3) &amp; Sanzioni Internazionali / Debarment (OpenSanctions — Solo PG):</strong>
+        monitoraggio live di <strong>${fmtInt(mt.totalOpenEu)} bandi italiani attivi oggi</strong> sulla Gazzetta Ufficiale UE (<a href="${esc(mt.sourceUrl || 'https://ted.europa.eu/')}" target="_blank" rel="noopener">TED Europa ↗</a>, ${fmtInt(mt.indexedCount)} indicizzati per <strong>${fmtEur(mt.indexedTotEur)}</strong>), affiancato allo screening di <strong>${fmtInt(ms.totalPgEntities)} Persone Giuridiche globali</strong> da <a href="${esc(ms.sourceUrl || 'https://www.opensanctions.org/')}" target="_blank" rel="noopener">OpenSanctions ↗</a> (Sanzioni UE/ONU/OFAC/UK &amp; Esclusioni Appalti World Bank/EU EDES · <strong>0 persone fisiche / 0 CF16</strong>).
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">BANDI ITALIANI APERTI OGGI (TED)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(mt.totalOpenEu)} bandi</div>
+          <div class="kpi-sub">Indicizzati ${fmtInt(mt.indexedCount)} · Valore <strong>${fmtEur(mt.indexedTotEur)}</strong></div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">OPENSANCTIONS PG GLOBALI</div>
+          <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtInt(ms.totalPgEntities)}</div>
+          <div class="kpi-sub">${fmtInt(ms.sanctionsPgGlobal)} Sanzioni · ${fmtInt(ms.debarmentPgGlobal)} Debarment</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">PG CON LEGAME ITALIA</div>
+          <div class="kpi-val" style="font-size:20px; color:#d97706;">${fmtInt(ms.italyLinkedPg)} enti</div>
+          <div class="kpi-sub">${fmtInt(ms.italySanctionsCnt)} Sanzioni · ${fmtInt(ms.italyDebarmentCnt)} Esclusioni</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px;">
+          <div class="kpi-lbl">INCROCI ANAC / EDES RILEVATI</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(ms.crossMatchesCnt)} match</div>
+          <div class="kpi-sub">Verifica automatica anche nel Dossier Impresa</div>
+        </div>
+      </div>
+
+      ${isT ? `
+      <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Bandi Aperti Oggi in Italia (TED UE) per Settore CPV — Valore Stimato (Mln €)</div>
+        <div style="height:185px;"><canvas id="ted-ch-sec"></canvas></div>
+      </div>` : ''}
+
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn ted-sec-btn ${isT ? 'active' : ''}" data-ts="tenders">Bandi Aperti Oggi UE (${fmtInt((T.tenders || []).length)})</button>
+          <button type="button" class="seg-btn ted-sec-btn ${isC ? 'active' : ''}" data-ts="cross">Incroci OpenSanctions / EDES × ANAC (${fmtInt((S.crossMatches || []).length)})</button>
+          <button type="button" class="seg-btn ted-sec-btn ${sec === 'italy' ? 'active' : ''}" data-ts="italy">PG Sanzionate / Escluse con Legame Italia (${fmtInt((S.italyEntities || []).length)})</button>
+        </div>
+        <input type="text" id="ted-q" class="search-input" value="${esc(st.tedQ)}" placeholder="Cerca ente, città, titolo gara, CPV, società..." style="flex:1; min-width:200px;" />
+        ${isT ? `<select id="ted-f-sec" class="filter-select" style="width:auto;"><option value="">Tutti i settori (${sectors.length})</option>${sectors.map(x => `<option value="${esc(x)}" ${st.tedSector === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="ted-csv">CSV</button>
+        ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="ted-rep">+ Report</button>` : ''}
+      </div>
+
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead>
+              ${isT ? `
+                <tr>
+                  <th>Scadenza / Pubbl.</th>
+                  <th>Stazione Appaltante &amp; Città</th>
+                  <th>Oggetto Gara &amp; Settore CPV</th>
+                  <th style="text-align:right;">Valore Stimato</th>
+                  <th>Azioni</th>
+                </tr>
+              ` : isC ? `
+                <tr>
+                  <th>Società PG (OpenSanctions)</th>
+                  <th>Lista &amp; Motivazione (EDES / Sanzioni)</th>
+                  <th>Incrocio ANAC Italia</th>
+                  <th style="text-align:right;">Appalti ANAC</th>
+                  <th>Scheda</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Lista / Tipo</th>
+                  <th>Entità PG (Legame Italia)</th>
+                  <th>Paesi &amp; Indirizzo</th>
+                  <th>Dataset &amp; Provvedimento</th>
+                  <th>Scheda</th>
+                </tr>
+              `}
+            </thead>
+            <tbody>
+              ${slice.length ? (isT ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;">
+                    <strong style="color:#dc2626;">${esc(r.deadDt || '—')}</strong><br/>
+                    <span style="font-size:10px; color:var(--slate-500);">Pub. ${esc(r.pubDt || '—')}</span>
+                  </td>
+                  <td style="max-width:230px;">
+                    <strong>${esc(r.buyer)}</strong>
+                    <div style="font-size:10.5px; color:var(--slate-500);">${esc(r.city || 'Italia')}${r.proc ? ' · ' + esc(r.proc) : ''}</div>
+                  </td>
+                  <td style="max-width:360px;">
+                    <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#e0f2fe;color:#0369a1;font-weight:700;">${esc(r.sec)}</span>
+                    <div style="font-size:11.5px; margin-top:2px; line-height:1.35;">${esc(r.title)}</div>
+                  </td>
+                  <td style="text-align:right; font-weight:800; color:${r.eur >= 50e6 ? '#dc2626' : '#0f766e'}; white-space:nowrap;">${r.eur > 0 ? fmtEur(r.eur) : '—'}</td>
+                  <td style="white-space:nowrap;">
+                    <a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">TED UE ↗</a>
+                    ${r.cid && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm ted-com-btn" data-cid="${esc(r.cid)}" style="font-size:10.5px; padding:2px 6px; margin-left:3px;">SIOPE →</button>` : ''}
+                  </td>
+                </tr>
+              `).join('') : isC ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.name)}</strong><div style="font-size:10px; color:var(--slate-500);">${esc(r.schema)} · ${esc(r.countries)}</div></td>
+                  <td style="max-width:340px; font-size:11.5px;"><span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;">${esc(r.dataset)}</span><div style="margin-top:3px; color:var(--slate-700);">${esc(r.sanctions || 'Elencata nel dataset internazionale')}</div></td>
+                  <td><strong>${esc(r.itName)}</strong><div style="font-size:10px; color:var(--slate-500);">${esc(r.itSource)}${r.itCf ? ' · P.IVA ' + esc(r.itCf) : ''}</div></td>
+                  <td style="text-align:right; font-weight:800; color:#dc2626; white-space:nowrap;">${fmtEur(r.itEur)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">OpenSanctions ↗</a></td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.list === 'sanctions' ? '#fee2e2;color:#991b1b' : '#fef3c7;color:#92400e'};">${esc(r.list.toUpperCase())}</span><div style="font-size:10px; color:var(--slate-500); margin-top:2px;">${esc(r.schema)}</div></td>
+                  <td style="max-width:240px;"><strong>${esc(r.name)}</strong>${r.idents ? `<div style="font-size:10px; color:var(--slate-500);">${esc(r.idents)}</div>` : ''}</td>
+                  <td style="max-width:210px; font-size:11px;"><strong>${esc(r.countries)}</strong>${r.addr ? `<div style="color:var(--slate-500);">${esc(r.addr)}</div>` : ''}</td>
+                  <td style="max-width:280px; font-size:11px;"><strong>${esc(r.dataset)}</strong>${r.sanctions ? `<div style="color:var(--slate-600);">${esc(r.sanctions)}</div>` : ''}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Apri ↗</a></td>
+                </tr>
+              `).join('')) : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun risultato trovato.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
+          <span>Mostrati ${list.length ? (st.tedPage - 1) * PAGE + 1 : 0}–${Math.min(st.tedPage * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="ted-prev" ${st.tedPage <= 1 ? 'disabled' : ''}>← Prec</button>
+            <span>Pagina ${st.tedPage} / ${pages}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="ted-next" ${st.tedPage >= pages ? 'disabled' : ''}>Succ →</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const cEl = body.querySelector('#ted-ch-sec');
+    if (cEl && window.Chart) {
+      const bs = (T.bySector || []).slice(0, 8);
+      st.charts.tedSec = new window.Chart(cEl, {
+        type: 'bar',
+        data: { labels: bs.map(x => x.sec.length > 26 ? x.sec.slice(0, 25) + '…' : x.sec), datasets: [{ label: 'Valore Bandi Aperti (€ M)', data: bs.map(x => +(x.eur / 1e6).toFixed(1)), backgroundColor: '#0284c7', borderRadius: 4 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: v => '€' + v + 'M', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } } },
+      });
+    }
+    body.querySelectorAll('.ted-sec-btn').forEach(b => {
+      b.onclick = () => { st.tedSec = b.dataset.ts; st.tedPage = 1; renderTedSanctionsTab(body, hooks); };
+    });
+    const tq = body.querySelector('#ted-q');
+    if (tq) {
+      let tm = null;
+      tq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.tedQ = tq.value; st.tedPage = 1; renderTedSanctionsTab(body, hooks); }, 200); };
+    }
+    const ts = body.querySelector('#ted-f-sec');
+    if (ts) ts.onchange = (e) => { st.tedSector = e.target.value; st.tedPage = 1; renderTedSanctionsTab(body, hooks); };
+    body.querySelector('#ted-prev').onclick = () => { if (st.tedPage > 1) { st.tedPage--; renderTedSanctionsTab(body, hooks); } };
+    body.querySelector('#ted-next').onclick = () => { if (st.tedPage < pages) { st.tedPage++; renderTedSanctionsTab(body, hooks); } };
+    body.querySelectorAll('.ted-com-btn').forEach(b => {
+      b.onclick = () => hooks && hooks.openDrawerById && hooks.openDrawerById(b.dataset.cid);
+    });
+    body.querySelector('#ted-csv').onclick = () => exportCsv(
+      isT ? ['ID TED', 'Scadenza', 'Pubbl', 'Ente', 'Città', 'Settore', 'Valore EUR', 'Titolo', 'URL'] : ['Lista', 'Nome PG', 'Paesi', 'Dataset', 'Dettaglio', 'URL'],
+      isT ? list.map(r => [r.id, r.deadDt, r.pubDt, r.buyer, r.city, r.sec, r.eur, r.title, r.url]) : list.map(r => [r.list, r.name, r.countries, r.dataset, r.sanctions, r.url]),
+      `ted_opensanctions_${sec}.csv`
+    );
+    const repBtn = body.querySelector('#ted-rep');
+    if (repBtn && hooks && hooks.addToReport) {
+      repBtn.onclick = () => hooks.addToReport({
+        badge: isT ? 'BANDI APERTI UE (TED)' : 'OPENSANCTIONS / EDES',
+        title: isT ? `Bandi di Gara Aperti in Italia sopra soglia UE (${fmtInt(list.length)} gare)` : `Screening Sanzioni Internazionali & Debarment PG (${fmtInt(list.length)} enti)`,
+        subtitle: `TED Europa API v3 & OpenSanctions (PG ONLY) · GDPR 0-CF16`,
+        headers: isT ? ['Scadenza', 'Ente', 'Settore', 'Valore €', 'Oggetto'] : ['Ente PG', 'Lista', 'Dataset', 'Dettaglio'],
+        rows: list.slice(0, 50).map(r => isT ? [r.deadDt, r.buyer, r.sec, r.eur > 0 ? fmtEur(r.eur) : '—', r.title.slice(0, 85)] : [r.name, r.list, r.dataset, (r.sanctions || r.itName || '').slice(0, 80)]),
+      });
+    }
+  }
+
   function sortedUnique(arr) {
     return Array.from(new Set(arr.filter(Boolean))).sort();
   }
@@ -1630,6 +2038,8 @@
     else if (tab === 'mafiaamm') { st.m143Q = qs; st.m143Page = 1; if (sec) st.m143Sec = sec; }
     else if (tab === 'agcm') { st.agcmQ = qs; st.agcmPage = 1; if (sec) st.agcmSec = sec; }
     else if (tab === 'pacdemanio') { st.pacQ = qs; st.pacPage = 1; if (sec) st.pacSec = sec; }
+    else if (tab === 'giurisprudenza') { st.giurQ = qs; st.giurPage = 1; if (sec) st.giurCat = sec; }
+    else if (tab === 'tedsanctions') { st.tedQ = qs; st.tedPage = 1; if (sec) st.tedSec = sec; }
   }
 
   window.POLITICA_EXTRA_UI = {
@@ -1640,6 +2050,8 @@
     renderMafiaAmmTab,
     renderAgcmCdcTab,
     renderAgeaDemanioTab,
+    renderGiurisprudenzaTab,
+    renderTedSanctionsTab,
     setTabSearch,
     destroyCharts,
   };

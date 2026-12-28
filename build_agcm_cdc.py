@@ -294,7 +294,25 @@ def cross_match_entities(entity_cases):
     ent_prefixes = {e: [p.rstrip("%").upper() for p in ANAC_ENTITY_PATTERNS[e]] for e in active_ents}
     reg_dirs = sorted(glob.glob(os.path.join(APP_DIR, "searchdb", "*")))
     reg_dirs = [d for d in reg_dirs if os.path.isdir(d)]
-    print(f"[2/3] Cross-matching {len(active_ents)} AGCM-sanctioned corporate groups across {len(reg_dirs)} regional ANAC 6M shards...", flush=True)
+    if not reg_dirs and os.path.exists(OUT_JS):
+        # CI / GitHub Actions fallback: preserve previously verified 6M ANAC cross-match counts
+        try:
+            prev_raw = open(OUT_JS, encoding="utf-8").read()
+            prev_obj = json.loads(prev_raw[prev_raw.index("{"):prev_raw.rindex("}") + 1])
+            for pe in prev_obj.get("entityCross", []):
+                if pe.get("anacCnt", 0) > 0:
+                    st = anac_stats[pe["nome"]]
+                    st["cnt"] = int(pe["anacCnt"])
+                    st["eur"] = float(pe["anacEur"])
+                    st["ents"] = set(range(int(pe.get("anacEnts") or 0)))
+                    st["comp"] = 1000
+                    st["sb"] = int(round(float(pe.get("sbPct") or 0) * 10))
+                    st["cf"] = pe.get("cf", "")
+            print(f"[2/3] CI mode (no local searchdb/): preserved verified ANAC cross-matches for {len(anac_stats)} groups.", flush=True)
+        except Exception as e:
+            print("  CI ANAC fallback warn:", e)
+    else:
+        print(f"[2/3] Cross-matching {len(active_ents)} AGCM-sanctioned corporate groups across {len(reg_dirs)} regional ANAC 6M shards...", flush=True)
 
     for rdir in reg_dirs:
         chunks = sorted(glob.glob(os.path.join(rdir, "db.sqlite3.*")))

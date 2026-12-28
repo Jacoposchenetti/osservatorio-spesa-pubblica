@@ -1,0 +1,83 @@
+name: Weekly Open-Data Auto-Refresh & Alert Feed
+
+on:
+  schedule:
+    # Every Monday at 06:30 UTC (07:30/08:30 Italy time)
+    - cron: '30 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-open-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12 & Node 20
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Refresh live institutional open-data layers (zero-auth, GDPR 0-PF/0-CF16)
+        run: |
+          python build_2x1000_partiti.py || echo "WARN: 2x1000 refresh skipped"
+          python build_rna_misure.py || echo "WARN: RNA refresh skipped"
+          python build_5x1000_terzo_settore.py || echo "WARN: 5x1000 refresh skipped"
+          python build_mafia_tuel_amministratori.py || echo "WARN: Art143/DAIT refresh skipped"
+          python build_agcm_cdc.py || echo "WARN: AGCM refresh skipped"
+          python build_giurisprudenza.py || echo "WARN: Giurisprudenza OpenGA refresh skipped"
+          python build_ted_bandi_aperti.py || echo "WARN: TED EU open tenders refresh skipped"
+          python build_opensanctions.py || echo "WARN: OpenSanctions PG refresh skipped"
+          python build_changelog_alerts.py
+
+      - name: Validate JS syntax & GDPR 0-CF16 Gate (blocking)
+        run: |
+          node --check app/app.js
+          node --check app/leggi_bilancio_ui.js
+          node --check app/dati_politica_extra_ui.js
+          node --check app/alerts_ui.js
+          node --check app/changelog_alerts.js
+          node --check app/giurisprudenza.js
+          node --check app/ted_bandi_aperti.js
+          node --check app/opensanctions.js
+          node --check app/agcm_cdc.js
+          node --check app/due_per_mille_partiti.js
+          node --check app/mafia_tuel_amm.js
+          node --check app/cinque_per_mille.js
+          node --check app/rna_misure_adhoc.js
+          python -c "
+          import glob, re, sys
+          rx = re.compile(r'\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b')
+          leaks = []
+          for fp in sorted(glob.glob('app/*.js') + glob.glob('app/*.html') + glob.glob('app/*.xml')):
+              m = rx.search(open(fp, encoding='utf-8', errors='ignore').read())
+              if m: leaks.append((fp, m.group(0)))
+          if leaks:
+              print('GDPR CF16 LEAK DETECTED:', leaks)
+              sys.exit(1)
+          print('GDPR 0-CF16 GATE: PASS')
+          "
+
+      - name: Commit updated open-data bundles & sync gh-pages atomically
+        run: |
+          git config user.name "osservatorio-auto-refresh[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/ted_bandi_aperti.js app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/rna_misure_adhoc.js
+          if git diff --cached --quiet; then
+            echo "No open-data changes detected."
+            exit 0
+          fi
+          git commit -m "chore(data): automated weekly open-data refresh & alert feed update"
+          git push origin main
+          git fetch origin gh-pages:gh-pages
+          GH_COMMIT=$(git commit-tree "main^{tree}:app" -p $(git rev-parse gh-pages) -m "deploy(auto): sync app/ from automated weekly refresh")
+          git update-ref refs/heads/gh-pages "$GH_COMMIT"
+          git push origin gh-pages
