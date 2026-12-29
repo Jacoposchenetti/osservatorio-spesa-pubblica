@@ -387,7 +387,7 @@
   const state = {
     year: 2025,
     timelapseTimer: null,
-    activeTab: 'overview',
+    activeTab: 'home',
     selectedProxies: new Set(['l1', 'l4', 'op', 'cont', 'anac']),
     mapMode: 'comuni',
     mapMetric: 'proxy', // 'proxy' or key of MAP_METRICS
@@ -8563,6 +8563,7 @@
     };
     const hintEl = document.getElementById('anac-subview-hint');
     if (hintEl) hintEl.innerHTML = hints[sv] || '';
+    if (window.OSS_SHELL && window.OSS_SHELL.sync) window.OSS_SHELL.sync();
 
     const slot = document.getElementById('anac-table-slot');
     if (sv === 'sectors') {
@@ -9967,11 +9968,15 @@
     if (tab === 'overview') { renderMap(); renderRegionChart(); renderOverviewVisuals(); }
     if (tab === 'explorer') renderExplorerTable();
     if (tab === 'appalti') renderAppaltiTab();
-    if (tab === 'cerca' && window.CIG_SEARCH) window.CIG_SEARCH.init();
+    if (tab === 'cerca') {
+      if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.mountArchiveShell) window.ALEPH_SEARCH.mountArchiveShell();
+      else if (window.CIG_SEARCH) window.CIG_SEARCH.init();
+    }
     if (tab === 'workspace') renderWorkspace();
     if (tab === 'dossiers') renderDossiers();
     if (tab === 'reports') renderReportsStudio();
     if (tab === 'tutorials') renderTutorialsTab();
+    if (window.OSS_SHELL && window.OSS_SHELL.sync) window.OSS_SHELL.sync();
   }
 
   function refreshAll() {
@@ -12858,7 +12863,7 @@
           sy2: usp.get('sy2')
         });
       }
-    } else if (tab && ['overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports', 'tutorials'].includes(tab)) {
+    } else if (tab && ['home', 'overview', 'explorer', 'appalti', 'workspace', 'dossiers', 'reports', 'tutorials'].includes(tab)) {
       if (tab === 'explorer' && q) {
         state.expSearch = q;
         const esEl = document.getElementById('exp-search');
@@ -12870,6 +12875,7 @@
       }
       switchTab(tab);
     } else if (reg || prov || yr) {
+      switchTab('overview');
       refreshAll();
     }
 
@@ -12906,17 +12912,159 @@
     }
   }
 
+  window.OSS_API = {
+    switchTab,
+    renderAppaltiTab,
+    openDrawerById,
+    openUnifiedSupplierDossier,
+    openAnacEntityDrawer,
+    openMacroEntityDrawer,
+    getState: () => state,
+    setAnacSubView: (sv) => {
+      state.anacSubView = sv;
+      if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup();
+    },
+    setExpSubView: (esv) => {
+      state.expSubView = esv;
+      document.querySelectorAll('#exp-subview-ctrl .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.esv === esv));
+    },
+    jumpToPolitica: (ptab, q, sec) => {
+      state.anacSubView = 'politica';
+      if (window.POLITICA_UI && window.POLITICA_UI.jumpToSubtab) window.POLITICA_UI.jumpToSubtab(ptab, q || '', sec || '');
+      if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup('pa');
+      switchTab('appalti');
+      renderAppaltiTab();
+      if (window.OSS_SHELL && window.OSS_SHELL.sync) window.OSS_SHELL.sync();
+    },
+  };
+
+  window.OSS_REPORTS_API = {
+    list: () => customReports.map(r => ({
+      id: r.id, title: r.title, subtitle: r.subtitle || '', summary: r.summary || '',
+      dateStr: r.dateStr || '', active: r.id === activeReportId,
+      blocks: (r.blocks || []).map((b, i) => ({ index: i, title: b.title || '', badge: b.badge || '', kind: b.kind || 'table', rowsCount: (b.rows || []).length, hasNote: Boolean(b.note && b.note.trim()) })),
+    })),
+    getActive: () => {
+      const r = getActiveReport();
+      if (!r) return null;
+      return {
+        id: r.id, title: r.title, subtitle: r.subtitle || '', summary: r.summary || '', author: r.author || '',
+        blocks: (r.blocks || []).map((b, i) => ({ index: i, title: b.title || '', badge: b.badge || '', kind: b.kind || 'table', note: b.note || '', headers: b.headers || [], rowsCount: (b.rows || []).length })),
+      };
+    },
+    create: (title, subtitle, summary) => {
+      const r = createCustomReport(title || 'Nuovo Dossier di Indagine');
+      if (subtitle) r.subtitle = String(subtitle);
+      if (summary) r.summary = String(summary);
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return r.id;
+    },
+    setMeta: (repId, patch) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r) return false;
+      if (patch.title != null) r.title = String(patch.title);
+      if (patch.subtitle != null) r.subtitle = String(patch.subtitle);
+      if (patch.author != null) r.author = String(patch.author);
+      if (patch.summary != null) r.summary = String(patch.summary);
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return true;
+    },
+    addBlock: (repId, blk) => {
+      let r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r) r = createCustomReport('Dossier Assistito AI');
+      const obj = {
+        id: genRepId('blk'),
+        kind: blk.kind || ((blk.headers && blk.headers.length) ? 'table' : 'text'),
+        badge: blk.badge || 'Analisi Osservatorio',
+        title: blk.title || 'Nuova Sezione',
+        filtersDesc: blk.filtersDesc || '',
+        source: blk.source || 'Osservatorio Spesa Pubblica Italia (fonti ufficiali open-data)',
+        note: blk.note || '',
+        imageDataUrl: blk.imageDataUrl || null,
+        imgAspect: blk.imgAspect || null,
+        kpis: Array.isArray(blk.kpis) ? blk.kpis : [],
+        headers: Array.isArray(blk.headers) ? blk.headers : [],
+        rows: Array.isArray(blk.rows) ? blk.rows : [],
+        maxRows: blk.maxRows || 25,
+      };
+      r.blocks.push(obj);
+      r.updatedAt = new Date().toISOString();
+      activeReportId = r.id;
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return { repId: r.id, blockIndex: r.blocks.length - 1, totalBlocks: r.blocks.length };
+    },
+    updateBlock: (repId, idx, patch) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r || !r.blocks || !r.blocks[idx]) return false;
+      const b = r.blocks[idx];
+      if (patch.title != null) b.title = String(patch.title);
+      if (patch.note != null) b.note = String(patch.note);
+      if (patch.badge != null) b.badge = String(patch.badge);
+      if (Array.isArray(patch.kpis)) b.kpis = patch.kpis;
+      if (Array.isArray(patch.headers)) b.headers = patch.headers;
+      if (Array.isArray(patch.rows)) b.rows = patch.rows;
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return true;
+    },
+    deleteBlock: (repId, idx) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r || !r.blocks || !r.blocks[idx]) return false;
+      r.blocks.splice(idx, 1);
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return true;
+    },
+    moveBlock: (repId, fromIdx, toIdx) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r || !r.blocks || !r.blocks[fromIdx] || toIdx < 0 || toIdx >= r.blocks.length) return false;
+      const [item] = r.blocks.splice(fromIdx, 1);
+      r.blocks.splice(toIdx, 0, item);
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') renderReportsStudio();
+      return true;
+    },
+    open: (repId) => {
+      if (repId && customReports.some(x => x.id === repId)) activeReportId = repId;
+      switchTab('reports');
+      renderReportsStudio();
+    },
+    exportDocx: (repId) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r || (!r.blocks.length && !r.summary.trim())) return false;
+      window.DocxExport.downloadCustomReport(r);
+      showToast(`Report Word (.docx) "${r.title}" scaricato!`);
+      return true;
+    },
+    exportPdf: (repId) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r || (!r.blocks.length && !r.summary.trim())) return false;
+      exportCustomReportPdf(r);
+      return true;
+    },
+  };
+
   populateGeoDropdowns();
   initEvents();
   wireDeepLinkButtons();
   refreshAll();
+  const _ppInit = document.querySelector('.proxy-panel');
+  if (_ppInit) _ppInit.style.display = (state.activeTab === 'overview' || state.activeTab === 'explorer') ? '' : 'none';
   applyUrlDeepLink();
   if (window.ALERTS_CENTER && window.ALERTS_CENTER.init) {
     window.ALERTS_CENTER.init({
       openDrawerById: (cid) => openDrawerById(cid),
       jumpToCigSearch: (qStr) => {
-        switchTab('cerca');
-        if (window.CIG_SEARCH) window.CIG_SEARCH.init({ sq: qStr });
+        if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(qStr || '', 'cig');
+        else { switchTab('cerca'); if (window.CIG_SEARCH) window.CIG_SEARCH.init({ sq: qStr }); }
       },
       jumpToPoliticaSubtab: (ptab, qStr) => {
         state.anacSubView = 'politica';

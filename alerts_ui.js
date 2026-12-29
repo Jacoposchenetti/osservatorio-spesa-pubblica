@@ -104,10 +104,11 @@
     const evs = getEvents();
     const seen = loadSeen();
     const wl = loadWatch();
-    const relevant = wl.length ? matchWatchlist(evs, wl) : evs.filter(e => e.sev === 'high');
-    const unread = relevant.filter(e => !seen.has(e.id)).length;
+    // Show red unread count ONLY for events matching the user's own Watchlist (never spam 91 on first visit)
+    const unread = wl.length ? matchWatchlist(evs, wl).filter(e => !seen.has(e.id)).length : 0;
     b.textContent = unread > 99 ? '99+' : String(unread);
-    b.style.background = unread > 0 ? '#dc2626' : '#64748b';
+    b.style.display = unread > 0 ? '' : 'none';
+    b.style.background = '#dc2626';
   }
 
   function ensureModal() {
