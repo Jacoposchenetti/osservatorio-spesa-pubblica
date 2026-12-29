@@ -1896,9 +1896,10 @@
     }
     const m = D.meta;
     const did15 = D.alignment?.all15k?.tests?.didU4;
+    const showLdbKpis = ['allocs', 'alignment', 'method', 'indagine'].includes(st.tab);
 
     slot.innerHTML = `
-      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+      <div id="pol-ldb-kpis" style="display:${showLdbKpis ? 'grid' : 'none'}; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:11px 13px;" ${tip('Sono stati scaricati e analizzati tutti i 7.261 commi di Articolo 1 delle 8 Leggi di Bilancio dal 2019 al 2026 direttamente da Normattiva, con iter parlamentare e Relatori da dati.senato.it.', '8 Leggi di Bilancio (2019–2026)')}>
           <div class="kpi-lbl">LEGGI DI BILANCIO (2019–2026) ${qDot('Testi ufficiali da Normattiva + iter parlamentare da Senato Open Data.')}</div>
           <div class="kpi-val" style="font-size:21px;">${m.lawsCount} manovre · ${fmtInt(m.commasScanned)}</div>
@@ -1944,15 +1945,23 @@
     `;
 
     const body = slot.querySelector('#pol-tab-body');
+    const syncKpis = () => {
+      const k = slot.querySelector('#pol-ldb-kpis');
+      if (k) k.style.display = ['allocs', 'alignment', 'method', 'indagine'].includes(st.tab) ? 'grid' : 'none';
+    };
     slot.querySelectorAll('#pol-inner-tabs .seg-btn').forEach(b => {
       b.onclick = () => {
         st.tab = b.dataset.ptab;
         slot.querySelectorAll('#pol-inner-tabs .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+        syncKpis();
         renderTabBody(body, D, hooks);
+        if (window.OSS_SHELL && window.OSS_SHELL.sync) window.OSS_SHELL.sync();
       };
     });
 
+    syncKpis();
     renderTabBody(body, D, hooks);
+    if (window.OSS_SHELL && window.OSS_SHELL.enhanceCharts) window.OSS_SHELL.enhanceCharts(body);
   }
 
   function jumpToSubtab(ptab, q, sec) {
@@ -1968,5 +1977,6 @@
   window.POLITICA_UI = {
     renderView,
     jumpToSubtab,
+    getActiveTab: () => st.tab,
   };
 })();
