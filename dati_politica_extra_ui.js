@@ -286,8 +286,9 @@
 
       <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <div class="seg-control">
-          <button type="button" class="seg-btn don-mode-btn ${isAnac ? 'active' : ''}" data-dm="anac">Incrocio Donatori PG × Appalti ANAC (${fmtInt(m.anacMatchedDonors)})</button>
-          <button type="button" class="seg-btn don-mode-btn ${!isAnac ? 'active' : ''}" data-dm="top">Top 250 Società / Enti Donatori (${fmtInt(m.pgUniqueDonors)} tot.)</button>
+          <button type="button" class="seg-btn don-mode-btn ${st.donMode === 'anac' ? 'active' : ''}" data-dm="anac">Incrocio Donatori PG × Appalti ANAC (${fmtInt(m.anacMatchedDonors)})</button>
+          <button type="button" class="seg-btn don-mode-btn ${st.donMode === 'top' ? 'active' : ''}" data-dm="top">Top 250 Società / Enti Donatori</button>
+          ${window.FULL_ARCHIVES ? `<button type="button" class="seg-btn don-mode-btn ${st.donMode === 'all3k' ? 'active' : ''}" data-dm="all3k" style="${st.donMode === 'all3k' ? '' : 'border-color:#0284c7;color:#0369a1;'}">Tutti i ${fmtInt(m.pgUniqueDonors)} Donatori PG (Integrale)</button>` : ''}
         </div>
         <input type="text" id="don-q" class="search-input" value="${esc(st.donQ)}" placeholder="Cerca società, P.IVA, partito, regione..." style="flex:1; min-width:200px;" />
         <select id="don-fam" class="filter-select" style="width:auto;">
@@ -515,6 +516,33 @@
         rows: list.slice(0, 50).map(r => [r.nome, (r.families || []).map(f => f[0]).join(', '), fmtEur(r.donEur), r.anacCnt ? fmtEur(r.anacEur) : '—', r.anacCnt ? fmtInt(r.anacCnt) : '—', r.sbPct != null ? fmtDec(r.sbPct) + '%' : '—']),
       });
     }
+
+    if (st.donMode === 'all3k' && window.FULL_ARCHIVES) {
+      const tbody = body.querySelectorAll('table tbody');
+      const targetBody = tbody[tbody.length - 1];
+      const qFull = [st.donQ, st.donFamily].filter(Boolean).join(' ');
+      window.FULL_ARCHIVES.searchDonazioni(qFull, { limit: 120 }).then((res) => {
+        if (st.donMode !== 'all3k' || !targetBody) return;
+        const fRows = res.rows || [];
+        targetBody.innerHTML = fRows.length ? fRows.map(r => `
+          <tr>
+            <td style="max-width:250px;"><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">${r.anacCf ? 'P.IVA/CF: ' + esc(r.anacCf) : (r.isCorp ? 'Società PG' : 'Ente PG')}</div></td>
+            <td style="max-width:270px; font-size:11px;"><strong>${esc(r.families || 'Partiti')}</strong><div style="font-size:10px; color:var(--slate-500);">Anni: ${esc(r.years || '—')} (${r.donCnt} vers.)</div></td>
+            <td style="text-align:right; font-weight:700; color:#0284c7; white-space:nowrap;">${fmtEur(r.donEur)}</td>
+            <td style="text-align:right; font-weight:700; color:${r.anacEur >= 1e6 ? '#dc2626' : '#0f766e'}; white-space:nowrap;">${r.anacCnt ? fmtEur(r.anacEur) : '—'}</td>
+            <td style="text-align:right; white-space:nowrap;">${r.anacCnt ? `${fmtInt(r.anacCnt)} CIG` : '—'}</td>
+            <td style="text-align:right;">—</td>
+            <td style="white-space:nowrap;">${r.anacCnt && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm don-cig-btn" data-q="${esc(r.anacCf || r.nome)}" style="font-size:10.5px; padding:2px 7px;">Cerca CIG →</button>` : `<a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Parlamento ↗</a>`}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun donatore PG trovato tra tutti i <strong>${fmtInt(res.indexedTotal)}</strong> enti (L. 3/2019).</td></tr>`;
+        targetBody.querySelectorAll('.don-cig-btn').forEach(b => { b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.q, true); });
+        body.querySelector('#don-csv').onclick = () => exportCsv(
+          ['Società PG', 'P.IVA/CF', 'Tot Donato EUR', 'Versamenti', 'Partiti', 'Anni', 'ANAC EUR', 'N. CIG'],
+          fRows.map(r => [r.nome, r.anacCf, r.donEur, r.donCnt, r.families, r.years, r.anacEur, r.anacCnt]),
+          'donazioni_partiti_integrale_2656.csv'
+        );
+      }).catch(() => {});
+    }
   }
 
   // ── 2. SOVVENZIONI & CONTRIBUTI REGIONALI (PARROCCHIE, SAGRE, PRO LOCO, COOP) ──
@@ -625,6 +653,7 @@
           <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'sagre' ? 'active' : ''}" data-rs="sagre">Sagre, Feste &amp; Pro Loco (${fmtInt(m.sagreCnt)})</button>
           <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'fondazioni' ? 'active' : ''}" data-rs="fondazioni">Fondazioni, Associazioni &amp; Coop (Top ${fmtInt((R.fondAssocCoop || []).length)})</button>
           <button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'recurring' ? 'active' : ''}" data-rs="recurring">Beneficiari Ricorrenti (Top 120)</button>
+          ${window.FULL_ARCHIVES ? `<button type="button" class="seg-btn reg-sec-btn ${st.regSec === 'all60k' ? 'active' : ''}" data-rs="all60k" style="${st.regSec === 'all60k' ? '' : 'border-color:#0284c7;color:#0369a1;'}">Ricerca Integrale (${fmtInt(m.pgGrantsRetained)} atti PG)</button>` : ''}
         </div>
         <input type="text" id="reg-q" class="search-input" value="${esc(st.regQ)}" placeholder="Cerca parrocchia, pro loco, sagra, cooperativa, città..." style="flex:1; min-width:200px;" />
         <select id="reg-f-reg" class="filter-select" style="width:auto;">
@@ -726,6 +755,30 @@
         headers: isRec ? ['Regione', 'Ente', 'Categoria', 'N. Atti', 'Totale €'] : ['Regione/Anno', 'Beneficiario', 'Categoria', 'Importo €', 'Norma / Oggetto'],
         rows: list.slice(0, 50).map(r => isRec ? [r.reg, r.nome, r.cat, fmtInt(r.cnt), fmtEur(r.eur)] : [`${r.reg} (${r.yr || '—'})`, r.ben, r.cat, r.eur > 0 ? fmtEur(r.eur) : 'vedi atto', (r.norma || r.obj || '').slice(0, 90)]),
       });
+    }
+
+    if (st.regSec === 'all60k' && window.FULL_ARCHIVES) {
+      const tbodies = body.querySelectorAll('table tbody');
+      const targetBody = tbodies[tbodies.length - 1];
+      window.FULL_ARCHIVES.searchSovvenzioni(st.regQ || '', { reg: st.regFilter || '', limit: 120 }).then((res) => {
+        if (st.regSec !== 'all60k' || !targetBody) return;
+        const fRows = res.rows || [];
+        targetBody.innerHTML = fRows.length ? fRows.map(r => `
+          <tr>
+            <td style="white-space:nowrap;"><strong>${esc(r.reg)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${r.yr || '—'} · ${esc(r.ente)}</span></td>
+            <td><strong>${esc(r.ben)}</strong>${r.cf ? `<div style="font-size:10px; color:var(--slate-500);">CF/P.IVA: <code>${esc(r.cf)}</code></div>` : ''}</td>
+            <td style="font-size:11px;">${esc(r.cat)}</td>
+            <td style="text-align:right; font-weight:700; color:#7c3aed; white-space:nowrap;">${r.eur > 0 ? fmtEur(r.eur) : '—'}</td>
+            <td style="font-size:11px; color:var(--slate-600); max-width:260px;">${esc(r.obj || '—')}</td>
+            <td style="font-size:10.5px; color:#0284c7;">Archivio 60k (${fmtInt(res.total)} match)</td>
+          </tr>
+        `).join('') : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun contributo trovato tra tutti i <strong>${fmtInt(res.indexedTotal)}</strong> atti PG regionali.</td></tr>`;
+        body.querySelector('#reg-csv').onclick = () => exportCsv(
+          ['Regione', 'Anno', 'Ente', 'Beneficiario', 'CF/P.IVA', 'Categoria', 'Importo EUR', 'Oggetto'],
+          fRows.map(r => [r.reg, r.yr, r.ente, r.ben, r.cf, r.cat, r.eur, r.obj]),
+          'sovvenzioni_regionali_integrale_60k.csv'
+        );
+      }).catch(() => {});
     }
   }
 
