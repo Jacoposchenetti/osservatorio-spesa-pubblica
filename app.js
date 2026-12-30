@@ -13209,11 +13209,16 @@
       const drTitle = drOpen ? ((document.getElementById('dr-title') || {}).textContent || '').trim() : '';
       const drSub = drOpen ? ((document.getElementById('dr-meta') || {}).textContent || '').trim() : '';
       const curM = drOpen && state.drawerId ? COMUNI.find(x => x.id === state.drawerId) : null;
-      const alephQ = ((document.getElementById('oss-aleph-input') || {}).value || '').trim();
+      const alephEl = document.getElementById('oss-aleph-input');
+      const alephVisible = Boolean(alephEl && alephEl.offsetParent !== null);
+      const alephQ = alephVisible ? (alephEl.value || '').trim() : '';
+      const polSubTab = (state.activeTab === 'appalti' && state.anacSubView === 'politica' && window.POLITICA_UI && window.POLITICA_UI.getActiveTab)
+        ? window.POLITICA_UI.getActiveTab() : '';
       const compared = (state.compareIds || []).map(id => COMUNI.find(x => x.id === id)).filter(Boolean).map(c => `${c.ente} (${c.sigla})`);
       return {
         activeTab: state.activeTab || 'home',
         anacSubView: state.anacSubView || '',
+        politicaSubTab: polSubTab,
         expSubView: state.expSubView || '',
         year: state.year || '',
         region: state.region || '',

@@ -47,7 +47,8 @@
   const st = {
     tab: 'allocs', // allocs | alignment | lobby | indagine | method
     gov: '',
-    yr: '',
+    yrFrom: 2019,
+    yrTo: 2026,
     tipo: '',
     reg: '',
     q: '',
@@ -644,11 +645,143 @@
   }
 
   // ── TAB 1: LEGGI DI BILANCIO & MICRO-STANZIAMENTI ──────────────────────────
+  function withFocusPreserved(container, fn) {
+    const ae = document.activeElement;
+    const keepId = (ae && container && container.contains(ae) && ae.id && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ? ae.id : null;
+    const selStart = keepId && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
+    const selEnd = keepId && typeof ae.selectionEnd === 'number' ? ae.selectionEnd : null;
+    fn();
+    if (keepId) {
+      const next = container.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId)) || document.getElementById(keepId);
+      if (next) {
+        try {
+          next.focus({ preventScroll: true });
+          if (selStart != null && typeof next.setSelectionRange === 'function') {
+            next.setSelectionRange(selStart, selEnd != null ? selEnd : selStart);
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  function openTesorettoDrawer(r, hooks) {
+    const bd = ensureDrawer();
+    const head = bd.querySelector('#pol-dr-head');
+    const body = bd.querySelector('#pol-dr-body');
+    const T = window.TESORETTO_ODG_DATA || {};
+    const cfs = r.cfs || [];
+    const yrs = [
+      r.y25 ? `2025: ${fmtEur(r.y25)}` : null,
+      r.y26 ? `2026: ${fmtEur(r.y26)}` : null,
+      r.y27 ? `2027: ${fmtEur(r.y27)}` : null,
+    ].filter(Boolean);
+
+    head.innerHTML = `
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
+          <span style="padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; background:#e0f2fe; color:#0369a1;">Tesoretto / Fondo OdG</span>
+          <span class="pol-pill">${esc(r.law || 'Decreto DAIT')}</span>
+          <span class="pol-pill">${esc(r.cat || 'Ente')}</span>
+          ${r.pr ? `<span class="pol-pill">Prov. ${esc(r.pr)}</span>` : ''}
+          ${r.z5 ? `<span style="padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; background:#fee2e2; color:#991b1b;">€ 0 nel 5×1000</span>` : ''}
+          ${r.ratio5 != null && r.ratio5 >= 5 ? `<span style="padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; background:#fef3c7; color:#92400e;">Sproporzione ${r.ratio5}× vs 5×1000</span>` : ''}
+        </div>
+        <h3 style="margin:0; font-size:18px; color:var(--navy-900); line-height:1.25;">${esc(r.ben)}</h3>
+        ${cfs.length ? `<div style="font-size:12px; color:var(--slate-500); margin-top:4px;">CF / P.IVA ufficiale da Decreto DAIT: ${cfs.map(c => `<code style="background:#f1f5f9; padding:1px 5px; border-radius:4px; color:#0f172a;">${esc(c)}</code>`).join(' ')}</div>` : ''}
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="pol-dr-close" style="font-size:15px; line-height:1; padding:5px 10px;">✕</button>
+    `;
+
+    body.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">CONTRIBUTO ASSEGNATO</div>
+          <div class="kpi-val" style="font-size:19px; color:#0284c7;">${fmtEur(r.tot)}</div>
+          <div class="kpi-sub">${esc(yrs.join(' · ') || 'Tranche unica')}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">INCROCIO 5×1000 (80.610 ENTI)</div>
+          <div class="kpi-val" style="font-size:17px; color:${r.z5 ? '#b91c1c' : '#0f172a'};">
+            ${r.z5 ? '€ 0 (assente)' : (r.eur5 != null ? fmtEur(r.eur5) : 'Ente pubblico / n.d.')}
+          </div>
+          <div class="kpi-sub">${r.eur5 != null ? `${fmtInt(r.sc5)} scelte · Rapporto ${r.ratio5 ?? '—'}×` : (r.z5 ? 'Assente nell\'elenco nazionale AdE' : 'Non applicabile / CF assente')}</div>
+        </div>
+        <div class="kpi-card" style="padding:9px 11px;">
+          <div class="kpi-lbl">APPALTI ANAC (10 ANNI)</div>
+          <div class="kpi-val" style="font-size:17px; color:${r.anac ? '#0f766e' : '#64748b'};">${r.anac ? fmtEur(r.anac) : '—'}</div>
+          <div class="kpi-sub">${r.anac ? 'Incrocio diretto su CF/P.IVA' : 'Verifica completa in Vista Aleph'}</div>
+        </div>
+      </div>
+
+      <div class="pol-sec">
+        <div class="pol-sec-title"><span>Finalità ufficiale da Decreto Attuativo DAIT (Ministero dell'Interno)</span></div>
+        <div style="font-size:13px; line-height:1.55; color:#1e293b; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:11px 13px;">
+          ${esc(r.fin || 'Finalità non specificata nell\'allegato estratto.')}
+        </div>
+        <div style="font-size:11.5px; color:var(--slate-500); margin-top:6px;">
+          Norma di riferimento: <strong>${esc(r.law || '—')}</strong>${T.coverage_note ? ` · ${esc(T.coverage_note)}` : ''}
+        </div>
+      </div>
+
+      <div class="pol-sec" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Apri Decreto DAIT PDF ↗</a>` : ''}
+        <button type="button" class="btn btn-outline btn-sm" id="tes-dr-aleph">Incrocia in Vista Aleph (Ctrl+K)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tes-dr-ai">Chiedi dossier all'AI ✦</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tes-dr-rep">+ Aggiungi al Report</button>
+      </div>
+    `;
+
+    head.querySelector('#pol-dr-close').onclick = closePolDrawer;
+    const alBtn = body.querySelector('#tes-dr-aleph');
+    if (alBtn) alBtn.onclick = () => {
+      closePolDrawer();
+      if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(cfs[0] || r.ben);
+    };
+    const aiBtn = body.querySelector('#tes-dr-ai');
+    if (aiBtn) aiBtn.onclick = () => {
+      closePolDrawer();
+      const prompt = `Analizza il beneficiario del Tesoretto/OdG "${r.ben}"${cfs[0] ? ` (CF/P.IVA ${cfs[0]})` : ''}, assegnatario di ${fmtEur(r.tot)} (${r.law || 'Decreto DAIT'}). Incrocia con 5x1000, sovvenzioni regionali, RNA e 6M CIG ANAC.`;
+      if (window.OSS_AGENT && window.OSS_AGENT.ask) window.OSS_AGENT.ask(prompt);
+      else if (window.OSS_AGENT && window.OSS_AGENT.open) window.OSS_AGENT.open(prompt);
+    };
+    const repBtn = body.querySelector('#tes-dr-rep');
+    if (repBtn && window.OSS_REPORTS_API) {
+      repBtn.onclick = () => {
+        if (window.OSS_REPORTS_API.list && !window.OSS_REPORTS_API.list().length && window.OSS_REPORTS_API.create) {
+          window.OSS_REPORTS_API.create(`Scheda Tesoretto OdG — ${r.ben}`, 'Estratto ufficiale da Decreto DAIT Interno incrociato con 5×1000.');
+        }
+        if (window.OSS_REPORTS_API.addSection) {
+          window.OSS_REPORTS_API.addSection({
+            title: `Beneficiario Tesoretto OdG: ${r.ben}`,
+            badge: 'TESORETTO OdG',
+            source: `Ministero dell'Interno DAIT (${r.law || 'Decreto attuativo'}) × Agenzia Entrate 5×1000`,
+            headers: ['Campo', 'Valore'],
+            rows: [
+              ['Beneficiario', r.ben],
+              ['Categoria', r.cat || '—'],
+              ['Provincia', r.pr || '—'],
+              ['CF / P.IVA', cfs.join(', ') || '—'],
+              ['Contributo totale', `${fmtEur(r.tot)}${yrs.length ? ' (' + yrs.join(', ') + ')' : ''}`],
+              ['5×1000 (80.610 enti)', r.z5 ? '€ 0 (assente)' : (r.eur5 != null ? `${fmtEur(r.eur5)} (${fmtInt(r.sc5)} scelte · ${r.ratio5}×)` : 'Ente pubblico / n.d.')],
+              ['Finalità', r.fin || '—'],
+              ['Decreto PDF', r.url || '—'],
+            ],
+          });
+          repBtn.textContent = '✓ Aggiunto al Report';
+        }
+      };
+    }
+    bd.classList.add('open');
+  }
+
   function getFilteredAllocs(D) {
     const q = (st.q || '').trim().toLowerCase();
+    const yFrom = Number(st.yrFrom || 2019);
+    const yTo = Number(st.yrTo || 2026);
     return (D.allocs || []).filter(x => {
       if (st.gov && x.gov !== st.gov) return false;
-      if (st.yr && String(x.yr) !== String(st.yr)) return false;
+      const xYr = Number(x.yr);
+      if (xYr < yFrom || xYr > yTo) return false;
       if (st.tipo && x.tipo !== st.tipo) return false;
       if (st.reg && x.reg !== st.reg) return false;
       if (st.onlyMicro && !x.micro) return false;
@@ -677,6 +810,14 @@
 
     const types = (D.byType || []).map(x => x[0]);
     const regs = Array.from(new Set((D.allocs || []).map(x => x.reg).filter(Boolean))).sort();
+    const lawYears = (D.byLaw || []).map(l => Number(l.yr)).sort((a, b) => a - b);
+    const minYr = lawYears.length ? lawYears[0] : 2019;
+    const maxYr = lawYears.length ? lawYears[lawYears.length - 1] : 2026;
+    if (!st.yrFrom || st.yrFrom < minYr) st.yrFrom = minYr;
+    if (!st.yrTo || st.yrTo > maxYr) st.yrTo = maxYr;
+    if (st.yrFrom > st.yrTo) st.yrTo = st.yrFrom;
+    const yrRangeLbl = st.yrFrom === st.yrTo ? String(st.yrFrom) : `${st.yrFrom}–${st.yrTo}`;
+    const hasActiveFilters = Boolean(st.gov || st.q || st.tipo || st.reg || st.onlyMicro || st.yrFrom !== minYr || st.yrTo !== maxYr);
 
     body.innerHTML = `
       <div style="display:grid; grid-template-columns:1.15fr 1fr; gap:12px; margin-bottom:12px;">
@@ -710,17 +851,22 @@
           </button>
         </div>
 
-        <div style="display:grid; grid-template-columns:1.4fr 110px 180px 160px; gap:8px; align-items:end; margin-bottom:8px;">
+        <div style="display:grid; grid-template-columns:1.35fr 195px 175px 150px; gap:8px; align-items:end; margin-bottom:8px;">
           <div>
             <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">CERCA BENEFICIARIO, COMUNE, FONDAZIONE, PAROLA CHIAVE</label>
             <input id="pol-f-q" type="text" value="${esc(st.q)}" placeholder="es. Fondazione, Trento, Teatro, Giubileo, Ponte, RFI, ospedale..." style="width:100%; padding:7px 10px; border:1px solid var(--slate-300); border-radius:7px; font-size:13px;" />
           </div>
           <div>
-            <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">ANNO</label>
-            <select id="pol-f-yr" style="width:100%; padding:7px 8px; border:1px solid var(--slate-300); border-radius:7px; font-size:13px;">
-              <option value="">2019–2026</option>
-              ${(D.byLaw || []).map(l => `<option value="${l.yr}" ${String(st.yr) === String(l.yr) ? 'selected' : ''}>${l.yr} (${l.gov})</option>`).join('')}
-            </select>
+            <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">PERIODO MANOVRE (DA → A)</label>
+            <div style="display:flex; align-items:center; gap:4px;">
+              <select id="pol-f-yr-from" aria-label="Da anno" style="flex:1; padding:7px 6px; border:1px solid var(--slate-300); border-radius:7px; font-size:12.5px;">
+                ${(D.byLaw || []).slice().sort((a, b) => a.yr - b.yr).map(l => `<option value="${l.yr}" ${Number(st.yrFrom) === Number(l.yr) ? 'selected' : ''}>${l.yr}</option>`).join('')}
+              </select>
+              <span style="color:var(--slate-400); font-weight:700; font-size:12px;">–</span>
+              <select id="pol-f-yr-to" aria-label="A anno" style="flex:1; padding:7px 6px; border:1px solid var(--slate-300); border-radius:7px; font-size:12.5px;">
+                ${(D.byLaw || []).slice().sort((a, b) => a.yr - b.yr).map(l => `<option value="${l.yr}" ${Number(st.yrTo) === Number(l.yr) ? 'selected' : ''}>${l.yr}</option>`).join('')}
+              </select>
+            </div>
           </div>
           <div>
             <label style="font-size:11px; font-weight:700; color:var(--slate-500); display:block; margin-bottom:3px;">TIPO BENEFICIARIO ${qDot('Classificazione automatica del destinatario citato nel comma.', 'Tipo Beneficiario')}</label>
@@ -746,11 +892,12 @@
             <label ${tip('Esclude dalla tabella i grandi stanziamenti tecnici verso INPS, INAIL, ISTAT, Agenzia delle Entrate e Demanio per mettere in risalto territori, fondazioni, partecipate e micro-contributi.', 'Nascondi Enti Previdenziali/Fiscali')} style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--slate-700);">
               <input type="checkbox" id="pol-chk-central" ${st.hideCentral ? 'checked' : ''} /> Nascondi Enti Previdenziali/Fiscali (INPS, INAIL, Agenzie)
             </label>
+            ${hasActiveFilters ? `<button type="button" class="btn btn-outline btn-sm" id="pol-btn-reset" style="font-size:11px; padding:2px 8px; color:#b91c1c; border-color:#fecaca;">Reset filtri</button>` : ''}
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
-            <span style="color:var(--slate-600);"><strong>${fmtInt(sorted.length)}</strong> commi · <strong>${microCnt}</strong> micro · Totale: <strong>${fmtEur(totEur)}</strong> · <em>Clicca una riga per la scheda completa</em></span>
-            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-csv" ${tip('Scarica in formato Excel/CSV tutti i commi filtrati con link Normattiva.')}>&#128229; CSV</button>
-            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-rep" ${tip('Salva questa tabella filtrata dentro "I tuoi Report" per esportarla in Word (.docx) o PDF.')}>&#10133; Report</button>
+            <span style="color:var(--slate-600);"><strong>${fmtInt(sorted.length)}</strong> commi (${esc(yrRangeLbl)}) · <strong>${microCnt}</strong> micro · Totale: <strong>${fmtEur(totEur)}</strong> · <em>Clicca una riga per la scheda completa</em></span>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-csv" ${tip('Scarica in formato Excel/CSV tutti i commi filtrati con link Normattiva.')}>CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="pol-btn-rep" ${tip('Salva questa tabella filtrata dentro "I tuoi Report" per esportarla in Word (.docx) o PDF.')}>+ Report</button>
           </div>
         </div>
       </div>
@@ -907,9 +1054,28 @@
     const fq = body.querySelector('#pol-f-q');
     if (fq) {
       let tmr;
-      fq.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { st.q = fq.value; st.page = 1; renderTabBody(body, D, hooks); }, 220); };
+      fq.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { st.q = fq.value; st.page = 1; renderTabBody(body, D, hooks); }, 180); };
     }
-    body.querySelector('#pol-f-yr').onchange = (e) => { st.yr = e.target.value; st.page = 1; renderTabBody(body, D, hooks); };
+    const selFrom = body.querySelector('#pol-f-yr-from');
+    const selTo = body.querySelector('#pol-f-yr-to');
+    if (selFrom) selFrom.onchange = (e) => {
+      st.yrFrom = Number(e.target.value);
+      if (st.yrFrom > st.yrTo) st.yrTo = st.yrFrom;
+      st.page = 1;
+      renderTabBody(body, D, hooks);
+    };
+    if (selTo) selTo.onchange = (e) => {
+      st.yrTo = Number(e.target.value);
+      if (st.yrTo < st.yrFrom) st.yrFrom = st.yrTo;
+      st.page = 1;
+      renderTabBody(body, D, hooks);
+    };
+    const bReset = body.querySelector('#pol-btn-reset');
+    if (bReset) bReset.onclick = () => {
+      st.gov = ''; st.q = ''; st.tipo = ''; st.reg = ''; st.onlyMicro = false;
+      st.yrFrom = minYr; st.yrTo = maxYr; st.page = 1;
+      renderTabBody(body, D, hooks);
+    };
     body.querySelector('#pol-f-tipo').onchange = (e) => { st.tipo = e.target.value; st.page = 1; renderTabBody(body, D, hooks); };
     body.querySelector('#pol-f-reg').onchange = (e) => { st.reg = e.target.value; st.page = 1; renderTabBody(body, D, hooks); };
     body.querySelector('#pol-chk-micro').onchange = (e) => { st.onlyMicro = e.target.checked; st.page = 1; renderTabBody(body, D, hooks); };
@@ -928,12 +1094,12 @@
     body.querySelector('#pol-btn-csv').onclick = () => exportCsv(
       ['Anno', 'Legge', 'Governo', 'Comma', 'Beneficiario', 'Tipo', 'Micro_2M', 'Regione', 'Area_Sindaco', 'Importo_EUR', 'Estratto', 'URL_Normattiva'],
       sorted.map(r => [r.yr, r.law, r.gov, r.comma, r.ben, r.tipo, r.micro ? 'SI' : 'NO', r.reg, r.area, r.eur, r.txt, r.url]),
-      `Leggi_Bilancio_2019_2026${st.gov ? '_' + st.gov.replace(/\s+/g, '') : ''}.csv`
+      `Leggi_Bilancio_${st.yrFrom}_${st.yrTo}${st.gov ? '_' + st.gov.replace(/\s+/g, '') : ''}.csv`
     );
     const brep = body.querySelector('#pol-btn-rep');
     if (brep && hooks && hooks.addToReport) {
       brep.onclick = () => hooks.addToReport({
-        title: `Leggi di Bilancio 2019–2026 — Stanziamenti Nominali${st.gov ? ' (' + st.gov + ')' : ''}`,
+        title: `Leggi di Bilancio ${yrRangeLbl} — Stanziamenti Nominali${st.gov ? ' (' + st.gov + ')' : ''}`,
         subtitle: `${fmtInt(sorted.length)} commi (${microCnt} micro ≤ € 2M) · Totale stimato ${fmtEur(totEur)}`,
         headers: ['Anno/Legge', 'Governo', 'Beneficiario', 'Tipo', 'Regione', 'Importo €', 'Normattiva'],
         rows: sorted.slice(0, 60).map(r => [`${r.yr} (${r.law} c.${r.comma})`, r.gov, r.ben, r.tipo, r.reg || 'Nazionale', fmtEur(r.eur), r.url]),
@@ -1995,9 +2161,9 @@
             </tr>
           </thead>
           <tbody>
-            ${pageRows.length === 0 ? `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--slate-500);">Nessun beneficiario trovato con i filtri selezionati.</td></tr>` : pageRows.map(r => {
+            ${pageRows.length === 0 ? `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--slate-500);">Nessun beneficiario trovato con i filtri selezionati.</td></tr>` : pageRows.map((r, tidx) => {
               const catStyle = CAT_BADGE[r.cat] || CAT_BADGE['Altro Ente'];
-              const cfBadges = (r.cfs || []).map(cf => `<button type="button" class="tes-cf-btn" data-cf="${esc(cf)}" style="font-family:monospace; font-size:10.5px; padding:1px 5px; border-radius:4px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; cursor:pointer;" title="Cerca questo CF/P.IVA in tutte le banche dati (Vista Aleph)">${esc(cf)}</button>`).join(' ');
+              const cfBadges = (r.cfs || []).map(cf => `<button type="button" class="tes-cf-btn pol-no-row" data-cf="${esc(cf)}" style="font-family:monospace; font-size:10.5px; padding:1px 5px; border-radius:4px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; cursor:pointer;" title="Cerca questo CF/P.IVA in tutte le banche dati (Vista Aleph)">${esc(cf)}</button>`).join(' ');
               const yrDetail = [
                 r.y25 ? `2025: ${fmtEur(r.y25)}` : '',
                 r.y26 ? `2026: ${fmtEur(r.y26)}` : '',
@@ -2005,7 +2171,7 @@
               ].filter(Boolean).join(' · ');
               let x5Html = '<span style="color:#64748b;">Ente pubblico</span>';
               if (r.z5) {
-                x5Html = `<span style="display:inline-block; padding:2px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">⚠ € 0 nel 5×1000</span><div style="font-size:10.5px; color:#64748b; margin-top:2px;">Assente tra gli 80.610 enti AdE</div>`;
+                x5Html = `<span style="display:inline-block; padding:2px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">€ 0 nel 5×1000</span><div style="font-size:10.5px; color:#64748b; margin-top:2px;">Assente tra gli 80.610 enti AdE</div>`;
               } else if (r.eur5 != null) {
                 const high = r.ratio5 != null && r.ratio5 >= 5;
                 x5Html = `<div><strong>${fmtEur(r.eur5)}</strong> <span style="color:#64748b;">(${fmtInt(r.sc5)} scelte)</span></div>` +
@@ -2015,7 +2181,7 @@
               }
               const anacTag = r.anac ? `<div style="margin-top:3px; font-size:10.5px; color:#0f766e; font-weight:600;">ANAC 10a: ${fmtEur(r.anac)}</div>` : '';
               return `
-                <tr style="border-top:1px solid #e2e8f0;">
+                <tr class="pol-row-click pol-tes-row" data-tidx="${tidx}" style="border-top:1px solid #e2e8f0; cursor:pointer;" title="Clicca per aprire la scheda completa del beneficiario">
                   <td style="padding:8px 10px; vertical-align:top; max-width:300px;">
                     <div style="font-weight:700; color:var(--navy-900); line-height:1.3;">${esc(r.ben)}</div>
                     <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:4px;">
@@ -2036,7 +2202,7 @@
                   <td style="padding:8px 10px; vertical-align:top; max-width:310px;">
                     <div style="color:#1e293b; line-height:1.35;">${esc(r.fin || '—')}</div>
                     <div style="font-size:10.5px; color:var(--slate-500); margin-top:3px;">
-                      ${esc(r.law)} · <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#0284c7; font-weight:600;">PDF DAIT ↗</a>
+                      ${esc(r.law)} · <a href="${esc(r.url)}" target="_blank" rel="noopener" class="pol-no-row" style="color:#0284c7; font-weight:600;">PDF DAIT ↗</a>
                     </div>
                   </td>
                 </tr>
@@ -2074,8 +2240,16 @@
     const bn = body.querySelector('#tes-next');
     if (bp) bp.onclick = () => { st.tesPage--; renderTabBody(body, D, hooks); };
     if (bn) bn.onclick = () => { st.tesPage++; renderTabBody(body, D, hooks); };
+    body.querySelectorAll('.pol-tes-row').forEach(tr => {
+      tr.onclick = (e) => {
+        if (e.target.closest('.pol-no-row')) return;
+        const item = pageRows[Number(tr.dataset.tidx)];
+        if (item) openTesorettoDrawer(item, hooks);
+      };
+    });
     body.querySelectorAll('.tes-cf-btn').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
         const cf = btn.dataset.cf;
         if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(cf);
       };
@@ -2142,23 +2316,25 @@
   }
 
   function renderTabBody(body, D, hooks) {
-    destroyCharts();
-    if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.destroyCharts) window.POLITICA_EXTRA_UI.destroyCharts();
-    if (st.tab === 'allocs') renderAllocsTab(body, D, hooks);
-    else if (st.tab === 'tesoretto') renderTesorettoTab(body, D, hooks);
-    else if (st.tab === 'alignment') renderAlignmentTab(body, D, hooks);
-    else if (st.tab === 'lobby') renderLobbyTab(body, D, hooks);
-    else if (st.tab === 'donazioni' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderDonazioniTab(body, hooks);
-    else if (st.tab === 'regionali' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRegionaliTab(body, hooks);
-    else if (st.tab === 'rna' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRnaTab(body, hooks);
-    else if (st.tab === 'cinquemille' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderCinquePerMilleTab(body, hooks);
-    else if (st.tab === 'mafiaamm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderMafiaAmmTab(body, hooks);
-    else if (st.tab === 'agcm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgcmCdcTab(body, hooks);
-    else if (st.tab === 'pacdemanio' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgeaDemanioTab(body, hooks);
-    else if (st.tab === 'giurisprudenza' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderGiurisprudenzaTab(body, hooks);
-    else if (st.tab === 'tedsanctions' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderTedSanctionsTab(body, hooks);
-    else if (st.tab === 'indagine' && window.INDAGINE_POLITICA_DATA) renderIndagineTab(body, D, hooks);
-    else renderMethodTab(body, D);
+    withFocusPreserved(body, () => {
+      destroyCharts();
+      if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.destroyCharts) window.POLITICA_EXTRA_UI.destroyCharts();
+      if (st.tab === 'allocs') renderAllocsTab(body, D, hooks);
+      else if (st.tab === 'tesoretto') renderTesorettoTab(body, D, hooks);
+      else if (st.tab === 'alignment') renderAlignmentTab(body, D, hooks);
+      else if (st.tab === 'lobby') renderLobbyTab(body, D, hooks);
+      else if (st.tab === 'donazioni' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderDonazioniTab(body, hooks);
+      else if (st.tab === 'regionali' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRegionaliTab(body, hooks);
+      else if (st.tab === 'rna' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderRnaTab(body, hooks);
+      else if (st.tab === 'cinquemille' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderCinquePerMilleTab(body, hooks);
+      else if (st.tab === 'mafiaamm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderMafiaAmmTab(body, hooks);
+      else if (st.tab === 'agcm' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgcmCdcTab(body, hooks);
+      else if (st.tab === 'pacdemanio' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderAgeaDemanioTab(body, hooks);
+      else if (st.tab === 'giurisprudenza' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderGiurisprudenzaTab(body, hooks);
+      else if (st.tab === 'tedsanctions' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderTedSanctionsTab(body, hooks);
+      else if (st.tab === 'indagine' && window.INDAGINE_POLITICA_DATA) renderIndagineTab(body, D, hooks);
+      else renderMethodTab(body, D);
+    });
   }
 
   let _didCheckUrlPtab = false;
@@ -2249,7 +2425,7 @@
   function jumpToSubtab(ptab, q, sec) {
     if (ptab) st.tab = ptab;
     _didCheckUrlPtab = true;
-    if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; }
+    if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; st.yrFrom = 2019; st.yrTo = 2026; }
     else if (ptab === 'tesoretto' && q != null) { st.tesQ = q; st.tesPage = 1; st.tesCat = ''; st.tesOnlyZ5 = false; st.tesOnlyHighRatio = false; }
     else if (ptab === 'lobby' && q != null) { st.lobbyQ = q; st.lobbyPage = 1; }
     else if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.setTabSearch) {

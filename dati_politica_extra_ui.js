@@ -11,7 +11,7 @@
   const st = {
     // Donazioni Partiti
     donMode: 'anac', // anac | top
-    donPieMode: 'top10', // top10 (zoom on top 10 donors) | full (with "Altre società PG")
+    donPieMode: 'full', // full (100% totale PG con "Altre società PG", default onesto) | top10 (zoom solo Top 10)
     donShowPies: true,
     donFamily: '',
     donQ: '',
@@ -90,6 +90,24 @@
     for (const k of Object.keys(st.charts)) {
       try { st.charts[k].destroy(); } catch (_) {}
       delete st.charts[k];
+    }
+  }
+  function withFocusPreserved(container, fn) {
+    const ae = document.activeElement;
+    const keepId = (ae && container && container.contains(ae) && ae.id && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ? ae.id : null;
+    const selStart = keepId && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
+    const selEnd = keepId && typeof ae.selectionEnd === 'number' ? ae.selectionEnd : null;
+    fn();
+    if (keepId) {
+      const next = container.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId)) || document.getElementById(keepId);
+      if (next) {
+        try {
+          next.focus({ preventScroll: true });
+          if (selStart != null && typeof next.setSelectionRange === 'function') {
+            next.setSelectionRange(selStart, selEnd != null ? selEnd : selStart);
+          }
+        } catch (_) {}
+      }
     }
   }
   function exportCsv(headers, rows, filename) {
@@ -227,13 +245,13 @@
       <div class="card" style="padding:14px 16px; margin-bottom:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <div>
-            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">Chi Finanzia Ogni Partito: Grafici a Torta per Partito (Persone Giuridiche, 2021–2026)</h4>
-            <div style="font-size:11.5px; color:var(--slate-500);">Passa il mouse su ogni fetta per vedere <strong>importo esatto (€)</strong>, <strong>% sul totale PG del partito</strong> ed eventuali <strong>appalti ANAC vinti</strong>. Clicca un finanziatore per filtrarlo nella tabella sotto.</div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">Chi Finanzia Ogni Partito: Grafici a Torta sulle Persone Giuridiche (2021–2026)</h4>
+            <div style="font-size:11.5px; color:var(--slate-500);">Ogni torta mostra il <strong>100% delle donazioni di Società/Enti PG</strong> (le erogazioni di <em>Persone Fisiche</em> sono escluse per tutela GDPR). Passa il mouse su una fetta per importo, % e appalti ANAC.</div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <div class="seg-control">
-              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'top10' ? 'active' : ''}" data-pm="top10" ${tip('Mostra la torta centrata sui Top 10 finanziatori PG del partito (più leggibile per i partiti con centinaia di piccoli donatori).')}>Zoom Top 10 Donatori</button>
-              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'full' ? 'active' : ''}" data-pm="full" ${tip('Include la fetta grigia "Altre società/enti PG" così la torta rappresenta il 100% del totale PG del partito (mostra concentrazione vs frammentazione).')}>100% Totale PG (con Altri)</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'full' ? 'active' : ''}" data-pm="full" ${tip('Mostra sempre il 100% del totale PG del partito includendo la fetta grigia "Altri enti PG" (concentrazione reale vs frammentazione).')}>100% Totale PG (con Altri)</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'top10' ? 'active' : ''}" data-pm="top10" ${tip('Confronta solo le proporzioni relative tra i primi 10 donatori (esclude la fetta "Altri").')}>Zoom solo Top 10</button>
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="don-toggle-pies">${st.donShowPies ? 'Nascondi torte' : 'Mostra torte (' + D.partyPies.length + ')'}</button>
           </div>
@@ -263,8 +281,9 @@
                     </div>
                   </div>
                   <div style="height:195px; position:relative;"><canvas id="don-pie-${pidx}"></canvas></div>
-                  <div style="border-top:1px solid #f1f5f9; padding-top:6px; display:flex; flex-direction:column; gap:3px; max-height:175px; overflow-y:auto;">
-                    ${(pp.top || []).slice(0, 8).map((d, di) => `
+                  ${st.donPieMode === 'top10' && pp.othersCnt > 0 ? `<div style="font-size:10.5px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:5px; padding:3px 7px;">Vista zoom: proporzioni solo tra i Top 10 (${fmtDec(pp.totEur ? ((pp.totEur - pp.othersEur) / pp.totEur) * 100 : 0, 1)}% del totale PG; esclusi altri ${fmtInt(pp.othersCnt)} enti).</div>` : ''}
+                  <div style="border-top:1px solid #f1f5f9; padding-top:6px; display:flex; flex-direction:column; gap:3px; max-height:195px; overflow-y:auto;">
+                    ${(pp.top || []).slice(0, 10).map((d, di) => `
                       <div class="don-pie-row" data-q="${esc(d.nome)}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; padding:2px 4px; border-radius:4px; cursor:pointer;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background=''">
                         <span style="display:flex; align-items:center; gap:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                           <span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:${pal[di % pal.length]};"></span>
@@ -274,7 +293,7 @@
                         <span style="white-space:nowrap; font-weight:700; color:var(--navy-900);">${fmtEur(d.eur)} <span style="font-weight:400; color:var(--slate-500);">(${fmtDec(d.pct, 1)}%)</span></span>
                       </div>
                     `).join('')}
-                    ${pp.othersCnt > 0 ? `<div style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--slate-500); padding:2px 4px; font-style:italic;"><span>Altri ${fmtInt(pp.othersCnt)} enti PG</span><span>${fmtEur(pp.othersEur)} (${fmtDec(pp.totEur ? pp.othersEur / pp.totEur * 100 : 0, 1)}%)</span></div>` : ''}
+                    ${pp.othersCnt > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; color:var(--slate-600); padding:2px 4px; font-style:italic;"><span style="display:flex; align-items:center; gap:5px;"><span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:${st.donPieMode === 'full' ? '#cbd5e1' : 'transparent; border:1px dashed #94a3b8'};"></span><span>Altri ${fmtInt(pp.othersCnt)} enti PG${st.donPieMode === 'top10' ? ' (fuori zoom)' : ''}</span></span><span>${fmtEur(pp.othersEur)} (${fmtDec(pp.totEur ? pp.othersEur / pp.totEur * 100 : 0, 1)}%)</span></div>` : ''}
                   </div>
                 </div>
               `;
@@ -492,7 +511,7 @@
     const qIn = body.querySelector('#don-q');
     if (qIn) {
       let tm = null;
-      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.donQ = qIn.value; st.donPage = 1; renderDonazioniTab(body, hooks); }, 200); };
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.donQ = qIn.value; st.donPage = 1; withFocusPreserved(body, () => renderDonazioniTab(body, hooks)); }, 180); };
     }
     body.querySelector('#don-fam').onchange = (e) => { st.donFamily = e.target.value; st.donPage = 1; renderDonazioniTab(body, hooks); };
     body.querySelector('#don-multi').onchange = (e) => { st.donOnlyMulti = e.target.checked; st.donPage = 1; renderDonazioniTab(body, hooks); };
@@ -735,7 +754,7 @@
     const rq = body.querySelector('#reg-q');
     if (rq) {
       let tm = null;
-      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.regQ = rq.value; st.regPage = 1; renderRegionaliTab(body, hooks); }, 200); };
+      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.regQ = rq.value; st.regPage = 1; withFocusPreserved(body, () => renderRegionaliTab(body, hooks)); }, 180); };
     }
     body.querySelector('#reg-f-reg').onchange = (e) => { st.regFilter = e.target.value; st.regPage = 1; renderRegionaliTab(body, hooks); };
     const rdir = body.querySelector('#reg-dir');
@@ -883,7 +902,7 @@
     const rq = body.querySelector('#rna-q');
     if (rq) {
       let tm = null;
-      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.rnaQ = rq.value; st.rnaPage = 1; renderRnaTab(body, hooks); }, 200); };
+      rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.rnaQ = rq.value; st.rnaPage = 1; withFocusPreserved(body, () => renderRnaTab(body, hooks)); }, 180); };
     }
     body.querySelector('#rna-prev').onclick = () => { if (st.rnaPage > 1) { st.rnaPage--; renderRnaTab(body, hooks); } };
     body.querySelector('#rna-next').onclick = () => { if (st.rnaPage < pages) { st.rnaPage++; renderRnaTab(body, hooks); } };
@@ -911,7 +930,7 @@
 
     const q = (st.c5Q || '').trim().toLowerCase();
     const list = rawList.filter(r => {
-      if (st.c5Reg && (r.reg || '') !== st.c5Reg) return false;
+      if (st.c5Reg && String(r.reg || '').toUpperCase() !== String(st.c5Reg).toUpperCase()) return false;
       if (!q) return true;
       return `${r.ben || r.nome} ${r.nome5 || ''} ${r.cf || r.cf5 || ''} ${r.com || r.com5 || ''} ${r.pr || r.pr5 || ''} ${r.cat || r.cat5 || ''}`.toLowerCase().includes(q);
     });
@@ -959,7 +978,7 @@
           ${window.CINQUEMILLE_SEARCH ? `<button type="button" class="seg-btn c5-sec-btn ${sec === 'all80k' ? 'active' : ''}" data-c5="all80k" style="${sec === 'all80k' ? '' : 'border-color:#0284c7;color:#0369a1;'}">Ricerca Integrale (${fmtInt(m.totalEntities)} enti)</button>` : ''}
         </div>
         <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="${sec === 'all80k' ? 'Cerca tra TUTTI gli 80.610 enti italiani (nome, CF 11 cifre, Comune, Provincia)...' : 'Cerca fondazione, associazione, CF, città...'}" style="flex:1; min-width:200px;" />
-        ${(sec === 'top' || sec === 'fond' || sec === 'all80k') ? `
+        ${(sec === 'reg' || sec === 'top' || sec === 'fond' || sec === 'all80k') ? `
           <select id="c5-reg" class="filter-select" style="width:auto;">
             <option value="">Tutte le Regioni</option>
             ${regs.map(rg => `<option value="${esc(rg)}" ${st.c5Reg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
@@ -1057,7 +1076,7 @@
     const qIn = body.querySelector('#c5-q');
     if (qIn) {
       let tm = null;
-      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.c5Q = qIn.value; st.c5Page = 1; renderCinquePerMilleTab(body, hooks); }, 200); };
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.c5Q = qIn.value; st.c5Page = 1; withFocusPreserved(body, () => renderCinquePerMilleTab(body, hooks)); }, 180); };
     }
     const rSel = body.querySelector('#c5-reg');
     if (rSel) rSel.onchange = (e) => { st.c5Reg = e.target.value; st.c5Page = 1; renderCinquePerMilleTab(body, hooks); };
@@ -1323,7 +1342,7 @@
     const qIn = body.querySelector('#m143-q');
     if (qIn) {
       let tm = null;
-      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.m143Q = qIn.value; st.m143Page = 1; renderMafiaAmmTab(body, hooks); }, 200); };
+      qIn.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.m143Q = qIn.value; st.m143Page = 1; withFocusPreserved(body, () => renderMafiaAmmTab(body, hooks)); }, 180); };
     }
     const rSel = body.querySelector('#m143-reg');
     if (rSel) rSel.onchange = (e) => { st.m143Reg = e.target.value; st.m143Page = 1; renderMafiaAmmTab(body, hooks); };
@@ -1510,7 +1529,7 @@
     const aq = body.querySelector('#agcm-q');
     if (aq) {
       let tm = null;
-      aq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.agcmQ = aq.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); }, 200); };
+      aq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.agcmQ = aq.value; st.agcmPage = 1; withFocusPreserved(body, () => renderAgcmCdcTab(body, hooks)); }, 180); };
     }
     const ap = body.querySelector('#agcm-proc');
     if (ap) ap.onchange = (e) => { st.agcmOnlyProc = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
@@ -1709,7 +1728,7 @@
     const pq = body.querySelector('#pac-q');
     if (pq) {
       let tm = null;
-      pq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.pacQ = pq.value; st.pacPage = 1; renderAgeaDemanioTab(body, hooks); }, 200); };
+      pq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.pacQ = pq.value; st.pacPage = 1; withFocusPreserved(body, () => renderAgeaDemanioTab(body, hooks)); }, 180); };
     }
     body.querySelector('#pac-reg').onchange = (e) => { st.pacReg = e.target.value; st.pacPage = 1; renderAgeaDemanioTab(body, hooks); };
     body.querySelector('#pac-prev').onclick = () => { if (st.pacPage > 1) { st.pacPage--; renderAgeaDemanioTab(body, hooks); } };
@@ -1900,7 +1919,7 @@
     const gq = body.querySelector('#giur-q');
     if (gq) {
       let tm = null;
-      gq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.giurQ = gq.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); }, 200); };
+      gq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.giurQ = gq.value; st.giurPage = 1; withFocusPreserved(body, () => renderGiurisprudenzaTab(body, hooks)); }, 180); };
     }
     body.querySelector('#giur-cat').onchange = (e) => { st.giurCat = e.target.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
     body.querySelector('#giur-reg').onchange = (e) => { st.giurReg = e.target.value; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
@@ -2156,7 +2175,7 @@
     const tq = body.querySelector('#ted-q');
     if (tq) {
       let tm = null;
-      tq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.tedQ = tq.value; st.tedPage = 1; renderTedSanctionsTab(body, hooks); }, 200); };
+      tq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.tedQ = tq.value; st.tedPage = 1; withFocusPreserved(body, () => renderTedSanctionsTab(body, hooks)); }, 180); };
     }
     const ts = body.querySelector('#ted-f-sec');
     if (ts) ts.onchange = (e) => { st.tedSector = e.target.value; st.tedPage = 1; renderTedSanctionsTab(body, hooks); };

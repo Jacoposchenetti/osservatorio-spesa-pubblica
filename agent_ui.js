@@ -347,6 +347,7 @@ REGOLE FERREE:
       nota,
     };
   }
+  window.OSS_VALIDATE_PIVA = validateItalianPiva;
 
   function toolSearchPlatform(query) {
     const q = norm(query || '');
@@ -1536,21 +1537,90 @@ REGOLE FERREE:
     if (!window.OSS_API || !window.OSS_API.getScreenContext) return '';
     const sc = window.OSS_API.getScreenContext();
     if (!sc) return '';
-    const lines = ['\n\n=== STATO LIVE DELLO SCHERMO UTENTE ==='];
-    lines.push(`Vista attiva: ${sc.activeTab}${sc.anacSubView ? ' / ' + sc.anacSubView : ''}${sc.expSubView ? ' / ' + sc.expSubView : ''}`);
-    const flt = [sc.region ? `Regione=${sc.region}` : '', sc.year ? `Anno=${sc.year}` : '', sc.proxy ? `Indicatore=${sc.proxy}` : '', sc.alephQuery ? `Ricerca Aleph="${sc.alephQuery}"` : ''].filter(Boolean);
-    if (flt.length) lines.push(`Filtri attivi: ${flt.join(' · ')}`);
+    const isVis = (el) => {
+      if (!el || el.offsetParent === null) return false;
+      if (el.closest('#oss-agent-drawer, #oss-ai-drawer, .oss-ag-drawer, .oss-ag-modal')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const cleanTxt = (s, max = 140) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+    const lines = ['\n\n=== STATO LIVE DELLO SCHERMO UTENTE (DOM VISIBILE IN QUESTO ISTANTE) ==='];
+    const crumbEl = document.querySelector('#oss-shell-crumb, .oss-breadcrumb');
+    const crumb = crumbEl ? cleanTxt(crumbEl.textContent, 120) : '';
+    lines.push(`Vista attiva: ${sc.activeTab}${sc.anacSubView ? ' / ' + sc.anacSubView : ''}${sc.politicaSubTab ? ' / ' + sc.politicaSubTab : ''}${sc.expSubView ? ' / ' + sc.expSubView : ''}${crumb ? ` (Breadcrumb: ${crumb})` : ''}`);
+
+    // Active visible sub-tabs / pills / headings
+    const mainRoot = document.querySelector('.oss-main-content, main, #app-main') || document.body;
+    const activePills = Array.from(mainRoot.querySelectorAll('.oss-ctx-pill.active, .seg-btn.active, .tab-btn.active, button.btn-primary[data-uni-st], button.btn-primary[data-c5s]'))
+      .filter(isVis)
+      .map(el => cleanTxt(el.textContent, 65))
+      .filter(Boolean);
+    if (activePills.length) lines.push(`Schede / Sotto-viste attive sullo schermo: ${Array.from(new Set(activePills)).slice(0, 6).join(' · ')}`);
+
+    const headings = Array.from(mainRoot.querySelectorAll('h1, h2, h3, h4'))
+      .filter(isVis)
+      .map(el => cleanTxt(el.textContent, 100))
+      .filter(Boolean);
+    if (headings.length) lines.push(`Titoli visibili in pagina: ${Array.from(new Set(headings)).slice(0, 5).join(' | ')}`);
+
+    const flt = [
+      sc.region ? `Regione=${sc.region}` : '',
+      sc.year ? `Anno=${sc.year}` : '',
+      sc.proxy ? `Indicatore=${sc.proxy}` : '',
+      sc.alephQuery ? `Ricerca Aleph="${sc.alephQuery}"` : '',
+    ].filter(Boolean);
+    // Also collect visible non-empty filter inputs/selects inside the active view
+    const visInputs = Array.from(mainRoot.querySelectorAll('input[type="text"], input[type="search"], select'))
+      .filter(el => isVis(el) && !el.closest('.oss-topbar, header'))
+      .map(el => {
+        if (el.tagName === 'SELECT') {
+          const opt = el.options && el.options[el.selectedIndex];
+          const v = opt ? cleanTxt(opt.textContent, 40) : '';
+          return v && !/^tutt|^qualsiasi/i.test(v) ? v : '';
+        }
+        const v = cleanTxt(el.value, 50);
+        return v ? `filtro="${v}"` : '';
+      })
+      .filter(Boolean);
+    if (flt.length || visInputs.length) lines.push(`Filtri attivi visibili: ${Array.from(new Set(flt.concat(visInputs))).slice(0, 8).join(' · ')}`);
+
+    // Visible tables: exact column headers + first 5 visible rows so "cosa vogliono dire queste colonne?" is 100% grounded!
+    const visTables = Array.from(mainRoot.querySelectorAll('table')).filter(isVis).slice(0, 2);
+    if (visTables.length) {
+      lines.push('TABELLE VISIBILI ORA SULLO SCHERMO:');
+      visTables.forEach((tbl, ti) => {
+        const hdrs = Array.from(tbl.querySelectorAll('thead th')).map(th => cleanTxt(th.textContent, 60)).filter(Boolean);
+        if (hdrs.length) {
+          lines.push(`- Tabella #${ti + 1} — Colonne esatte (${hdrs.length}): ${hdrs.join(' | ')}`);
+        }
+        const bodyRows = Array.from(tbl.querySelectorAll('tbody tr')).slice(0, 5);
+        bodyRows.forEach((tr, ri) => {
+          const cells = Array.from(tr.querySelectorAll('td')).map(td => cleanTxt(td.textContent, 55));
+          if (cells.length) lines.push(`  Riga ${ri + 1}: ${cells.join(' | ')}`);
+        });
+      });
+    }
+
     if (sc.comparedComuni && sc.comparedComuni.length) lines.push(`Comuni nel Confronto: ${sc.comparedComuni.join(', ')}`);
+
+    // Open drawers in foreground (Comune, Politica/Tesoretto, Università/Bandi/TAR)
     if (sc.drawerOpen && sc.drawerTitle) {
-      lines.push(`>>> SCHEDA APERTA IN PRIMO PIANO (DRAWER): ${sc.drawerTitle}${sc.drawerSub ? ' — ' + sc.drawerSub : ''}`);
+      lines.push(`>>> SCHEDA APERTA IN PRIMO PIANO (DRAWER COMUNE): ${sc.drawerTitle}${sc.drawerSub ? ' — ' + sc.drawerSub : ''}`);
       if (sc.drawerComune) {
         const dc = sc.drawerComune;
         lines.push(`Dati Comune aperto: CF=${dc.cf}, Pop=${fmtInt(dc.pop)}, Entrate25=${fmtEur(dc.totE)}, Uscite25=${fmtEur(dc.totU)}, DebitoPCC=${dc.deb25 != null ? fmtEur(dc.deb25) : 'n/d'}, TMR=${dc.tmr25 != null ? dc.tmr25 + 'gg' : 'n/d'}, Recidiva=${dc.recAny}/9`);
       }
-      lines.push(`Se l'utente dice "questo ente", "questo comune", "questa scheda" o "qui", si riferisce esattamente a "${sc.drawerTitle}".`);
     }
+    const polDr = document.querySelector('#pol-drawer-backdrop.open #pol-dr-head');
+    if (polDr) lines.push(`>>> SCHEDA APERTA IN PRIMO PIANO (POLITICA/BILANCIO): ${cleanTxt(polDr.textContent, 180)}`);
+    const uniDr = document.querySelector('#uni-detail-bd.open #uni-detail-head');
+    if (uniDr) lines.push(`>>> SCHEDA APERTA IN PRIMO PIANO (UNIVERSITÀ/CONCORSI): ${cleanTxt(uniDr.textContent, 180)}`);
+
+    lines.push('REGOLA SCHERMATA LIVE: Se l\'utente chiede "cosa vogliono dire queste colonne", "spiega questa tabella", "cos\'è questo numero" o usa dimostrativi ("questo/questa/qui"), rispondi ESCLUSIVAMENTE riferendoti alle colonne, titoli e righe reali elencati sopra in questo blocco (MAI a ricerche passate o sezioni non visibili!).');
     return lines.join('\n');
   }
+  window.OSS_GET_LIVE_SCREEN_CTX = buildLiveScreenContextForAi;
 
   function toolGenerateFoiaDraft(args) {
     const a = args || {};
