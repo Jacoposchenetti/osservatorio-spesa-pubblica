@@ -168,10 +168,12 @@ def main():
         flush=True,
     )
 
-    # ── 3. AUTO-MATCH AGAINST BUDGET LAW & REGIONAL FOUNDATIONS/ASSOCIATIONS ──
-    print("[3/3] Auto-matching 5x1000 against Budget Law (2019–2026) & Regional Grants (Test Sproporzione)...", flush=True)
+    import gzip as _gzip
+    # ── 3. AUTO-MATCH AGAINST BUDGET LAW + TESORETTO OdG & ALL 59.646 REGIONAL GRANTS ──
+    print("[3/3] Auto-matching 5x1000 against Budget Law (2019–2026), Tesoretto OdG & ALL 59.646 Regional Grants...", flush=True)
     P_LDB = load_js("leggi_bilancio_politica.js")
     M_REG = load_js("mancette_regionali.js")
+    T_ODG = load_js("tesoretto_odg.js") if os.path.exists(os.path.join(APP_DIR, "tesoretto_odg.js")) else {"rows": []}
     I_IND = load_js("indagine_politica_fondi.js") if os.path.exists(os.path.join(APP_DIR, "indagine_politica_fondi.js")) else {"adHocGrants": []}
 
     # Collect unique nonprofit/foundation/research/hospital entities from Budget Laws + adHocGrants
@@ -225,6 +227,17 @@ def main():
             continue
         add_ldb_ent(x["ben"], x.get("cat", ""), x.get("eur"), x["yr"], x["comma"])
 
+    # Include Tesoretto & Fondo Mancette OdG (DAIT Interno: L. 199/2025 c.772 & L. 207/2024 c.898)
+    # Exclude Comuni/Enti Pubblici territoriali so the benchmark focuses on Terzo Settore, Fondazioni, Associazioni, Parrocchie, Scuole/Ricerca
+    for t in T_ODG.get("rows", []):
+        if t.get("cat") == "Comune / Ente Pubblico":
+            continue
+        cfs = t.get("cfs") or []
+        cf_hit = next((c for c in cfs if c in by_cf), cfs[0] if cfs else "")
+        law_short = "OdG c.772" if "772" in str(t.get("law", "")) else ("OdG c.898" if "898" in str(t.get("law", "")) else "OdG DAIT")
+        yr_v = 2026 if (t.get("y26") or "772" in str(t.get("law", ""))) else 2025
+        add_ldb_ent(t.get("ben", ""), f"Tesoretto ({t.get('cat', 'Ente')})", t.get("tot", 0), yr_v, law_short, cf_hit)
+
     # Smart fuzzy-safe lookup against 5x1000 (exact CF -> exact norm_ent -> distinctive substring with >=2 tokens)
     def lookup_5x1000(name, cf=""):
         if cf and cf in by_cf:
@@ -275,28 +288,80 @@ def main():
         })
     ldb_benchmark.sort(key=lambda r: (-(r["ratioLdbTo5"] or 0), -r["ldbTotEur"]))
 
-    # Also cross-match Regional Top Recurring beneficiaries (exact CF match -> zero false positives!)
+    # Cross-match ALL 59.646 Regional Grants (sovvenzioni_60k.json.gz) against ALL 80.610 5x1000 entities!
     reg_benchmark = []
-    for r in M_REG.get("topRecurring", []):
-        hit = by_cf.get(r.get("cf", "")) if r.get("cf") else None
-        if not hit and len(norm_ent(r["nome"])) >= 10:
-            cands = by_norm.get(norm_ent(r["nome"]))
-            if cands:
-                hit = max(cands, key=lambda x: x["eur"])
-        if hit and hit["eur"] >= 500:
-            ratio = round(r["eur"] / hit["eur"], 1)
+    sov_gz_path = os.path.join(APP_DIR, "sovvenzioni_60k.json.gz")
+    if os.path.exists(sov_gz_path):
+        with _gzip.open(sov_gz_path, "rt", encoding="utf-8") as fz:
+            sov_all = json.load(fz)
+        sov_regs = sov_all.get("regs", [])
+        sov_cats = sov_all.get("cats", [])
+        grp_reg = defaultdict(lambda: {"nome": "", "reg": "", "cat": "", "cf": "", "eur": 0.0, "cnt": 0})
+        for row in sov_all.get("rows", []):
+            reg_s = sov_regs[row[0]] if row[0] < len(sov_regs) else ""
+            cat_s = sov_cats[row[1]] if row[1] < len(sov_cats) else ""
+            nome_s = str(row[3] or "").strip()
+            cf_s = str(row[4] or "").strip()
+            eur_s = float(row[5] or 0)
+            if eur_s <= 0:
+                continue
+            key_s = cf_s if (len(cf_s) == 11 and cf_s.isdigit()) else norm_ent(nome_s)
+            if not key_s or len(key_s) < 6:
+                continue
+            g = grp_reg[key_s]
+            if not g["nome"]:
+                g["nome"] = nome_s
+                g["reg"] = reg_s
+                g["cat"] = cat_s
+                g["cf"] = cf_s if (len(cf_s) == 11 and cf_s.isdigit()) else ""
+            g["eur"] += eur_s
+            g["cnt"] += 1
+        seen_reg_cf = set()
+        for g in grp_reg.values():
+            hit = by_cf.get(g["cf"]) if g["cf"] else None
+            if not hit and len(norm_ent(g["nome"])) >= 10:
+                cands = by_norm.get(norm_ent(g["nome"]))
+                if cands:
+                    hit = max(cands, key=lambda x: x["eur"])
+            if not hit or hit["eur"] < 500 or hit["cf"] in seen_reg_cf:
+                continue
+            # Exclude municipalities (comuni) so the regional benchmark focuses on Terzo Settore/Associazioni/Fondazioni/IRCCS/Parrocchie
+            if "comune" in str(hit.get("cat", "")).lower():
+                continue
+            seen_reg_cf.add(hit["cf"])
+            ratio = round(g["eur"] / hit["eur"], 1)
             reg_benchmark.append({
-                "ben": r["nome"],
-                "reg": r["reg"],
-                "cat": r["cat"],
-                "regEur": r["eur"],
-                "regCnt": r["cnt"],
+                "ben": g["nome"],
+                "reg": g["reg"],
+                "cat": g["cat"],
+                "regEur": round(g["eur"], 0),
+                "regCnt": g["cnt"],
                 "cf5": hit["cf"],
                 "scelte5": hit["scelte"],
                 "eur5": round(hit["eur"], 0),
                 "ratioRegTo5": ratio,
             })
-    reg_benchmark.sort(key=lambda x: -x["ratioRegTo5"])
+    else:
+        for r in M_REG.get("topRecurring", []):
+            hit = by_cf.get(r.get("cf", "")) if r.get("cf") else None
+            if not hit and len(norm_ent(r["nome"])) >= 10:
+                cands = by_norm.get(norm_ent(r["nome"]))
+                if cands:
+                    hit = max(cands, key=lambda x: x["eur"])
+            if hit and hit["eur"] >= 500:
+                ratio = round(r["eur"] / hit["eur"], 1)
+                reg_benchmark.append({
+                    "ben": r["nome"],
+                    "reg": r["reg"],
+                    "cat": r["cat"],
+                    "regEur": r["eur"],
+                    "regCnt": r["cnt"],
+                    "cf5": hit["cf"],
+                    "scelte5": hit["scelte"],
+                    "eur5": round(hit["eur"], 0),
+                    "ratioRegTo5": ratio,
+                })
+    reg_benchmark.sort(key=lambda x: (-x["ratioRegTo5"], -x["regEur"]))
 
     top_national = sorted(entities, key=lambda e: -e["eur"])[:200]
     top_fondazioni = sorted([e for e in entities if "FONDAZIONE" in e["nome"].upper()], key=lambda e: -e["eur"])[:120]

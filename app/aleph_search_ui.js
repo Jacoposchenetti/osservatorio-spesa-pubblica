@@ -798,6 +798,38 @@
     for (const r of allResults) counts[r.src] = (counts[r.src] || 0) + 1;
     const visible = allResults.filter(r => activeSources.has(r.src));
 
+    // Deterministic Italian P.IVA / CF11 Intelligence Card when user enters an 11-digit code
+    const pivaInfo = (window.OSS_VALIDATE_PIVA && qTrim) ? window.OSS_VALIDATE_PIVA(qTrim) : null;
+    const pivaCardHtml = pivaInfo ? `
+      <div class="card" id="oss-aleph-piva-card" style="padding:13px 15px; margin-bottom:12px; border-left:4px solid ${pivaInfo.valid ? '#047857' : '#dc2626'}; background:${pivaInfo.valid ? '#f0fdf4' : '#fef2f2'};">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:4px;">
+              <span style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; background:${pivaInfo.valid ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b'};">
+                ${pivaInfo.valid ? '✓ P.IVA / CF11 ITALIANA VALIDA (LUHN OK)' : '✕ CHECK-DIGIT P.IVA NON VALIDO'}
+              </span>
+              <code style="font-size:12.5px; font-weight:700; color:#0f172a; background:#ffffff; padding:1px 6px; border-radius:5px; border:1px solid #cbd5e1;">${esc(pivaInfo.code)}</code>
+              ${pivaInfo.provincia ? `<span style="font-size:11.5px; font-weight:600; color:#334155;">Ufficio IVA ${esc(pivaInfo.officeCode)} · ${esc(pivaInfo.provincia)}</span>` : ''}
+            </div>
+            <div style="font-size:12.5px; color:#1e293b; line-height:1.45;">${esc(pivaInfo.nota)}</div>
+            ${allResults.length === 0 && pivaInfo.valid ? `
+              <div style="font-size:11.5px; color:#475569; margin-top:5px; line-height:1.45;">
+                <strong>Perché 0 riscontri negli archivi storici?</strong> Le nostre banche dati coprono gli elenchi già consolidati (5×1000 AdE 2023, 59.646 sovvenzioni regionali, 374 decreti DAIT Interno c.772/898, TUSP 2023, ANAC 2017–2026). Un ente/ETS nato nel 2024–2026 o beneficiario di <strong>OdG di Manovra 2027 / capitoli ministeriali (MUR/MEF)</strong> non ancora tradotti in decreto attuativo pubblico può essere verificato direttamente nei registri ufficiali qui sotto:
+              </div>
+            ` : ''}
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;">
+          <button type="button" class="btn btn-primary btn-sm" id="oss-piva-cig-btn">Cerca nei 6M CIG ANAC${pivaInfo.shardAnac ? ' (' + esc(pivaInfo.shardAnac.toUpperCase()) + ')' : ''} →</button>
+          <a href="https://telematici.agenziaentrate.gov.it/VerificaPIVA/Scegli.do?parameter=verificaPiva" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none; background:#fff;">Verifica P.IVA AdE ↗</a>
+          <a href="https://servizi.lavoro.gov.it/runts/it-it/Lista-enti" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none; background:#fff;">Registro RUNTS (ETS) ↗</a>
+          <a href="https://www.rna.gov.it/trasparenza/aiuti" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none; background:#fff;">RNA Aiuti di Stato ↗</a>
+          <a href="https://www.google.com/search?q=${encodeURIComponent(`"${pivaInfo.code}" OR (site:camera.it OR site:senato.it OR site:gazzettaufficiale.it "${pivaInfo.code}")`)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none; background:#fff;">Atti Camera / Senato / GU ↗</a>
+          <button type="button" class="btn btn-outline btn-sm" id="oss-piva-ai-btn" style="background:#fff;">✦ Indaga con Assistente AI</button>
+        </div>
+      </div>
+    ` : '';
+
     panel.innerHTML = `
       <div class="card" style="padding:14px 16px; margin-bottom:14px;">
         <div class="oss-aleph-searchbar">
@@ -848,6 +880,7 @@
               <span><strong>${visible.length}</strong> risultati per <strong>"${esc(curQuery)}"</strong> (su ${allResults.length} totali)</span>
               <span>${asyncStatus === 'loading' ? '⏳ Interrogazione archivi integrali (80k 5×1000 · 60k Regioni · 10k TAR · 8k Partecipate)…' : (asyncStatus === 'done' ? '✓ Inclusi archivi integrali 100% (80k 5×1000 · 60k Regioni · 10k TAR · 8k TUSP · 3k Partiti · 3k UE · TED)' : 'Ordinati per priorità di rischio &amp; rilevanza')}</span>
             </div>
+            ${pivaCardHtml}
             ${visible.length ? visible.slice(0, 80).map((r, idx) => `
               <div class="oss-aleph-hit sev-${esc(r.sev)}" data-ahit="${idx}">
                 <div class="oss-aleph-hit-top">
@@ -883,6 +916,25 @@
     if (btn) btn.onclick = go;
     const cigBtn = panel.querySelector('#oss-aleph-cig-btn');
     if (cigBtn) cigBtn.onclick = () => setArchiveTab('cig');
+    const pivaCigBtn = panel.querySelector('#oss-piva-cig-btn');
+    if (pivaCigBtn && pivaInfo) {
+      pivaCigBtn.onclick = () => {
+        setArchiveTab('cig');
+        if (window.CIG_SEARCH_UI && window.CIG_SEARCH_UI.search) {
+          window.CIG_SEARCH_UI.search({ swin: pivaInfo.code, region: pivaInfo.shardAnac || '' });
+        }
+      };
+    }
+    const pivaAiBtn = panel.querySelector('#oss-piva-ai-btn');
+    if (pivaAiBtn && pivaInfo) {
+      pivaAiBtn.onclick = () => {
+        if (!window.OSS_AGENT) return;
+        if (window.OSS_AGENT.toggle) window.OSS_AGENT.toggle(true);
+        if (window.OSS_AGENT.submitPrompt) {
+          window.OSS_AGENT.submitPrompt(`Verifica la P.IVA / CF ${pivaInfo.code} (${pivaInfo.provincia}) su tutti gli archivi della piattaforma (inclusi 6M CIG ANAC, 80k 5x1000, Tesoretto OdG e Sovvenzioni Regionali) e spiegami dove controllare eventuali contributi recenti.`);
+        }
+      };
+    }
     panel.querySelectorAll('[data-aq]').forEach(b => {
       b.onclick = () => { curQuery = b.dataset.aq; activeSources = new Set(SOURCE_DEFS.map(s => s.id)); renderAlephPanel(); };
     });
