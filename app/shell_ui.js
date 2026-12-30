@@ -1123,19 +1123,10 @@
     const alCnt = (document.getElementById('alerts-nav-badge') || {}).textContent || '0';
     const wsCnt = (document.getElementById('ws-tab-badge') || {}).textContent || '0';
     hdr.innerHTML = `
-      <div class="oss-mod-header">
-        <div>
-          <h2>La Mia Inchiesta <span class="oss-mod-tag">Workspace Unificato · 100% Locale</span></h2>
-          <p class="oss-mod-sub">Componi dossier Word/PDF, confronta Comuni fianco a fianco e gestisci Watchlist, Alert e Cartelle JSON da un unico spazio.</p>
-        </div>
-        <div class="oss-mod-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="oss-hub-open-agent">✦ Co-scrivi Report con Assistente AI</button>
-        </div>
-      </div>
-      <div class="oss-group-pills">
-        <button type="button" class="oss-group-pill ${active === 'reports' ? 'active' : ''}" data-ihub="reports">Report Studio (Word / PDF / JSON)</button>
-        <button type="button" class="oss-group-pill ${active === 'workspace' ? 'active' : ''}" data-ihub="workspace">Confronto Comuni &amp; Watchlist (${esc(wsCnt)})</button>
-        <button type="button" class="oss-group-pill" data-ihub="alerts">Centro Alert, Watchlist &amp; Feed RSS (${esc(alCnt)}) ↗</button>
+      <div class="oss-group-pills" style="max-width:960px; margin:0 auto 10px; align-items:center;">
+        <button type="button" class="oss-group-pill ${active === 'reports' ? 'active' : ''}" data-ihub="reports">Report Studio</button>
+        <button type="button" class="oss-group-pill ${active === 'workspace' ? 'active' : ''}" data-ihub="workspace">Confronto Comuni (${esc(wsCnt)})</button>
+        <button type="button" class="oss-group-pill" data-ihub="alerts">Centro Alert &amp; Digest (${esc(alCnt)}) ↗</button>
       </div>
     `;
     hdr.querySelectorAll('[data-ihub]').forEach(b => {

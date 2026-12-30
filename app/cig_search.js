@@ -153,16 +153,25 @@
     if (window.location.protocol === 'file:') {
       throw new Error('FILE_PROTOCOL');
     }
-    // 1) Try same-origin ./searchdb/manifest.json first (Firebase Hosting or local HTTP server)
+    // 1) Try same-origin ./searchdb/manifest.json first — ONLY if server truly supports HTTP 206 Range requests
+    // (python -m http.server returns 200 full body, which breaks sql.js-httpvfs with "vtable constructor failed")
     try {
       const r = await fetch('searchdb/manifest.json', { cache: 'no-cache' });
       if (r.ok) {
-        st.manifest = await r.json();
-        st.dbBase = new URL('searchdb/', window.location.href).href.replace(/\/$/, '');
-        return st.manifest;
+        const man = await r.json();
+        const firstSlug = (man.shards && man.shards[0] && man.shards[0].slug) || 'lazio';
+        const probe = await fetch(`searchdb/${firstSlug}/db.sqlite3.000`, {
+          headers: { Range: 'bytes=0-15' },
+          cache: 'no-cache'
+        });
+        if (probe.status === 206) {
+          st.manifest = man;
+          st.dbBase = new URL('searchdb/', window.location.href).href.replace(/\/$/, '');
+          return st.manifest;
+        }
       }
     } catch {}
-    // 2) Fallback to dedicated Firebase Hosting CORS endpoint (works seamlessly from GitHub Pages too!)
+    // 2) Fallback to dedicated Firebase Hosting CORS endpoint (native HTTP 206 Range, works from GitHub Pages & localhost!)
     const r2 = await fetch(`${FIREBASE_SEARCHDB_URL}/manifest.json`, { mode: 'cors' });
     if (!r2.ok) throw new Error(`HTTP ${r2.status} caricamento indice Firebase`);
     st.manifest = await r2.json();
@@ -771,12 +780,25 @@
     if (!root) return;
 
     if (initialParams) {
+      if (initialParams.reset !== false) {
+        st.q = '';
+        st.sa = '';
+        st.win = '';
+        st.yrFrom = 2017;
+        st.yrTo = 2026;
+        st.minEur = '';
+        st.maxEur = '';
+        st.flags = { dir: false, sb: false, urg: false, vari: false, surg: false, pnrr: false, lav: false };
+      }
       if (initialParams.sreg) st.reg = initialParams.sreg;
       if (initialParams.sq != null) st.q = initialParams.sq;
       if (initialParams.ssa != null) st.sa = initialParams.ssa;
       if (initialParams.swin != null) st.win = initialParams.swin;
       if (initialParams.sy1) st.yrFrom = Number(initialParams.sy1) || 2017;
       if (initialParams.sy2) st.yrTo = Number(initialParams.sy2) || 2026;
+      if (initialParams.flags && typeof initialParams.flags === 'object') {
+        Object.assign(st.flags, initialParams.flags);
+      }
     }
 
     if (!st.inited) {
@@ -930,9 +952,98 @@
     }
   }
 
+  async function queryDirect(opts) {
+    const o = opts || {};
+    await resolveManifest();
+    const slug = String(o.sreg || 'nazionale').trim().toLowerCase();
+    const worker = await getShardWorker(slug);
+    const conds = [];
+    const params = [];
+    const ftsParts = [];
+
+    const qClean = sanitizeFtsQuery(o.sq || '');
+    if (qClean) {
+      if (/^[A-Z0-9]{10}$/i.test(qClean)) ftsParts.push(`cig:${qClean.toUpperCase()}`);
+      else ftsParts.push(`(${qClean})`);
+    }
+    const saTrim = String(o.ssa || '').trim();
+    if (saTrim) {
+      if (/^\d{8,11}$/.test(saTrim)) { conds.push('c.cf_sa = ?'); params.push(saTrim); }
+      else { const saF = sanitizeFtsQuery(saTrim); if (saF) ftsParts.push(`sa:(${saF})`); }
+    }
+    const winTrim = String(o.swin || '').trim();
+    if (winTrim) {
+      if (/^\d{8,11}$/.test(winTrim)) { conds.push('c.cf_w = ?'); params.push(winTrim); }
+      else { const wF = sanitizeFtsQuery(winTrim); if (wF) ftsParts.push(`w:(${wF})`); }
+    }
+    const useFts = ftsParts.length > 0;
+    if (useFts) {
+      conds.unshift('cigs_fts MATCH ?');
+      params.unshift(ftsParts.join(' AND '));
+    }
+    const y1 = Number(o.sy1 || 2017);
+    const y2 = Number(o.sy2 || 2026);
+    if (y1 > 2017) { conds.push('c.yr >= ?'); params.push(y1); }
+    if (y2 < 2026) { conds.push('c.yr <= ?'); params.push(y2); }
+
+    const fromClause = useFts ? 'FROM cigs_fts JOIN cigs c ON c.id = cigs_fts.rowid' : 'FROM cigs c';
+    const whereClause = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const MAX_D = 2500;
+    const sql = `SELECT c.cig, c.yr, c.dt, c.eur, c.cf_sa, c.sa, c.cf_w, c.w, c.cpv, c.obj, c.cup, c.n_off, c.rib, c.flags ${fromClause} ${whereClause} LIMIT ${MAX_D}`;
+    const t0 = performance.now();
+    const rows = await worker.db.query(sql, params);
+    const elapsedMs = Math.round(performance.now() - t0);
+    const { kpi, topWin } = computeAnalyticsInRam(rows);
+    const sorted = rows.slice().sort((a, b) => (Number(b.eur) || 0) - (Number(a.eur) || 0));
+    const lim = Math.max(1, Math.min(25, Number(o.limit) || 12));
+    const decodeFlags = (f) => {
+      const fl = [];
+      if (f & 1) fl.push('Diretto');
+      if (f & 2) fl.push('1-Offerente');
+      if (f & 16) fl.push('Soglia 97-100%');
+      if (f & 4) fl.push('Urgenza');
+      if (f & 8) fl.push('Variante');
+      if (f & 32) fl.push('PNRR');
+      return fl.join(', ');
+    };
+    return {
+      ok: true,
+      shard: slug,
+      elapsedMs,
+      capped: rows.length >= MAX_D,
+      kpi: {
+        totaleCig: kpi.cnt,
+        valoreTotaleEur: kpi.tot_eur,
+        valoreTotaleFmt: fmtEur(kpi.tot_eur),
+        direttiCnt: kpi.dir_cnt,
+        direttiEurFmt: fmtEur(kpi.dir_eur),
+        offerenteUnicoCnt: kpi.sb_cnt,
+        soglia97_100Cnt: kpi.surg_cnt,
+        variantiCnt: kpi.var_cnt,
+        urgenzeCnt: kpi.urg_cnt,
+        pnrrCnt: kpi.pnrr_cnt,
+      },
+      topWinners: topWin.slice(0, 6).map(w => ({ impresa: w.w, piva: w.cf_w, nCig: w.cnt, valoreFmt: fmtEur(w.eur) })),
+      topRows: sorted.slice(0, lim).map(r => ({
+        cig: r.cig,
+        anno: r.yr,
+        data: r.dt || String(r.yr || ''),
+        ente: r.sa,
+        cfEnte: r.cf_sa,
+        impresa: r.w || '—',
+        piva: r.cf_w || '',
+        importoEur: Number(r.eur) || 0,
+        importoFmt: fmtEur(r.eur),
+        flags: decodeFlags(Number(r.flags) || 0),
+        oggetto: String(r.obj || '').slice(0, 120),
+      })),
+    };
+  }
+
   window.CIG_SEARCH = {
     init: initCigSearchTab,
     applyPreset,
+    queryDirect,
     getState: () => ({ reg: st.reg, q: st.q, sa: st.sa, win: st.win, yrFrom: st.yrFrom, yrTo: st.yrTo })
   };
 })();

@@ -490,7 +490,7 @@
     setArchiveTab('aleph');
   }
 
-  function setArchiveTab(t) {
+  function setArchiveTab(t, cigParams) {
     curTab = t;
     const alPanel = document.getElementById('oss-aleph-panel');
     const cigRoot = document.getElementById('tab-cerca-root');
@@ -501,7 +501,10 @@
     if (cigRoot) cigRoot.style.display = t === 'cig' ? '' : 'none';
     if (t === 'aleph') renderAlephPanel();
     else if (t === 'cig' && window.CIG_SEARCH) {
-      window.CIG_SEARCH.init(curQuery ? { sq: curQuery } : undefined);
+      const initObj = cigParams && typeof cigParams === 'object'
+        ? cigParams
+        : (curQuery ? { sq: curQuery } : undefined);
+      window.CIG_SEARCH.init(initObj);
     }
   }
 
@@ -568,7 +571,10 @@
               <div class="oss-aleph-hit sev-${esc(r.sev)}" data-ahit="${idx}">
                 <div class="oss-aleph-hit-top">
                   <span class="oss-aleph-badge sev-${esc(r.sev)}">${esc(r.badge)}</span>
-                  ${r.meta ? `<div class="oss-aleph-meta-wrap"><strong class="oss-aleph-meta">${esc(r.meta)}</strong>${r.metaLbl ? `<span class="oss-aleph-metalbl">${esc(r.metaLbl)}</span>` : ''}</div>` : ''}
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    ${r.meta ? `<div class="oss-aleph-meta-wrap"><strong class="oss-aleph-meta">${esc(r.meta)}</strong>${r.metaLbl ? `<span class="oss-aleph-metalbl">${esc(r.metaLbl)}</span>` : ''}</div>` : ''}
+                    <button type="button" class="rep-sec-ai-btn oss-aleph-ai-btn" data-ahit-ai="${idx}" title="Analizza questo soggetto con l'Assistente AI (incroci, red flag, report o FOIA)">✦ AI</button>
+                  </div>
                 </div>
                 <div class="oss-aleph-title">${highlight(r.title, curQuery)}</div>
                 <div class="oss-aleph-sub">${highlight(r.sub, curQuery)}</div>
@@ -610,20 +616,37 @@
         renderAlephPanel();
       };
     });
+    panel.querySelectorAll('[data-ahit-ai]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const hit = visible[Number(btn.dataset.ahitAi)];
+        if (!hit || !window.OSS_AGENT) return;
+        const cleanTitle = String(hit.title || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+        window.OSS_AGENT.toggle(true);
+        window.OSS_AGENT.submitPrompt(`Analizza in profondità ${cleanTitle} incrociando appalti ANAC, bilanci, sanzioni e sentenze`);
+      };
+    });
     panel.querySelectorAll('[data-ahit]').forEach(el => {
-      el.onclick = () => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-ahit-ai]')) return;
         const hit = visible[Number(el.dataset.ahit)];
         if (hit && typeof hit.action === 'function') hit.action();
       };
     });
   }
 
-  function open(query, tabMode) {
+  function open(queryOrParams, tabMode) {
     mountArchiveShell();
-    if (query != null) curQuery = String(query).trim();
+    let cigParams = null;
+    if (queryOrParams && typeof queryOrParams === 'object') {
+      cigParams = queryOrParams;
+      curQuery = String(queryOrParams.sq || queryOrParams.ssa || queryOrParams.swin || '').trim();
+    } else if (queryOrParams != null) {
+      curQuery = String(queryOrParams).trim();
+    }
     activeSources = new Set(SOURCE_DEFS.map(s => s.id));
     if (window.OSS_API) window.OSS_API.switchTab('cerca');
-    setArchiveTab(tabMode || 'aleph');
+    setArchiveTab(tabMode || 'aleph', cigParams);
     if (window.OSS_SHELL) window.OSS_SHELL.sync();
   }
 

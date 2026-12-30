@@ -1,0 +1,81 @@
+name: Daily TED EU Tenders & Newsroom Alert Digest
+
+on:
+  schedule:
+    # Every weekday at 06:15 UTC (07:15/08:15 Italy time) — ready for morning editorial desk
+    - cron: '15 6 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  daily-ted-and-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12 & Node 20
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Refresh daily TED EU open tenders, OpenSanctions PG/EDES & Alert Feed
+        run: |
+          python build_ted_bandi_aperti.py || echo "WARN: TED refresh skipped"
+          python build_opensanctions.py || echo "WARN: OpenSanctions refresh skipped"
+          python build_changelog_alerts.py
+
+      - name: Blocking JS Syntax & GDPR 0-CF16 Gate
+        run: |
+          node --check app/ted_bandi_aperti.js
+          node --check app/opensanctions.js
+          node --check app/changelog_alerts.js
+          python -c "
+          import glob, re, sys
+          rx = re.compile(r'\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b')
+          for fp in sorted(glob.glob('app/*.js') + glob.glob('app/*.html') + glob.glob('app/*.xml')):
+              m = rx.search(open(fp, encoding='utf-8', errors='ignore').read())
+              if m:
+                  print('GDPR CF16 LEAK:', fp, m.group(0))
+                  sys.exit(1)
+          print('GDPR 0-CF16 GATE: PASS')
+          "
+
+      - name: Optional Newsroom Morning Slack Digest (only when NEWSROOM_SLACK_WEBHOOK secret is set)
+        env:
+          NEWSROOM_SLACK_WEBHOOK: ${{ secrets.NEWSROOM_SLACK_WEBHOOK }}
+          NEWSROOM_WATCHLIST_TERMS: ${{ secrets.NEWSROOM_WATCHLIST_TERMS }}
+          NEWSROOM_NAME: ${{ secrets.NEWSROOM_NAME }}
+        run: |
+          if [ -n "$NEWSROOM_SLACK_WEBHOOK" ]; then
+            python tools/newsroom_digest.py \
+              --terms "${NEWSROOM_WATCHLIST_TERMS:-Roma,Milano,Napoli,Lazio,Campania,sanit,consip,antimafia}" \
+              --newsroom "${NEWSROOM_NAME:-Redazione Inchieste}" \
+              --slack-webhook "$NEWSROOM_SLACK_WEBHOOK"
+          else
+            echo "NEWSROOM_SLACK_WEBHOOK not configured — skipping Slack push (dry-run digest check)."
+            python tools/newsroom_digest.py --terms "Roma,Lazio,sanit,consip" --out-md /tmp/digest.md
+          fi
+
+      - name: Commit daily updates & atomically sync gh-pages
+        run: |
+          git config user.name "osservatorio-auto-refresh[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/build_meta.js app/ted_bandi_aperti.js app/opensanctions.js app/changelog_alerts.js app/alerts.xml
+          if git diff --cached --quiet; then
+            echo "No daily changes detected."
+            exit 0
+          fi
+          git commit -m "chore(daily): refresh TED EU open tenders, OpenSanctions PG & alert feed"
+          git push origin main
+          git fetch origin gh-pages:gh-pages
+          GH_COMMIT=$(git commit-tree "main^{tree}:app" -p $(git rev-parse gh-pages) -m "deploy(daily): sync app/ with TED EU & alerts")
+          git update-ref refs/heads/gh-pages "$GH_COMMIT"
+          git push origin gh-pages

@@ -98,7 +98,16 @@
       try {
         const resp = await fetch(`${base}/manifest.json`, { cache: 'no-cache' });
         if (resp.ok) {
-          uiState.manifest = await resp.json();
+          const man = await resp.json();
+          if (!base.startsWith('http')) {
+            const firstSlug = (man.shards && man.shards[0] && man.shards[0].slug) || 'lazio';
+            const probe = await fetch(`${base}/${firstSlug}/db.sqlite3.000`, {
+              headers: { Range: 'bytes=0-15' },
+              cache: 'no-cache'
+            });
+            if (probe.status !== 206) continue;
+          }
+          uiState.manifest = man;
           uiState.dbBase = base;
           return base;
         }
