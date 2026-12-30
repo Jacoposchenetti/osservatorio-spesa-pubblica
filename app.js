@@ -11775,17 +11775,46 @@
     pendingReportPkg = null;
   }
 
+  function capturePlatformProvenance(extra) {
+    const out = {
+      tab: state.activeTab || '',
+      subView: state.activeTab === 'appalti' ? (state.anacSubView || '') : (state.activeTab === 'explorer' ? (state.expSubView || '') : ''),
+      year: state.year || '',
+      proxy: state.proxy || '',
+      region: state.region || '',
+      query: (state.search || '').trim(),
+      capturedAt: new Date().toISOString(),
+    };
+    if (extra && typeof extra === 'object') Object.assign(out, extra);
+    return out;
+  }
+
+  function formatProvenanceSummary(prov) {
+    if (!prov || typeof prov !== 'object') return '';
+    const bits = [];
+    if (prov.tab) bits.push(`Vista: ${prov.tab}${prov.subView ? '/' + prov.subView : ''}`);
+    if (prov.year) bits.push(`Anno: ${prov.year}`);
+    if (prov.region) bits.push(`Regione: ${prov.region}`);
+    if (prov.proxy) bits.push(`Indicatore: ${prov.proxy}`);
+    if (prov.query) bits.push(`Ricerca: "${prov.query}"`);
+    return bits.join(' · ');
+  }
+
   function addPendingPackageToReport(repId) {
     if (!pendingReportPkg) return;
     const rep = customReports.find(r => r.id === repId);
     if (!rep) return;
     const customTitle = (document.getElementById('rep-modal-title-in')?.value || '').trim();
     const customNote = (document.getElementById('rep-modal-note-in')?.value || '').trim();
+    const prov = pendingReportPkg.provenance || capturePlatformProvenance();
     const block = {
       ...pendingReportPkg,
       id: genRepId('blk'),
       title: customTitle || pendingReportPkg.title || 'Sezione dati',
-      note: customNote
+      note: customNote,
+      filtersDesc: pendingReportPkg.filtersDesc || formatProvenanceSummary(prov),
+      source: pendingReportPkg.source || 'Osservatorio Spesa Pubblica Italia (Open Data ufficiali)',
+      provenance: prov,
     };
     rep.blocks.push(block);
     rep.updatedAt = new Date().toISOString();
@@ -11795,7 +11824,8 @@
     closeReportPicker();
     if (ok) {
       if (state.activeTab === 'reports') renderReportsStudio();
-      showReportToast(`Aggiunto a "${rep.title}" (${rep.blocks.length} blocchi)!`, rep.id);
+      if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
+      showReportToast(`Aggiunto a "${rep.title}" (${rep.blocks.length} parti)!`, rep.id);
     }
   }
 
@@ -11942,15 +11972,42 @@
       }
 
       if (b.source) {
-        ensureSpace(18);
+        ensureSpace(24);
         doc.setFont('helvetica', 'italic');
         doc.setFontSize(7.5);
         doc.setTextColor(100, 116, 139);
-        doc.text(`Fonte: ${b.source}`, margin, y);
-        y += 16;
+        const sTxt = `Fonte: ${b.source}` + (b.filtersDesc ? `  |  Filtri: ${b.filtersDesc}` : '');
+        const sLines = doc.splitTextToSize(sTxt, usableW);
+        doc.text(sLines, margin, y);
+        y += sLines.length * 10 + 8;
       } else {
         y += 8;
       }
+    }
+
+    if (rep.blocks && rep.blocks.length) {
+      ensureSpace(72);
+      doc.setTextColor(15, 41, 66);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.text('Verifica Redazionale & Fonti Primarie (GDPR 0-PF)', margin, y);
+      y += 10;
+      const vRows = rep.blocks.map((b, i) => [
+        `Parte ${i + 1}`,
+        (b.title || 'Sezione').slice(0, 46),
+        (b.source || 'Open Data ufficiali PA').slice(0, 52),
+        (b.filtersDesc || '—').slice(0, 58)
+      ]);
+      doc.autoTable({
+        startY: y,
+        head: [['Parte', 'Sezione', 'Fonte Ufficiale', 'Filtri / Perimetro']],
+        body: vRows,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 118, 110], fontSize: 7.2 },
+        bodyStyles: { fontSize: 6.8, cellPadding: 3 },
+        margin: { left: margin, right: margin }
+      });
+      y = doc.lastAutoTable.finalY + 10;
     }
 
     if (rep.footerNote && rep.footerNote.trim()) {
@@ -12038,6 +12095,41 @@
     w.document.close();
   }
 
+  let aiFocusedReportTarget = null; // null | 'summary' | number (section index)
+
+  function autoSizeRepTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(ta.scrollHeight, 34) + 'px';
+  }
+
+  function applyAiFocusVisual() {
+    const mainEl = document.getElementById('rep-main');
+    if (!mainEl) return;
+    mainEl.querySelectorAll('.rep-ai-focused').forEach(el => el.classList.remove('rep-ai-focused'));
+    if (aiFocusedReportTarget === 'summary') {
+      const s = mainEl.querySelector('.rep-doc-summary-wrap');
+      if (s) s.classList.add('rep-ai-focused');
+    } else if (typeof aiFocusedReportTarget === 'number') {
+      const sec = mainEl.querySelector(`.rep-doc-section[data-blk-idx="${aiFocusedReportTarget}"]`);
+      if (sec) sec.classList.add('rep-ai-focused');
+    }
+  }
+
+  function highlightReportPart(target) {
+    const mainEl = document.getElementById('rep-main');
+    if (!mainEl) return;
+    let el = null;
+    if (target === 'summary') el = mainEl.querySelector('.rep-doc-summary-wrap');
+    else if (typeof target === 'number') el = mainEl.querySelector(`.rep-doc-section[data-blk-idx="${target}"]`);
+    if (!el) return;
+    el.classList.remove('rep-ai-updated');
+    void el.offsetWidth;
+    el.classList.add('rep-ai-updated');
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    setTimeout(() => el.classList.remove('rep-ai-updated'), 1800);
+  }
+
   function renderReportsStudio() {
     updateReportsBadge();
     const listEl = document.getElementById('rep-list');
@@ -12048,10 +12140,10 @@
       listEl.innerHTML = `<div style="font-size:12px; color:var(--muted); padding:10px 4px;">Nessun report ancora creato.</div>`;
       mainEl.innerHTML = `
         <div class="card rep-empty-state">
-          <h3>Componi i tuoi Report personalizzati</h3>
-          <p style="max-width:560px; margin:0 auto 18px; font-size:13.5px; line-height:1.6;">
-            In ogni sezione dell'Osservatorio (Mappa, Grafici, Comuni filtrati, Radar Appalti, Settori &amp; Materie, Scheda Comune, Confronto) trovi il pulsante <strong>+ Report</strong>.
-            Cattura il pacchetto di dati o il grafico con i tuoi filtri esatti, scegli un report esistente o creane uno nuovo, poi modifica titoli, commenti, ordine e scarica in <strong>Word (.DOCX)</strong> o <strong>PDF</strong>.
+          <h3>Componi i tuoi Report in un documento unico</h3>
+          <p style="max-width:580px; margin:0 auto 18px; font-size:13.5px; line-height:1.6;">
+            In ogni sezione dell'Osservatorio trovi il pulsante <strong>+ Report</strong> per inserire grafici e tabelle con i filtri esatti e la fonte ufficiale.
+            Il report cresce come un <strong>unico documento continuo</strong>: clicca su qualsiasi parte per modificarla direttamente o chiedi all'<strong>Assistente AI</strong> di rielaborarla con il contesto completo del documento.
           </p>
           <button type="button" class="btn-add-rep btn-add-rep-lg" id="btn-rep-empty-new">+ Crea il tuo primo Report</button>
         </div>`;
@@ -12065,7 +12157,7 @@
       <div class="rep-list-item ${r.id === rep.id ? 'active' : ''}" data-open-rep="${escHtml(r.id)}">
         <div style="min-width:0;">
           <div class="rep-list-title">${escHtml(r.title)}</div>
-          <div class="rep-list-meta">${r.blocks.length} ${r.blocks.length === 1 ? 'blocco' : 'blocchi'} · ${escHtml(r.dateStr || '')}</div>
+          <div class="rep-list-meta">${r.blocks.length} ${r.blocks.length === 1 ? 'parte' : 'parti'} · ${escHtml(r.dateStr || '')}</div>
         </div>
         <button type="button" class="rep-row-del" data-del-rep="${escHtml(r.id)}" title="Elimina report">&times;</button>
       </div>`).join('');
@@ -12074,7 +12166,9 @@
       el.onclick = (e) => {
         if (e.target.closest('[data-del-rep]')) return;
         activeReportId = el.dataset.openRep;
+        aiFocusedReportTarget = null;
         renderReportsStudio();
+        if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
       };
     });
     listEl.querySelectorAll('[data-del-rep]').forEach(btn => {
@@ -12085,132 +12179,157 @@
         if (!target || !confirm(`Eliminare il report "${target.title}"?`)) return;
         customReports = customReports.filter(r => r.id !== id);
         if (activeReportId === id) activeReportId = customReports[0]?.id || '';
+        aiFocusedReportTarget = null;
         saveCustomReports();
         renderReportsStudio();
+        if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
       };
     });
 
-    const blocksHtml = rep.blocks.length ? rep.blocks.map((b, idx) => {
+    const AI_SPARK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 C12.6 8.2 15.8 11.4 20.5 12 C15.8 12.6 12.6 15.8 12 20.5 C11.4 15.8 8.2 12.6 3.5 12 C8.2 11.4 11.4 8.2 12 3.5 Z"/></svg>';
+
+    const sectionsHtml = rep.blocks.length ? rep.blocks.map((b, idx) => {
+      const numStr = String(idx + 1).padStart(2, '0');
       const kpisHtml = (b.kpis && b.kpis.length)
-        ? `<div class="rep-block-kpis">${b.kpis.map(k => `<div class="rep-block-kpi"><span>${escHtml(k.label)}</span><strong>${escHtml(k.value)}</strong></div>`).join('')}</div>` : '';
+        ? `<div class="rep-doc-kpis">${b.kpis.map(k => `<div class="rep-doc-kpi"><span>${escHtml(k.label)}</span><strong>${escHtml(k.value)}</strong></div>`).join('')}</div>` : '';
       const imgHtml = b.imageDataUrl
-        ? `<div class="rep-block-img-wrap"><img src="${b.imageDataUrl}" alt="${escHtml(b.title)}" /><div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" data-blk-act="rm-img" data-blk="${idx}">Rimuovi immagine</button></div></div>` : '';
+        ? `<figure class="rep-doc-figure"><img src="${b.imageDataUrl}" alt="${escHtml(b.title)}" /><figcaption><button type="button" class="rep-doc-subtle-btn" data-blk-act="rm-img" data-blk="${idx}">Rimuovi immagine</button></figcaption></figure>` : '';
       let tblHtml = '';
       if (b.headers && b.headers.length && b.rows && b.rows.length) {
         const cap = Math.min(b.rows.length, b.maxRows || 25);
         tblHtml = `
-          <div class="rep-block-tbl-bar">
-            <span>Tabella dati: <strong>${fmtInt(b.rows.length)}</strong> righe catturate (esportate le prime <strong>${cap}</strong>) · Clicca <strong>&times;</strong> su una riga per rimuoverla.</span>
-            <label style="display:inline-flex; align-items:center; gap:5px;">Righe in export:
-              <select data-blk-max="${idx}" class="viz-mini-sel">
-                ${[10, 20, 25, 40, 60].map(n => `<option value="${n}" ${(b.maxRows || 25) === n ? 'selected' : ''}>Max ${n}</option>`).join('')}
-              </select>
-            </label>
-          </div>
-          <div class="rep-block-tbl-wrap">
-            <table>
-              <thead><tr><th style="width:24px;"></th>${b.headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
-              <tbody>${b.rows.slice(0, cap).map((r, rIdx) => `<tr><td><button type="button" class="rep-row-del" data-blk-rmrow="${idx}:${rIdx}" title="Escludi questa riga">&times;</button></td>${b.headers.map((_, cIdx) => `<td>${escHtml(r[cIdx] == null ? '' : r[cIdx])}</td>`).join('')}</tr>`).join('')}</tbody>
-            </table>
+          <div class="rep-doc-tbl-box">
+            <div class="rep-doc-tbl-meta">
+              <span><strong>${fmtInt(b.rows.length)}</strong> righe · visualizzate <strong>${cap}</strong></span>
+              <label>Esporta max:
+                <select data-blk-max="${idx}" class="viz-mini-sel">
+                  ${[10, 20, 25, 40, 60].map(n => `<option value="${n}" ${(b.maxRows || 25) === n ? 'selected' : ''}>${n} righe</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <div class="rep-doc-tbl-wrap">
+              <table>
+                <thead><tr><th class="rep-tbl-del-col"></th>${b.headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+                <tbody>${b.rows.slice(0, cap).map((r, rIdx) => `<tr><td class="rep-tbl-del-col"><button type="button" class="rep-row-del" data-blk-rmrow="${idx}:${rIdx}" title="Escludi questa riga">&times;</button></td>${b.headers.map((_, cIdx) => `<td>${escHtml(r[cIdx] == null ? '' : r[cIdx])}</td>`).join('')}</tr>`).join('')}</tbody>
+              </table>
+            </div>
           </div>`;
       }
+      const provBits = [];
+      if (b.source) provBits.push(`<span class="rep-prov-chip" title="Fonte dati ufficiale"><strong>Fonte:</strong> ${escHtml(b.source)}</span>`);
+      if (b.filtersDesc) provBits.push(`<span class="rep-prov-chip rep-prov-filters" title="Filtri e contesto con cui sono stati estratti i dati"><strong>Filtri:</strong> ${escHtml(b.filtersDesc)}</span>`);
+      else if (b.provenance) {
+        const ps = formatProvenanceSummary(b.provenance);
+        if (ps) provBits.push(`<span class="rep-prov-chip rep-prov-filters"><strong>Contesto:</strong> ${escHtml(ps)}</span>`);
+      }
+
       return `
-        <article class="rep-block-card" data-blk-idx="${idx}">
-          <div class="rep-block-top">
-            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px;">
-              <span class="rep-block-num">${idx + 1}</span>
-              <span class="rep-block-badge">${escHtml(b.badge || 'Sezione')}</span>
-              <input type="text" data-blk-title="${idx}" value="${escHtml(b.title || '')}" style="flex:1; min-width:160px; border:1px solid var(--border-strong); border-radius:6px; padding:5px 8px; font-weight:700; font-size:13.5px; color:var(--navy-900);" />
+        <section class="rep-doc-section ${aiFocusedReportTarget === idx ? 'rep-ai-focused' : ''}" data-blk-idx="${idx}">
+          <div class="rep-sec-head">
+            <div class="rep-sec-title-row">
+              <span class="rep-sec-num">${numStr}</span>
+              <textarea rows="1" class="rep-doc-h2" data-blk-title="${idx}" placeholder="Titolo della parte..." aria-label="Titolo parte ${idx + 1}">${escHtml(b.title || '')}</textarea>
             </div>
-            <div class="rep-block-controls">
-              <button type="button" data-blk-act="up" data-blk="${idx}" ${idx === 0 ? 'disabled style="opacity:0.4;"' : ''} title="Sposta su">&uarr;</button>
-              <button type="button" data-blk-act="down" data-blk="${idx}" ${idx === rep.blocks.length - 1 ? 'disabled style="opacity:0.4;"' : ''} title="Sposta giù">&darr;</button>
-              <button type="button" data-blk-act="dup" data-blk="${idx}" title="Duplica blocco">Duplica</button>
-              <button type="button" class="del-btn" data-blk-act="del" data-blk="${idx}" title="Elimina blocco">Elimina</button>
+            <div class="rep-sec-tools" role="toolbar" aria-label="Azioni parte ${idx + 1}">
+              <button type="button" class="rep-sec-ai-btn" data-ai-focus="${idx}" title="Modifica questa parte con l'AI (ha il contesto di tutto il report, fonte e filtri)">${AI_SPARK} <span>Modifica con AI</span></button>
+              <button type="button" class="rep-sec-ico-btn" data-blk-act="up" data-blk="${idx}" ${idx === 0 ? 'disabled' : ''} title="Sposta su">&uarr;</button>
+              <button type="button" class="rep-sec-ico-btn" data-blk-act="down" data-blk="${idx}" ${idx === rep.blocks.length - 1 ? 'disabled' : ''} title="Sposta giù">&darr;</button>
+              <button type="button" class="rep-sec-ico-btn" data-blk-act="insert-after" data-blk="${idx}" title="Inserisci paragrafo di testo dopo questa parte">+T</button>
+              <button type="button" class="rep-sec-ico-btn" data-blk-act="dup" data-blk="${idx}" title="Duplica parte">⧉</button>
+              <button type="button" class="rep-sec-ico-btn del-btn" data-blk-act="del" data-blk="${idx}" title="Elimina parte">&times;</button>
             </div>
           </div>
-          ${b.filtersDesc ? `<div class="rep-block-filters"><strong>Filtri catturati:</strong> ${escHtml(b.filtersDesc)}</div>` : ''}
+          ${provBits.length ? `<div class="rep-sec-prov">${b.badge ? `<span class="rep-prov-badge">${escHtml(b.badge)}</span>` : ''}${provBits.join('')}</div>` : (b.badge ? `<div class="rep-sec-prov"><span class="rep-prov-badge">${escHtml(b.badge)}</span></div>` : '')}
           ${kpisHtml}
           ${imgHtml}
           ${tblHtml}
-          <div class="rep-field" style="margin-bottom:0;">
-            <label>${b.kind === 'text' ? 'Testo del paragrafo' : 'Commento / Didattica / Nota analitica (inclusa in Word & PDF)'}</label>
-            <textarea rows="${b.kind === 'text' ? 4 : 2}" data-blk-note="${idx}" placeholder="${b.kind === 'text' ? 'Scrivi qui il testo del paragrafo...' : 'Aggiungi un commento personalizzato sotto questo grafico o tabella...'}">${escHtml(b.note || '')}</textarea>
+          <div class="rep-doc-prose-wrap">
+            <textarea class="rep-doc-prose" rows="${b.kind === 'text' ? 3 : 2}" data-blk-note="${idx}" placeholder="${b.kind === 'text' ? 'Clicca per scrivere il testo del paragrafo...' : 'Clicca per aggiungere analisi, raccordo narrativo o commento integrato nel documento...'}">${escHtml(b.note || '')}</textarea>
           </div>
-        </article>`;
+        </section>`;
     }).join('') : `
-      <div class="card" style="text-align:center; padding:30px 18px; color:var(--muted);">
-        Questo report non contiene ancora blocchi. Vai su <strong>Mappa &amp; Bilanci</strong>, <strong>Comuni</strong> o <strong>Radar Appalti</strong> e clicca <strong>+ Report</strong> su qualsiasi grafico o tabella filtrata, oppure aggiungi un paragrafo di testo libero qui sopra.
+      <div class="rep-doc-empty-body">
+        <p>Questo documento è pronto per essere scritto. Aggiungi dati con <strong>+ Report</strong> da qualsiasi vista dell'Osservatorio, chiedi all'<strong>Assistente AI</strong> di costruire i capitoli, oppure inizia a scrivere un paragrafo qui sotto.</p>
       </div>`;
 
     mainEl.innerHTML = `
-      <div class="card">
-        <div class="rep-editor-head">
-          <div>
-            <div class="viz-kicker">STUDIO EDITORIALE · REPORT COMPONIBILE</div>
-            <div style="font-size:12px; color:var(--muted); margin-top:2px;">Personalizza intestazione, riordina i blocchi, scrivi commenti ed esporta in Word (.docx) o PDF con immagini e tabelle integrate.</div>
-          </div>
-          <div class="rep-export-bar">
-            <button type="button" class="btn btn-docx btn-sm" id="btn-rep-dl-docx">Scarica Report .DOCX</button>
-            <button type="button" class="btn btn-pdf btn-sm" id="btn-rep-dl-pdf">Scarica Report .PDF</button>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-print">Anteprima Stampa</button>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-rep-dup-doc">Duplica report</button>
-          </div>
+      <div class="rep-doc-toolbar">
+        <div class="rep-doc-tb-left">
+          <span class="rep-doc-status-dot"></span>
+          <span>Documento continuo · <strong>${rep.blocks.length}</strong> ${rep.blocks.length === 1 ? 'parte' : 'parti'} · Clicca su qualsiasi riga per modificare</span>
         </div>
-
-        <div class="rep-field">
-          <label for="rep-ed-title">Titolo del Report</label>
-          <input type="text" id="rep-ed-title" class="rep-title-input" value="${escHtml(rep.title)}" />
-        </div>
-        <div class="rep-field">
-          <label for="rep-ed-sub">Sottotitolo / Oggetto</label>
-          <input type="text" id="rep-ed-sub" value="${escHtml(rep.subtitle || '')}" />
-        </div>
-        <div class="rep-meta-grid">
-          <div class="rep-field" style="margin-bottom:0;">
-            <label for="rep-ed-author">Autore / Gruppo / Ente</label>
-            <input type="text" id="rep-ed-author" value="${escHtml(rep.author || '')}" placeholder="Es. Redazione / Gruppo Sanità" />
-          </div>
-          <div class="rep-field" style="margin-bottom:0;">
-            <label for="rep-ed-orient">Orientamento pagine (.DOCX e .PDF)</label>
-            <select id="rep-ed-orient">
-              <option value="portrait" ${rep.orientation !== 'landscape' ? 'selected' : ''}>Verticale (A4 standard — consigliato)</option>
-              <option value="landscape" ${rep.orientation === 'landscape' ? 'selected' : ''}>Orizzontale (A4 largo — per tabelle ampie)</option>
-            </select>
-          </div>
-        </div>
-        <div class="rep-field" style="margin-top:10px;">
-          <label for="rep-ed-summary">Sintesi introduttiva / Executive Summary</label>
-          <textarea id="rep-ed-summary" rows="3" placeholder="Scrivi qui l'introduzione, gli obiettivi dell'indagine e i risultati principali...">${escHtml(rep.summary || '')}</textarea>
+        <div class="rep-export-bar">
+          <button type="button" class="btn btn-sm rep-tb-ai-btn" id="btn-rep-ai-doc" title="Apri Assistente AI con il contesto completo di questo documento">${AI_SPARK} Chiedi all'AI sul report</button>
+          <button type="button" class="btn btn-docx btn-sm" id="btn-rep-dl-docx">Word .DOCX</button>
+          <button type="button" class="btn btn-pdf btn-sm" id="btn-rep-dl-pdf">PDF</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-share-one" title="Esporta solo questo dossier in .json modificabile da inviare a un collega o caporedattore">Passa a collega (.JSON)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-print">Stampa</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-dup-doc">Duplica</button>
         </div>
       </div>
 
-      <div class="rep-blocks-head">
-        <strong style="font-size:14px; color:var(--navy-900);">Sezioni &amp; pacchetti nel report (${rep.blocks.length})</strong>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-rep-add-text">+ Aggiungi paragrafo di testo libero</button>
-      </div>
+      <article class="rep-doc-sheet" id="rep-doc-sheet">
+        <header class="rep-doc-masthead">
+          <div class="rep-doc-kicker-row">
+            <span class="rep-doc-kicker">OSSERVATORIO SPESA PUBBLICA ITALIA · DOSSIER INVESTIGATIVO</span>
+            <span class="rep-doc-date">${escHtml(rep.dateStr || new Date().toLocaleDateString('it-IT'))}</span>
+          </div>
+          <input type="text" id="rep-ed-title" class="rep-doc-title" value="${escHtml(rep.title)}" placeholder="Titolo del documento..." aria-label="Titolo del Report" />
+          <input type="text" id="rep-ed-sub" class="rep-doc-sub" value="${escHtml(rep.subtitle || '')}" placeholder="Clicca per inserire sottotitolo o oggetto dell'inchiesta..." aria-label="Sottotitolo del Report" />
+          <div class="rep-doc-meta-line">
+            <label class="rep-meta-inline">
+              <span>Autore</span>
+              <input type="text" id="rep-ed-author" value="${escHtml(rep.author || '')}" placeholder="Redazione / Gruppo di ricerca" />
+            </label>
+            <label class="rep-meta-inline">
+              <span>Formato export</span>
+              <select id="rep-ed-orient">
+                <option value="portrait" ${rep.orientation !== 'landscape' ? 'selected' : ''}>A4 Verticale</option>
+                <option value="landscape" ${rep.orientation === 'landscape' ? 'selected' : ''}>A4 Orizzontale</option>
+              </select>
+            </label>
+          </div>
+        </header>
 
-      ${blocksHtml}
+        <section class="rep-doc-summary-wrap ${aiFocusedReportTarget === 'summary' ? 'rep-ai-focused' : ''}">
+          <div class="rep-doc-sum-head">
+            <span class="rep-doc-sum-label">Sintesi introduttiva</span>
+            <button type="button" class="rep-sec-ai-btn" data-ai-focus="summary" title="Chiedi all'AI di riscrivere o aggiornare la sintesi leggendo tutto il documento">${AI_SPARK} <span>Modifica con AI</span></button>
+          </div>
+          <textarea id="rep-ed-summary" class="rep-doc-summary" rows="2" placeholder="Clicca per scrivere l'introduzione e le conclusioni chiave del report (oppure clicca 'Modifica con AI' per generarla automaticamente da tutte le parti)...">${escHtml(rep.summary || '')}</textarea>
+        </section>
 
-      <div class="card">
-        <div class="rep-field" style="margin-bottom:0;">
-          <label for="rep-ed-footer">Nota metodologica e fonti finali</label>
-          <textarea id="rep-ed-footer" rows="3">${escHtml(rep.footerNote || '')}</textarea>
+        <div class="rep-doc-body">
+          ${sectionsHtml}
         </div>
-      </div>
+
+        <div class="rep-doc-add-bar">
+          <button type="button" class="rep-doc-add-btn" id="btn-rep-add-text">+ Aggiungi paragrafo di testo</button>
+        </div>
+
+        <footer class="rep-doc-footer">
+          <div class="rep-doc-foot-label">Nota metodologica e fonti</div>
+          <textarea id="rep-ed-footer" class="rep-doc-foot-ta" rows="2" placeholder="Nota metodologica e fonti ufficiali open-data...">${escHtml(rep.footerNote || '')}</textarea>
+        </footer>
+      </article>
     `;
+
+    // Auto-size all seamless editorial textareas so the document extends smoothly as one block
+    mainEl.querySelectorAll('textarea').forEach(ta => autoSizeRepTextarea(ta));
 
     // Bind live metadata editing
     const bindMeta = (id, prop) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.oninput = el.onchange = () => {
+        if (el.tagName === 'TEXTAREA') autoSizeRepTextarea(el);
         rep[prop] = el.value;
         rep.updatedAt = new Date().toISOString();
         saveCustomReports();
         if (prop === 'title') {
           const item = listEl.querySelector(`[data-open-rep="${rep.id}"] .rep-list-title`);
           if (item) item.textContent = rep.title || 'Senza titolo';
+          if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
         }
       };
     };
@@ -12221,11 +12340,35 @@
     bindMeta('rep-ed-summary', 'summary');
     bindMeta('rep-ed-footer', 'footerNote');
 
+    const aiDocBtn = document.getElementById('btn-rep-ai-doc');
+    if (aiDocBtn) {
+      aiDocBtn.onclick = () => {
+        aiFocusedReportTarget = null;
+        applyAiFocusVisual();
+        if (window.OSS_AGENT && window.OSS_AGENT.focusReportSection) window.OSS_AGENT.focusReportSection(null);
+        else if (window.OSS_AGENT && window.OSS_AGENT.toggle) window.OSS_AGENT.toggle(true);
+      };
+    }
+
+    mainEl.querySelectorAll('[data-ai-focus]').forEach(btn => {
+      btn.onclick = () => {
+        const raw = btn.dataset.aiFocus;
+        const target = raw === 'summary' ? 'summary' : Number(raw);
+        aiFocusedReportTarget = target;
+        applyAiFocusVisual();
+        if (window.OSS_AGENT && window.OSS_AGENT.focusReportSection) {
+          window.OSS_AGENT.focusReportSection(target);
+        } else if (window.OSS_AGENT && window.OSS_AGENT.toggle) {
+          window.OSS_AGENT.toggle(true);
+        }
+      };
+    });
+
     document.getElementById('btn-rep-add-text').onclick = () => {
       rep.blocks.push({
         id: genRepId('blk'),
         kind: 'text',
-        badge: 'Testo Libero',
+        badge: 'Testo',
         title: 'Analisi e conclusioni',
         filtersDesc: '',
         source: '',
@@ -12237,6 +12380,9 @@
       rep.updatedAt = new Date().toISOString();
       saveCustomReports();
       renderReportsStudio();
+      const lastTa = mainEl.querySelector(`[data-blk-note="${rep.blocks.length - 1}"]`);
+      if (lastTa) lastTa.focus();
+      if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
     };
 
     document.getElementById('btn-rep-dup-doc').onclick = () => {
@@ -12246,6 +12392,7 @@
       copy.updatedAt = new Date().toISOString();
       customReports.unshift(copy);
       activeReportId = copy.id;
+      aiFocusedReportTarget = null;
       saveCustomReports();
       renderReportsStudio();
       showToast('Report duplicato!');
@@ -12253,7 +12400,7 @@
 
     document.getElementById('btn-rep-dl-docx').onclick = () => {
       if (!rep.blocks.length && !rep.summary.trim()) {
-        showToast('Aggiungi almeno un blocco o una sintesi prima di scaricare il report.');
+        showToast('Aggiungi almeno una parte o una sintesi prima di scaricare il report.');
         return;
       }
       window.DocxExport.downloadCustomReport(rep);
@@ -12261,24 +12408,56 @@
     };
     document.getElementById('btn-rep-dl-pdf').onclick = () => {
       if (!rep.blocks.length && !rep.summary.trim()) {
-        showToast('Aggiungi almeno un blocco o una sintesi prima di scaricare il report.');
+        showToast('Aggiungi almeno una parte o una sintesi prima di scaricare il report.');
         return;
       }
       exportCustomReportPdf(rep);
     };
     document.getElementById('btn-rep-print').onclick = () => openReportPrintPreview(rep);
+    const bShareOne = document.getElementById('btn-rep-share-one');
+    if (bShareOne) {
+      bShareOne.onclick = () => {
+        const safe = (rep.title || 'Dossier_Osservatorio').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 44) || 'Dossier_Osservatorio';
+        const payload = {
+          app: 'OsservatorioSpesaPubblicaItalia_Dossier',
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          reports: [rep],
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${safe}.ossp.json`;
+        a.click();
+        showToast(`Dossier "${rep.title}" esportato (.ossp.json): un collega può importarlo con "Importa .JSON"!`);
+      };
+    }
 
-    // Block editing events
+    // Inline editing events on every part
     mainEl.querySelectorAll('[data-blk-title]').forEach(inp => {
+      inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
       inp.oninput = () => {
+        if (inp.tagName === 'TEXTAREA') autoSizeRepTextarea(inp);
         const i = Number(inp.dataset.blkTitle);
-        if (rep.blocks[i]) { rep.blocks[i].title = inp.value; saveCustomReports(); }
+        if (rep.blocks[i]) {
+          rep.blocks[i].title = inp.value.replace(/\r?\n/g, ' ');
+          rep.updatedAt = new Date().toISOString();
+          saveCustomReports();
+          if (aiFocusedReportTarget === i && window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) {
+            window.OSS_AGENT.refreshReportContext();
+          }
+        }
       };
     });
     mainEl.querySelectorAll('[data-blk-note]').forEach(ta => {
       ta.oninput = () => {
+        autoSizeRepTextarea(ta);
         const i = Number(ta.dataset.blkNote);
-        if (rep.blocks[i]) { rep.blocks[i].note = ta.value; saveCustomReports(); }
+        if (rep.blocks[i]) {
+          rep.blocks[i].note = ta.value;
+          rep.updatedAt = new Date().toISOString();
+          saveCustomReports();
+        }
       };
     });
     mainEl.querySelectorAll('[data-blk-max]').forEach(sel => {
@@ -12303,8 +12482,21 @@
         const act = btn.dataset.blkAct;
         if (act === 'up' && i > 0) {
           [rep.blocks[i - 1], rep.blocks[i]] = [rep.blocks[i], rep.blocks[i - 1]];
+          if (aiFocusedReportTarget === i) aiFocusedReportTarget = i - 1;
         } else if (act === 'down' && i < rep.blocks.length - 1) {
           [rep.blocks[i + 1], rep.blocks[i]] = [rep.blocks[i], rep.blocks[i + 1]];
+          if (aiFocusedReportTarget === i) aiFocusedReportTarget = i + 1;
+        } else if (act === 'insert-after') {
+          rep.blocks.splice(i + 1, 0, {
+            id: genRepId('blk'),
+            kind: 'text',
+            badge: 'Testo',
+            title: 'Approfondimento',
+            filtersDesc: '',
+            source: '',
+            note: '',
+            imageDataUrl: null, imgAspect: null, kpis: [], headers: [], rows: [], maxRows: 20
+          });
         } else if (act === 'dup') {
           const copy = JSON.parse(JSON.stringify(rep.blocks[i]));
           copy.id = genRepId('blk');
@@ -12312,12 +12504,15 @@
           rep.blocks.splice(i + 1, 0, copy);
         } else if (act === 'del') {
           rep.blocks.splice(i, 1);
+          if (aiFocusedReportTarget === i) aiFocusedReportTarget = null;
+          else if (typeof aiFocusedReportTarget === 'number' && aiFocusedReportTarget > i) aiFocusedReportTarget -= 1;
         } else if (act === 'rm-img') {
           rep.blocks[i].imageDataUrl = null;
         }
         rep.updatedAt = new Date().toISOString();
         saveCustomReports();
         renderReportsStudio();
+        if (window.OSS_AGENT && window.OSS_AGENT.refreshReportContext) window.OSS_AGENT.refreshReportContext();
       };
     });
   }
@@ -12715,7 +12910,10 @@
         reader.onload = () => {
           try {
             const data = JSON.parse(reader.result);
-            const arr = Array.isArray(data.reports) ? data.reports : (Array.isArray(data) ? data : null);
+            const arr = Array.isArray(data.reports) ? data.reports
+              : (data && data.report && Array.isArray(data.report.blocks) ? [data.report]
+                : (data && data.title && Array.isArray(data.blocks) ? [data]
+                  : (Array.isArray(data) ? data : null)));
             if (!arr) throw new Error('Formato non valido');
             let added = 0;
             for (const r of arr) {
@@ -12949,8 +13147,56 @@
       if (!r) return null;
       return {
         id: r.id, title: r.title, subtitle: r.subtitle || '', summary: r.summary || '', author: r.author || '',
-        blocks: (r.blocks || []).map((b, i) => ({ index: i, title: b.title || '', badge: b.badge || '', kind: b.kind || 'table', note: b.note || '', headers: b.headers || [], rowsCount: (b.rows || []).length })),
+        footerNote: r.footerNote || '', dateStr: r.dateStr || '',
+        blocks: (r.blocks || []).map((b, i) => ({
+          index: i,
+          title: b.title || '',
+          badge: b.badge || '',
+          kind: b.kind || 'table',
+          source: b.source || '',
+          filtersDesc: b.filtersDesc || '',
+          provenance: b.provenance || null,
+          kpis: b.kpis || [],
+          note: b.note || '',
+          headers: b.headers || [],
+          rowsCount: (b.rows || []).length,
+        })),
       };
+    },
+    getFullContext: (repId, maxRowsPerBlock = 8) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r) return null;
+      return {
+        id: r.id,
+        title: r.title || '',
+        subtitle: r.subtitle || '',
+        author: r.author || '',
+        dateStr: r.dateStr || '',
+        summary: r.summary || '',
+        footerNote: r.footerNote || '',
+        blocks: (r.blocks || []).map((b, i) => ({
+          index: i,
+          title: b.title || '',
+          badge: b.badge || '',
+          kind: b.kind || 'table',
+          source: b.source || '',
+          filtersDesc: b.filtersDesc || '',
+          provenance: b.provenance || null,
+          kpis: Array.isArray(b.kpis) ? b.kpis : [],
+          headers: Array.isArray(b.headers) ? b.headers : [],
+          rows: Array.isArray(b.rows) ? b.rows.slice(0, maxRowsPerBlock) : [],
+          rowsTotal: (b.rows || []).length,
+          note: b.note || '',
+          hasImage: Boolean(b.imageDataUrl),
+        })),
+      };
+    },
+    setAiFocusedSection: (target) => {
+      aiFocusedReportTarget = target;
+      applyAiFocusVisual();
+    },
+    highlightSection: (target) => {
+      highlightReportPart(target);
     },
     create: (title, subtitle, summary) => {
       const r = createCustomReport(title || 'Nuovo Dossier di Indagine');
@@ -12968,14 +13214,19 @@
       if (patch.subtitle != null) r.subtitle = String(patch.subtitle);
       if (patch.author != null) r.author = String(patch.author);
       if (patch.summary != null) r.summary = String(patch.summary);
+      if (patch.footerNote != null) r.footerNote = String(patch.footerNote);
       r.updatedAt = new Date().toISOString();
       saveCustomReports();
-      if (state.activeTab === 'reports') renderReportsStudio();
+      if (state.activeTab === 'reports') {
+        renderReportsStudio();
+        if (patch.summary != null) highlightReportPart('summary');
+      }
       return true;
     },
     addBlock: (repId, blk) => {
       let r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
       if (!r) r = createCustomReport('Dossier Assistito AI');
+      const prov = blk.provenance || capturePlatformProvenance({ origin: blk.origin || 'ai' });
       const obj = {
         id: genRepId('blk'),
         kind: blk.kind || ((blk.headers && blk.headers.length) ? 'table' : 'text'),
@@ -12983,6 +13234,7 @@
         title: blk.title || 'Nuova Sezione',
         filtersDesc: blk.filtersDesc || '',
         source: blk.source || 'Osservatorio Spesa Pubblica Italia (fonti ufficiali open-data)',
+        provenance: prov,
         note: blk.note || '',
         imageDataUrl: blk.imageDataUrl || null,
         imgAspect: blk.imgAspect || null,
@@ -12995,7 +13247,10 @@
       r.updatedAt = new Date().toISOString();
       activeReportId = r.id;
       saveCustomReports();
-      if (state.activeTab === 'reports') renderReportsStudio();
+      if (state.activeTab === 'reports') {
+        renderReportsStudio();
+        highlightReportPart(r.blocks.length - 1);
+      }
       return { repId: r.id, blockIndex: r.blocks.length - 1, totalBlocks: r.blocks.length };
     },
     updateBlock: (repId, idx, patch) => {
@@ -13005,12 +13260,18 @@
       if (patch.title != null) b.title = String(patch.title);
       if (patch.note != null) b.note = String(patch.note);
       if (patch.badge != null) b.badge = String(patch.badge);
+      if (patch.source != null) b.source = String(patch.source);
+      if (patch.filtersDesc != null) b.filtersDesc = String(patch.filtersDesc);
+      if (patch.provenance && typeof patch.provenance === 'object') b.provenance = patch.provenance;
       if (Array.isArray(patch.kpis)) b.kpis = patch.kpis;
       if (Array.isArray(patch.headers)) b.headers = patch.headers;
       if (Array.isArray(patch.rows)) b.rows = patch.rows;
       r.updatedAt = new Date().toISOString();
       saveCustomReports();
-      if (state.activeTab === 'reports') renderReportsStudio();
+      if (state.activeTab === 'reports') {
+        renderReportsStudio();
+        highlightReportPart(idx);
+      }
       return true;
     },
     deleteBlock: (repId, idx) => {

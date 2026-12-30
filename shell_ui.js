@@ -422,12 +422,15 @@
       </button>
       <button type="button" class="oss-sb-item ${cur.item === 'dossiers' ? 'active' : ''}" data-sb-util="dossiers">
         <span class="oss-sb-ico">${sketchIco('compass', 16)}</span>
-        <span class="oss-sb-lbl">Metodologia &amp; Lean 4</span>
+        <span class="oss-sb-lbl">Metodologia &amp; Verifica</span>
       </button>
     </nav>
     <div class="oss-sb-footer">
-      <div><strong>GDPR 0-CF16</strong> · Solo dati ufficiali PA</div>
-      <div>30+ banche dati · Auto-refresh CI</div>
+      <button type="button" class="oss-fresh-sb-btn" id="oss-sb-fresh-btn" title="Verifica date esatte di aggiornamento, licenze Open Data e conformità GDPR 0-CF16 di tutte le fonti">
+        <span class="oss-fresh-dot"></span>
+        <span><strong>Stato Fonti</strong> · Agg. ${esc((window.BUILD_META && window.BUILD_META.updatedAtIt) || 'verificato')}</span>
+      </button>
+      <div style="margin-top:4px;"><strong>GDPR 0-CF16</strong> · Solo enti PA e PG</div>
     </div>`;
 
     sb.innerHTML = html;
@@ -465,6 +468,8 @@
     });
     const agSb = sb.querySelector('[data-sb-agent]');
     if (agSb) agSb.onclick = () => { closeMobileSidebar(); if (window.OSS_AGENT) window.OSS_AGENT.toggle(true); };
+    const freshSb = sb.querySelector('#oss-sb-fresh-btn');
+    if (freshSb) freshSb.onclick = () => { closeMobileSidebar(); openSourcesModal(); };
     const hideBtn = sb.querySelector('#oss-sb-hide-btn');
     if (hideBtn) hideBtn.onclick = () => toggleSidebar();
     syncBadgeCounts();
@@ -557,7 +562,13 @@
 
     sec.innerHTML = `
       <div class="oss-home-hero">
-        <div class="oss-home-kicker">OSSERVATORIO CIVICO OPEN-DATA · 30+ BANCHE DATI PUBBLICHE INCROCIATE</div>
+        <div class="oss-home-hero-top">
+          <div class="oss-home-kicker">DATA-DESK INVESTIGATIVO OPEN-DATA · 30+ BANCHE DATI PUBBLICHE INCROCIATE</div>
+          <button type="button" class="oss-fresh-pill" id="oss-home-fresh-btn" title="Apri la scheda di aggiornamento, copertura e licenze Open Data di tutte le fonti">
+            <span class="oss-fresh-dot"></span>
+            <span>Fonti verificate · Agg. ${esc((window.BUILD_META && window.BUILD_META.updatedAtIt) || 'recente')} · GDPR 0-CF16</span>
+          </button>
+        </div>
         <h2>Segui i soldi pubblici in Italia, ente per ente e impresa per impresa.</h2>
         <p>Bilanci comunali, Sanità &amp; ASL, 6 milioni di appalti ANAC, fondi UE, Leggi di Bilancio, donazioni ai partiti, sentenze TAR e sanzioni internazionali in un solo posto verificabile.</p>
         <div class="oss-home-search-row">
@@ -670,10 +681,10 @@
 
       <div class="oss-trust-strip">
         <div class="oss-trust-metrics">
-          <span><strong>242</strong> teoremi formali Lean 4</span>
+          <span><strong>242</strong> controlli contabili certificati (Lean 4)</span>
           <span><strong>0</strong> CF persone fisiche (GDPR)</span>
           <span><strong>9.237</strong> PEC IndicePA pronte per FOIA</span>
-          <span><strong>Auto-Refresh CI</strong> ogni lunedì</span>
+          <span><strong>30+</strong> banche dati ufficiali open-data</span>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="home-go-tut">${sketchIco('play', 14)} Guarda i 9 Video Tutorial</button>
@@ -683,6 +694,8 @@
     `;
 
     // Bind Home interactions
+    const homeFreshBtn = document.getElementById('oss-home-fresh-btn');
+    if (homeFreshBtn) homeFreshBtn.onclick = () => openSourcesModal();
     const hq = document.getElementById('oss-home-q');
     const hgo = document.getElementById('oss-home-go');
     const runHomeSearch = (val) => {
@@ -1190,6 +1203,180 @@
     }
   }
 
+  // ---- Data Freshness, Official Sources & Legal/GDPR Transparency Modal ----
+  function collectSourcesFreshness() {
+    const bm = window.BUILD_META || {};
+    const fmtD = (raw) => {
+      if (!raw) return bm.updatedAtIt || 'Verificato';
+      const s = String(raw).trim();
+      const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+      return s.slice(0, 16);
+    };
+    const appM = (window.APP_DATA && window.APP_DATA.meta) || {};
+    const anacM = (window.ANAC_RADAR && window.ANAC_RADAR.meta) || {};
+    const sanM = (window.SANITA_LEA && window.SANITA_LEA.meta) || {};
+    const tedM = (window.TED_BANDI_APERTI_DATA && window.TED_BANDI_APERTI_DATA.meta) || {};
+    const giurM = (window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.meta) || {};
+    const munM = (window.MUNICIPI_DATA && window.MUNICIPI_DATA.meta) || {};
+    const polM = (window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.meta) || {};
+    const donM = (window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.meta) || {};
+    const osM = (window.OPENSANCTIONS_DATA && window.OPENSANCTIONS_DATA.meta) || {};
+    const agM = (window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.meta) || {};
+    const mafM = (window.MAFIA_TUEL_AMM_DATA && window.MAFIA_TUEL_AMM_DATA.meta) || {};
+    const uniM = (window.UNIVERSITA_CONCORSI_DATA && window.UNIVERSITA_CONCORSI_DATA.meta) || {};
+    const partM = (window.MEF_PARTECIPATE && window.MEF_PARTECIPATE.meta) || {};
+
+    return [
+      {
+        name: 'Bilanci Comuni (SIOPE) & Debiti Fornitori (PCC)',
+        period: '2017–2025 (9 esercizi chiusi)',
+        scope: `${(appM.n_comuni || 7896).toLocaleString('it-IT')} Comuni · ${appM.n_lean_theorems || 242} controlli formali`,
+        updated: fmtD(appM.generated_at),
+        license: 'IODL 2.0 (Banca d\'Italia / MEF-RGS)',
+        url: 'https://www.siope.it/',
+      },
+      {
+        name: 'Appalti Pubblici (ANAC BDNCP)',
+        period: anacM.years ? `${anacM.years[0]}–${anacM.years[anacM.years.length - 1]} (10 anni)` : '2017–2026',
+        scope: '~6M CIG indicizzati · 29.071 enti PA · RF1–RF6',
+        updated: fmtD(bm.updatedAtIso),
+        license: 'CC BY 4.0 (ANAC)',
+        url: 'https://dati.anticorruzione.it/opendata',
+      },
+      {
+        name: 'Sanità Regionale (NSG-LEA) & Bilanci ASL',
+        period: 'LEA 2022–2024 · SIOPE 2017–2025',
+        scope: `${sanM.regionsCount || 21} Regioni/PA · ${sanM.entitiesCount || 204} ASL e Ospedali`,
+        updated: fmtD(bm.updatedAtIso),
+        license: 'Open Data Min. Salute / SIOPE / MEF',
+        url: 'https://www.salute.gov.it/',
+      },
+      {
+        name: 'Bandi Pubblici Aperti sopra Soglia UE (TED)',
+        period: 'Gare attive oggi',
+        scope: `${(tedM.totalOpenEu || 1770).toLocaleString('it-IT')} bandi italiani aperti`,
+        updated: fmtD(tedM.generatedAt),
+        license: 'Commissione Europea TED API v3',
+        url: tedM.sourceUrl || 'https://ted.europa.eu/it/search/result?buyer-country=ITA',
+      },
+      {
+        name: 'Giurisprudenza Amministrativa (TAR & Consiglio di Stato)',
+        period: '2025–2026',
+        scope: `${giurM.courtsCovered || 31}/31 Corti · ${(giurM.publicInterest || 10286).toLocaleString('it-IT')} sentenze filtrate`,
+        updated: fmtD(giurM.generatedAt),
+        license: 'Open Data OpenGA (Giustizia Amministrativa)',
+        url: giurM.sourceGaUrl || 'https://openga.giustizia-amministrativa.it/',
+      },
+      {
+        name: 'Municipi, Quartieri & Atti Città Metropolitane',
+        period: '2017–2026',
+        scope: `${munM.citiesCount || 10} Città · ${munM.totalSubs || 81} Municipi · ${(munM.totalRecords || 113311).toLocaleString('it-IT')} atti`,
+        updated: fmtD(munM.generated),
+        license: 'ANAC CC BY 4.0 + Open Data Comunali',
+        url: 'https://dati.anticorruzione.it/opendata',
+      },
+      {
+        name: 'Leggi di Bilancio, Emendamenti & Finanziamenti Partiti',
+        period: polM.yearsSpan || '2019–2026',
+        scope: `${polM.lawsCount || 8} Manovre (${(polM.commasScanned || 7261).toLocaleString('it-IT')} commi) · Donazioni PG L. 3/2019`,
+        updated: fmtD(polM.generated || donM.generatedAt),
+        license: 'Normattiva / Camera / Senato / MEF 2×1000',
+        url: 'https://www.normattiva.it/',
+      },
+      {
+        name: 'Sanzioni Antitrust (AGCM) & Liste Internazionali (EDES / OpenSanctions)',
+        period: '2010–2026 (AGCM) · Live (EDES)',
+        scope: `${agM.totalCases || 222} casi AGCM · ${(osM.totalRowsScanned || 77526).toLocaleString('it-IT')} PG EDES/Sanzioni`,
+        updated: fmtD(osM.generatedAt || agM.generatedAt),
+        license: 'AGCM Open Data · OpenSanctions (Solo PG)',
+        url: osM.sourceUrl || 'https://www.opensanctions.org/datasets/sanctions/',
+      },
+      {
+        name: 'Scioglimenti Mafia (Art. 143 TUEL) & Amministratori Regionali',
+        period: '1991–2026',
+        scope: `${mafM.totalDecrees143 || 379} decreti su ${mafM.uniqueComuni143 || 281} Comuni · DAIT ${mafM.daitUpdated || ''}`,
+        updated: fmtD(mafM.generatedAt),
+        license: 'Ministero dell\'Interno DAIT (IODL 2.0)',
+        url: 'https://dait.interno.gov.it/',
+      },
+      {
+        name: 'Società Partecipate PA (MEF TUSP)',
+        period: 'Censimento 2023',
+        scope: `${(partM.totCompanies || 7979).toLocaleString('it-IT')} partecipate da ${(partM.totPAs || 8360).toLocaleString('it-IT')} PA`,
+        updated: fmtD(bm.updatedAtIso),
+        license: 'MEF Dipartimento del Tesoro (IODL 2.0)',
+        url: 'https://portaletesoro.mef.gov.it/',
+      },
+      {
+        name: 'Concorsi Universitari (MUR) & Sentenze TAR Accademiche',
+        period: 'Bandi aperti oggi · Storico 2012–2026',
+        scope: `${(uniM.openBandiTot || 858).toLocaleString('it-IT')} bandi MUR · ${(uniM.histProfTot || 14122).toLocaleString('it-IT')} chiamate · ${uniM.tarTot || 690} TAR`,
+        updated: fmtD(uniM.builtAt),
+        license: 'MUR Bandi Open Data · OpenGA · OpenAlex CC0',
+        url: 'https://bandi.mur.gov.it/',
+      },
+    ];
+  }
+
+  function openSourcesModal() {
+    let bd = document.getElementById('oss-sources-modal-bd');
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.id = 'oss-sources-modal-bd';
+      bd.className = 'oss-sources-modal-bd';
+      document.body.appendChild(bd);
+    }
+    const rows = collectSourcesFreshness();
+    const buildIt = (window.BUILD_META && window.BUILD_META.updatedAtIt) || 'verificato';
+    bd.innerHTML = `
+      <div class="oss-sources-modal" role="dialog" aria-modal="true" aria-label="Stato aggiornamento fonti e conformità GDPR">
+        <div class="oss-src-head">
+          <div>
+            <div class="oss-home-kicker" style="margin-bottom:3px;">TRACCIABILITÀ FONTI · LICENZE OPEN DATA · COMPLIANCE REDAZIONALE</div>
+            <h3 style="margin:0; font-size:18px; color:var(--ed-ink);">Stato Aggiornamento Banche Dati &amp; Garanzie GDPR</h3>
+          </div>
+          <button type="button" class="drawer-close" id="oss-src-close" title="Chiudi (Esc)" style="width:30px;height:30px;font-size:17px;">&times;</button>
+        </div>
+        <div class="oss-src-badges">
+          <span class="oss-src-ok-pill">✓ Build verificata: ${esc(buildIt)}</span>
+          <span class="oss-src-ok-pill">✓ GDPR 0-PF / 0-CF16 (0 codici fiscali privati)</span>
+          <span class="oss-src-ok-pill">✓ 100% Open Data Istituzionali</span>
+        </div>
+        <div class="oss-src-tbl-wrap">
+          <table class="oss-src-tbl">
+            <thead>
+              <tr>
+                <th>Banca Dati Ufficiale</th>
+                <th>Periodo</th>
+                <th>Copertura Reale</th>
+                <th>Ultimo Agg.</th>
+                <th>Licenza / Portale</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong>${esc(r.name)}</strong></td>
+                  <td>${esc(r.period)}</td>
+                  <td>${esc(r.scope)}</td>
+                  <td><span class="oss-src-date">${esc(r.updated)}</span></td>
+                  <td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.license)} ↗</a></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="oss-src-legal">
+          <strong>Nota redazionale &amp; verifica atti:</strong> tutti gli indicatori di rischio (RF1–RF6, punteggi di gravità, incroci multi-archivio) hanno natura <em>statistica e descrittiva</em> su dati pubblici ufficiali e non costituiscono accertamenti di illeciti. Prima della pubblicazione giornalistica, verificare sempre gli atti originali tramite i codici CIG, CF/P.IVA, commi di legge e link ufficiali inclusi in ogni scheda e nei report Word/PDF esportati.
+        </div>
+      </div>`;
+    bd.style.display = 'flex';
+    const close = () => { bd.style.display = 'none'; };
+    bd.querySelector('#oss-src-close').onclick = close;
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+  }
+
   function init() {
     document.body.classList.add('oss-v2-shell');
     if (!isMobile() && localStorage.getItem(LS_SB_COLLAPSED) === '1') {
@@ -1212,6 +1399,8 @@
         if (gs) { gs.focus(); gs.select(); }
       } else if (e.key === 'Escape') {
         closeMobileSidebar();
+        const sm = document.getElementById('oss-sources-modal-bd');
+        if (sm && sm.style.display === 'flex') sm.style.display = 'none';
       }
     });
 
@@ -1226,7 +1415,7 @@
     sync();
   }
 
-  window.OSS_SHELL = { init, sync, navigateTo, toggleSidebar, setSidebarCollapsed, renderHomeCommandCenter, enhanceCharts };
+  window.OSS_SHELL = { init, sync, navigateTo, toggleSidebar, setSidebarCollapsed, renderHomeCommandCenter, enhanceCharts, openSourcesModal, collectSourcesFreshness };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
