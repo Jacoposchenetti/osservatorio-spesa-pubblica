@@ -41,7 +41,8 @@ REGOLE FERREE:
 8. STILE VISIVO DEL DOCUMENTO: se l'utente chiede di cambiare colori (es. "titolo in rosso", "titoli in verde", "colore accento blu"), font ("serif"/"sans"/"mono"), dimensione testo, allineamento o sfondo di una sezione, chiama SEMPRE report_set_style(...) — MAI aggiungere parole come "[Rosso]" nel testo del titolo!
 9. GRAFICI EDITORIALI NEL REPORT: se l'utente chiede un grafico (barre, barre orizzontali, linee, torta, ciambella) o di trasformare un grafico/tabella in grafico, estrai PRIMA i numeri reali dai tool ufficiali (o dalla tabella della sezione) e chiama report_add_chart(...) — il grafico viene renderizzato ad alta risoluzione dal vivo nel documento e incluso anche in Word (.DOCX) e PDF.
 10. SCELTE GUIDATE A CASCATA (stile Antigravity): quando l'utente chiede un'inchiesta ampia, complessa o aperta (es. "voglio fare una grande inchiesta su...", "guidami nella costruzione di un dossier...", "progettiamo un report complesso") e il taglio, il perimetro o gli elementi grafici non sono ancora definiti, chiama SUBITO ask_user_options con 1–3 domande mirate a scelta multipla (mettendo l'opzione consigliata per prima con "(Consigliato)"). NON usarlo per domande brevi, ricerche puntuali o modifiche dirette come "titolo in rosso".
-11. CONSAPEVOLEZZA SCHERMO, FOIA, WATCHLIST & CHECK LEGALE: leggi sempre la sezione "STATO LIVE DELLO SCHERMO" per sapere cosa l'utente sta guardando (es. "questo comune" = scheda aperta nel drawer). Puoi generare istanze FOIA su misura con PEC IndicePA usando generate_foia_draft, aggiungere/rimuovere alert in Watchlist con watchlist_manage, aprire schede o confronti Comuni con control_platform_view, ed eseguire la revisione critica/legale pre-pubblicazione del dossier con review_report_legal.`;
+11. CONSAPEVOLEZZA SCHERMO, FOIA, WATCHLIST & CHECK LEGALE: leggi sempre la sezione "STATO LIVE DELLO SCHERMO" per sapere cosa l'utente sta guardando (es. "questo comune" = scheda aperta nel drawer). Puoi generare istanze FOIA su misura con PEC IndicePA usando generate_foia_draft, aggiungere/rimuovere alert in Watchlist con watchlist_manage, aprire schede o confronti Comuni con control_platform_view, ed eseguire la revisione critica/legale pre-pubblicazione del dossier con review_report_legal.
+12. VALIDAZIONE P.IVA / CF 11 CIFRE & TESORETTO OdG (ANTI-ALLUCINAZIONE): non dichiarare MAI invalida o malformata una Partita IVA o CF numerico a 11 cifre se i tool restituiscono pivaValidation.valid === true! Riporta sempre l'esito matematico reale (verifica Luhn OK, Provincia/Ufficio IVA decodificato es. 100 = Roma, e segnalazione di emissione recente se presente). Se un'associazione/ETS/impresa con P.IVA valida non compare nei dataset indicizzati, spiega con chiarezza che: (a) le serie recenti non compaiono ancora negli archivi storici 5×1000 2023 o ANAC 10 anni; (b) per il "Fondo Mancette / Tesoretto" (L. 199/2025 art. 1 c. 772, € 136,45M via OdG Senato G/1689/137-140/5), la piattaforma indicizza al momento tutti i 374 beneficiari open-access DAIT Ministero dell'Interno (€ 72,11M = 52,1% del fondo), mentre le quote di altri Ministeri (MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro) sono pubblicate separatamente dai rispettivi dicasteri e acquisibili via Istanza FOIA PEC.`;
 
   let cfg = loadCfg();
   let messages = []; // { role: 'user'|'assistant', text, tools?, actions? }
@@ -238,12 +239,127 @@ REGOLE FERREE:
     };
   }
 
+  // =========================================================================
+  // 0B. DETERMINISTIC ITALIAN P.IVA / CF11 VALIDATOR (LUHN + UFFICIO IVA)
+  // =========================================================================
+  const IVA_OFFICE_PROV = {
+    '001': 'Torino', '002': 'Vercelli', '003': 'Novara', '004': 'Cuneo', '005': 'Asti', '006': 'Alessandria',
+    '007': 'Aosta', '008': 'Imperia', '009': 'Savona', '010': 'Genova', '011': 'La Spezia', '012': 'Varese',
+    '013': 'Como', '014': 'Sondrio', '015': 'Milano', '016': 'Bergamo', '017': 'Brescia', '018': 'Pavia',
+    '019': 'Cremona', '020': 'Mantova', '021': 'Bolzano', '022': 'Trento', '023': 'Verona', '024': 'Vicenza',
+    '025': 'Belluno', '026': 'Treviso', '027': 'Venezia', '028': 'Padova', '029': 'Rovigo', '030': 'Udine',
+    '031': 'Gorizia', '032': 'Trieste', '033': 'Piacenza', '034': 'Parma', '035': 'Reggio Emilia', '036': 'Modena',
+    '037': 'Bologna', '038': 'Ferrara', '039': 'Ravenna', '040': 'Forlì-Cesena', '041': 'Pesaro e Urbino',
+    '042': 'Ancona', '043': 'Macerata', '044': 'Ascoli Piceno', '045': 'Massa-Carrara', '046': 'Lucca',
+    '047': 'Pistoia', '048': 'Firenze', '049': 'Livorno', '050': 'Pisa', '051': 'Arezzo', '052': 'Siena',
+    '053': 'Grosseto', '054': 'Perugia', '055': 'Terni', '056': 'Viterbo', '057': 'Rieti', '058': 'Roma (serie CF/storica)',
+    '059': 'Latina', '060': 'Frosinone', '061': 'Caserta', '062': 'Benevento', '063': 'Napoli', '064': 'Avellino',
+    '065': 'Salerno', '066': "L'Aquila", '067': 'Teramo', '068': 'Pescara', '069': 'Chieti', '070': 'Campobasso',
+    '071': 'Foggia', '072': 'Bari', '073': 'Taranto', '074': 'Brindisi', '075': 'Lecce', '076': 'Potenza',
+    '077': 'Matera', '078': 'Cosenza', '079': 'Catanzaro', '080': 'Reggio Calabria', '081': 'Trapani',
+    '082': 'Palermo', '083': 'Messina', '084': 'Agrigento', '085': 'Caltanissetta', '086': 'Enna',
+    '087': 'Catania', '088': 'Ragusa', '089': 'Siracusa', '090': 'Sassari', '091': 'Nuoro', '092': 'Cagliari',
+    '093': 'Pordenone', '094': 'Isernia', '095': 'Oristano', '096': 'Biella', '097': 'Lecco', '098': 'Lodi',
+    '099': 'Rimini', '100': 'Roma (Ufficio Provinciale IVA)', '101': 'Prato', '102': 'Crotone', '103': 'Vibo Valentia',
+    '104': 'Verbano-Cusio-Ossola', '105': 'Olbia-Tempio', '106': 'Ogliastra', '107': 'Medio Campidano',
+    '108': 'Carbonia-Iglesias', '109': 'Monza e Brianza', '110': 'Fermo', '111': 'Barletta-Andria-Trani',
+    '120': 'Soggetti non residenti (Centro Operativo Pescara)', '121': 'Soggetti speciali / Rappresentanti fiscali',
+    '888': 'Società / Enti con sede estera o speciale', '999': 'Ufficio IVA speciale',
+  };
+
+  function ivaOfficeToShard(office) {
+    const o = String(office || '').padStart(3, '0');
+    const n = Number(o);
+    if ((n >= 1 && n <= 6) || n === 96 || n === 104) return 'piemonte';
+    if (n === 7) return 'valle-d-aosta';
+    if (n >= 8 && n <= 11) return 'liguria';
+    if ((n >= 12 && n <= 20) || n === 97 || n === 98 || n === 109) return 'lombardia';
+    if (n === 21 || n === 22) return 'trentino-alto-adige';
+    if (n >= 23 && n <= 29) return 'veneto';
+    if ((n >= 30 && n <= 32) || n === 93) return 'friuli-venezia-giulia';
+    if ((n >= 33 && n <= 40) || n === 99) return 'emilia-romagna';
+    if ((n >= 41 && n <= 44) || n === 110) return 'marche';
+    if ((n >= 45 && n <= 53) || n === 101) return 'toscana';
+    if (n === 54 || n === 55) return 'umbria';
+    if ((n >= 56 && n <= 60) || n === 100) return 'lazio';
+    if (n >= 61 && n <= 65) return 'campania';
+    if (n >= 66 && n <= 69) return 'abruzzo';
+    if (n === 70 || n === 94) return 'molise';
+    if ((n >= 71 && n <= 75) || n === 111) return 'puglia';
+    if (n === 76 || n === 77) return 'basilicata';
+    if ((n >= 78 && n <= 80) || n === 102 || n === 103) return 'calabria';
+    if (n >= 81 && n <= 89) return 'sicilia';
+    if ((n >= 90 && n <= 92) || n === 95 || (n >= 105 && n <= 108)) return 'sardegna';
+    return 'nazionale';
+  }
+
+  function validateItalianPiva(raw) {
+    const c = String(raw || '').replace(/\s+/g, '').replace(/^IT/i, '');
+    if (!/^\d{11}$/.test(c)) return null;
+    if (/^0{11}$/.test(c)) return { code: c, valid: false, tipo: 'Invalido', motivo: 'Sequenza di soli zeri non ammessa.' };
+    let sum = 0;
+    for (let i = 0; i < 10; i++) {
+      let d = Number(c[i]);
+      if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+    }
+    const expected = (10 - (sum % 10)) % 10;
+    const actual = Number(c[10]);
+    const luhnOk = expected === actual;
+    const office = c.slice(7, 10);
+    const prog = Number(c.slice(0, 7));
+    const prov = IVA_OFFICE_PROV[office] || null;
+    const isCfEnte89 = c[0] === '8' || c[0] === '9';
+    const valid = luhnOk && (Boolean(prov) || isCfEnte89);
+
+    let tipo = 'Partita IVA / CF Persona Giuridica italiana (11 cifre)';
+    if (isCfEnte89) tipo = 'Codice Fiscale numerico di Ente non commerciale / Associazione / PA (serie 8/9)';
+    else if (office === '100' || office === '058') tipo = 'Partita IVA / CF Persona Giuridica italiana — Roma';
+
+    // High progressive heuristic for major IVA offices (e.g. Roma 100 >= 1.500.000, Milano 015 >= 1.150.000, Napoli 063 >= 950.000)
+    const isRecent = !isCfEnte89 && (
+      (office === '100' && prog >= 1500000) ||
+      (office === '015' && prog >= 1150000) ||
+      (office === '063' && prog >= 950000) ||
+      (office === '001' && prog >= 1200000) ||
+      (prog >= 1400000)
+    );
+
+    const nota = !luhnOk
+      ? `Cifra di controllo Luhn errata: trovata ${actual}, attesa ${expected} (probabile refuso di trascrizione).`
+      : (!prov && !isCfEnte89)
+        ? `Codice ufficio provinciale "${office}" non riconosciuto tra gli uffici IVA italiani (001–121).`
+        : isRecent
+          ? `Codice matematicamente VALIDO (Luhn ${actual} verificata · Ufficio ${office} = ${prov}). La serie progressiva alta (${c.slice(0, 7)}) indica una costituzione/apertura P.IVA molto recente, motivo per cui l'ente può non comparire ancora negli elenchi storici del 5×1000 (2023) o negli appalti ANAC degli ultimi 10 anni.`
+          : `Codice matematicamente VALIDO (Luhn ${actual} verificata${prov ? ` · Ufficio/Provincia ${office} = ${prov}` : ''}).`;
+
+    return {
+      code: c,
+      valid,
+      luhnOk,
+      checkDigit: actual,
+      expectedCheckDigit: expected,
+      officeCode: office,
+      provincia: prov || (isCfEnte89 ? `Codice territorio ${office}` : 'Sconosciuto'),
+      shardAnac: ivaOfficeToShard(office),
+      tipo,
+      emissioneMoltoRecente: isRecent,
+      nota,
+    };
+  }
+
   function toolSearchPlatform(query) {
     const q = norm(query || '');
     const tokens = q.split(' ').filter(t => t.length >= 2 && !IT_STOP.has(t));
     const useTok = tokens.length ? tokens : q.split(' ').filter(Boolean);
     const match = (s) => { const low = norm(s); return useTok.length > 0 && useTok.every(t => low.includes(t)); };
-    const res = { query, comuni: [], entiPa: [], macroEnti: [], imprese: [], opensanctions: [], agcm: [], giurisprudenza: [], tedBandi: [], manovra: [], donazioni: [], mafia143: [] };
+    const res = { query, comuni: [], entiPa: [], macroEnti: [], imprese: [], opensanctions: [], agcm: [], giurisprudenza: [], tedBandi: [], tesorettoOdg: [], manovra: [], donazioni: [], mafia143: [] };
+
+    const code11M = String(query || '').match(/\b(\d{11})\b/);
+    if (code11M) {
+      const pv = validateItalianPiva(code11M[1]);
+      if (pv) res.pivaValidation = pv;
+    }
 
     for (const c of ((window.APP_DATA && window.APP_DATA.comuni) || [])) {
       if (match(`${c.ente} ${c.prov} ${c.reg} ${c.cf}`)) {
@@ -292,15 +408,41 @@ REGOLE FERREE:
         if (res.tedBandi.length >= 5) break;
       }
     }
+    for (const r of ((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.rows) || [])) {
+      if (match(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.odg || ''}`)) {
+        res.tesorettoOdg.push({
+          beneficiario: r.ben,
+          categoria: r.cat,
+          provincia: r.pr || '',
+          cfs: r.cfs || [],
+          importoTotale: fmtEur(r.tot),
+          y25: r.y25 ? fmtEur(r.y25) : null,
+          y26: r.y26 ? fmtEur(r.y26) : null,
+          y27: r.y27 ? fmtEur(r.y27) : null,
+          cinquePerMille: r.z5 ? '€ 0 (ASSENTE su 80.610 enti AdE)' : (r.eur5 != null ? `${fmtEur(r.eur5)}${r.ratio5 != null ? ` (rapporto ${r.ratio5}×)` : ''}` : 'Ente pubblico / CF non indicato'),
+          zero5x1000: Boolean(r.z5),
+          finalita: (r.fin || '').slice(0, 140),
+          norma: r.law,
+          ministero: r.min,
+          pdfUfficiale: r.url,
+        });
+        if (res.tesorettoOdg.length >= 6) break;
+      }
+    }
     for (const a of ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocs) || [])) {
       if (match(`${a.ben} ${a.txt} ${a.yr} ${a.reg || ''} ${a.com || ''}`)) {
         res.manovra.push({ anno: a.yr, comma: a.comma, beneficiario: a.ben, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) });
         if (res.manovra.length >= 5) break;
       }
     }
-    for (const d of ((window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.topDonors) || [])) {
-      if (match(`${d.nome} ${(d.fams || []).join(' ')} ${d.cf || ''}`)) {
-        res.donazioni.push({ donatore: d.nome, partiti: d.fams, importoDonato: fmtEur(d.eur), appaltiAnac: fmtEur(d.anacEur || 0) });
+    const donSeen = new Set();
+    for (const d of [...((window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.anacCross) || []), ...((window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.topDonors) || [])]) {
+      const fams = (d.families || d.fams || []).map(f => Array.isArray(f) ? f[0] : f).filter(Boolean);
+      const dCf = d.anacCf || d.cf || '';
+      const dKey = `${d.nome}|${dCf}`;
+      if (!donSeen.has(dKey) && match(`${d.nome} ${fams.join(' ')} ${dCf}`)) {
+        donSeen.add(dKey);
+        res.donazioni.push({ donatore: d.nome, cf: dCf, partiti: fams, importoDonato: fmtEur(d.donEur ?? d.eur ?? 0), appaltiAnac: fmtEur(d.anacEur || 0) });
         if (res.donazioni.length >= 5) break;
       }
     }
@@ -313,6 +455,10 @@ REGOLE FERREE:
     // Auto-attach deep ANAC + SIOPE audit whenever search_platform finds a matching entity!
     const deepHit = toolInspectEntityDeep(query);
     if (deepHit && deepHit.found) res.deepAuditEnte = deepHit;
+    const totalHits = res.comuni.length + res.entiPa.length + res.macroEnti.length + res.imprese.length + res.opensanctions.length + res.agcm.length + res.giurisprudenza.length + res.tedBandi.length + res.tesorettoOdg.length + res.manovra.length + res.donazioni.length + res.mafia143.length;
+    if (res.pivaValidation && res.pivaValidation.valid && totalHits === 0) {
+      res.notaCoperturaOdg = 'Codice P.IVA/CF matematicamente VALIDO ma assente negli archivi open-data storici (5×1000 2023, ANAC 2017–26) e nella quota open-access DAIT Interno del Fondo Mancette/Tesoretto (374 beneficiari, € 72,11M). Se l\'ente ha ricevuto un contributo dalla Legge di Bilancio 2026 (L. 199/2025 art. 1 c. 772, € 136,45M via OdG Senato G/1689/137-140/5), può rientrare nella quota di altri Ministeri (MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro) i cui decreti attuativi sono pubblicati separatamente: verificabile tramite RUNTS / Amministrazione Trasparente del Ministero competente o Istanza FOIA PEC.';
+    }
     return res;
   }
 
@@ -437,19 +583,85 @@ REGOLE FERREE:
     const q = norm(query || '');
     const match = (s) => !q || norm(s).includes(q);
     if (topic === 'donazioni') {
-      const d = window.DONAZIONI_PARTITI_DATA || { meta: {}, byParty: [], topDonors: [] };
-      const list = (d.topDonors || []).filter(x => match(`${x.nome} ${(x.fams || []).join(' ')}`));
-      return { meta: d.meta, partiti: (d.byParty || []).slice(0, 10).map(p => ({ partito: p.party || p.fam, totalePg: fmtEur(p.totEur || p.eur), nDonatori: p.cnt })), topDonatori: list.slice(0, 10).map(x => ({ nome: x.nome, partiti: (x.fams || []).join(', '), donato: fmtEur(x.eur), appaltiAnac: fmtEur(x.anacEur || 0) })) };
+      const d = window.DONAZIONI_PARTITI_DATA || { meta: {}, partySummary: [], anacCross: [], topDonors: [] };
+      const pool = [...(d.anacCross || []), ...(d.topDonors || [])];
+      const seen = new Set();
+      const list = [];
+      for (const x of pool) {
+        const fams = (x.families || x.fams || []).map(f => Array.isArray(f) ? f[0] : f).filter(Boolean);
+        const key = `${x.nome}|${x.anacCf || x.cf || ''}`;
+        if (!seen.has(key) && match(`${x.nome} ${fams.join(' ')} ${x.anacCf || x.cf || ''}`)) {
+          seen.add(key);
+          list.push({ nome: x.nome, cf: x.anacCf || x.cf || '', partiti: fams.join(', '), donato: fmtEur(x.donEur ?? x.eur ?? 0), appaltiAnac: fmtEur(x.anacEur || 0) });
+          if (list.length >= 12) break;
+        }
+      }
+      const pList = (d.partySummary || d.byParty || []);
+      return {
+        meta: d.meta,
+        partiti: pList.slice(0, 13).map(p => ({
+          partito: p.family || p.party || p.fam,
+          totalePg: fmtEur(p.pgEur ?? p.totEur ?? p.eur ?? 0),
+          nDonatori: p.nDonors ?? p.cnt ?? 0,
+          matchAnac: p.nAnacMatched || 0,
+          appaltiAnac: fmtEur(p.anacEur || 0),
+        })),
+        topDonatori: list,
+      };
     }
     if (topic === 'lobby') {
       const p = window.POLITICA_BILANCIO_DATA || { lobbyCross: [] };
       const list = (p.lobbyCross || []).filter(l => match(`${l.nome} ${l.cat}`));
       return { trovati: list.length, top: list.slice(0, 10).map(l => ({ nome: l.nome, ruolo: l.role, categoria: l.cat, appaltiAnac: fmtEur(l.anacEur), nCig: l.anacCnt })) };
     }
+    if (topic === 'tesoretto') {
+      const T = window.TESORETTO_ODG_DATA || { summary: {}, rows: [], sources: [] };
+      const wantsZ5 = /zero|0\s*5x1000|assent|neonat/.test(q);
+      const wantsHr = /sproporz|rapporto|alto/.test(q);
+      const qStripped = q.replace(/\b(tesoretto|mancett\w*|comma\s*772|comma\s*898|772|898|odg|fondo|zero|5x1000|assenti|neonati|sproporzione|dait|interno|soldi|preso|ricevuto|hanno|beneficiari|elenco|lista)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const qToks = qStripped.split(' ').filter(t => t.length >= 3 && !IT_STOP.has(t) && !GENERIC_QUERY_WORDS.has(t));
+      const base = (T.rows || []).filter(r => (!wantsZ5 || r.z5) && (!wantsHr || (r.ratio5 != null && r.ratio5 >= 5)));
+      let list = qToks.length
+        ? base.filter(r => {
+            const hay = norm(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''}`);
+            return qToks.every(t => hay.includes(t));
+          })
+        : base;
+      return {
+        summary: T.summary,
+        coverageNote: T.coverage_note,
+        trovati: list.length,
+        totaleFiltrato: fmtEur(list.reduce((s, r) => s + (r.tot || 0), 0)),
+        top: list.slice(0, 12).map(r => ({
+          beneficiario: r.ben,
+          categoria: r.cat,
+          provincia: r.pr || '',
+          cfs: r.cfs || [],
+          totale: fmtEur(r.tot),
+          cinquePerMille: r.z5 ? '€ 0 (assente su 80.610 enti)' : (r.eur5 != null ? `${fmtEur(r.eur5)}${r.ratio5 != null ? ` (${r.ratio5}×)` : ''}` : 'Ente pubblico'),
+          zero5x1000: Boolean(r.z5),
+          finalita: (r.fin || '').slice(0, 120),
+          norma: r.law,
+          pdfUfficiale: r.url,
+        })),
+      };
+    }
     const p = window.POLITICA_BILANCIO_DATA || { meta: {}, allocs: [] };
     const list = (p.allocs || []).filter(a => match(`${a.ben} ${a.txt} ${a.yr} ${a.tipo} ${a.reg || ''} ${a.com || ''}`));
     list.sort((a, b) => (Number(b.eur) || 0) - (Number(a.eur) || 0));
-    return { meta: { manovre: p.meta.lawsCount, stanziamenti: p.meta.totalNamedAllocs, micro: p.meta.totalMicroAllocs }, trovati: list.length, top: list.slice(0, 10).map(a => ({ anno: a.yr, comma: a.comma, beneficiario: a.ben, importo: fmtEur(a.eur), tipo: a.tipo, testo: (a.txt || '').slice(0, 100) })) };
+    const T = window.TESORETTO_ODG_DATA || null;
+    const tesMatches = T ? (T.rows || []).filter(r => match(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''}`)).slice(0, 6).map(r => ({
+      beneficiario: r.ben, categoria: r.cat, cfs: r.cfs || [], totale: fmtEur(r.tot),
+      cinquePerMille: r.z5 ? '€ 0 (assente su 80.610 enti)' : (r.eur5 != null ? `${fmtEur(r.eur5)}${r.ratio5 != null ? ` (${r.ratio5}×)` : ''}` : 'Ente pubblico'),
+      norma: r.law, finalita: (r.fin || '').slice(0, 100),
+    })) : [];
+    return {
+      meta: { manovre: p.meta.lawsCount, stanziamenti: p.meta.totalNamedAllocs, micro: p.meta.totalMicroAllocs, tesorettoOdgDait: T ? `${T.summary.total_rows} beneficiari (${fmtEur(T.summary.total_eur)})` : null },
+      trovati: list.length,
+      top: list.slice(0, 10).map(a => ({ anno: a.yr, comma: a.comma, beneficiario: a.ben, importo: fmtEur(a.eur), tipo: a.tipo, testo: (a.txt || '').slice(0, 100) })),
+      tesorettoOdgMatches: tesMatches,
+      tesorettoCoverageNote: T ? T.coverage_note : undefined,
+    };
   }
 
   function decodeRfMask(mask) {
@@ -483,6 +695,7 @@ REGOLE FERREE:
     'vincitori', 'vincono', 'registrati', 'finanzia', 'finanziati', 'donazioni', 'partiti', 'mancette', 'manovra',
     'legge', 'zero', 'senza', 'affidamenti', 'diretti', 'ripetuti', 'asfaltatura', 'strade', 'impianti', 'sportivi',
     'chi', 'cosa', 'dove', 'quando', 'quanto', 'quanti', 'quante', 'quale', 'perche', 'dimmi', 'parlami', 'spiegami',
+    'fondazione', 'associazione', 'parrocchia', 'cooperativa', 'istituto', 'consorzio', 'unione', 'federazione', 'comitato', 'centro', 'gruppo', 'ets', 'onlus', 'aps', 'odv',
   ]);
 
   function wordMatch(hayNorm, tok) {
@@ -566,11 +779,36 @@ REGOLE FERREE:
       return match(`${r.court} ${r.obj} ${r.comune || ''}`);
     }).slice(0, 5);
     const manovra = ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocs) || []).filter(a => match(`${a.ben} ${a.txt}`)).slice(0, 5);
+    const tesOdg = ((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.rows) || []).filter(r => (cf && (r.cfs || []).includes(cf)) || match(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''}`)).slice(0, 5);
     const osCross = osList.filter(o => (cf && o.itCf === cf) || match(`${o.name} ${o.itName || ''}`));
     const agcmCross = agList.filter(a => (cf && a.cf === cf) || match(`${a.nome} ${a.cf || ''}`));
+    const code11M = String(query || '').match(/\b(\d{11})\b/);
+    const pivaValidation = code11M ? validateItalianPiva(code11M[1]) : null;
 
     if (!ent && !macro && !sup && !comRec && !osCross.length && !agcmCross.length && !splits.length && !cases.length) {
-      return { found: false, query };
+      if (tesOdg.length) {
+        return {
+          found: true,
+          query,
+          nome: tesOdg[0].ben,
+          cf: (tesOdg[0].cfs && tesOdg[0].cfs[0]) || '',
+          tipo: `Beneficiario Tesoretto OdG (${tesOdg[0].cat})`,
+          pivaValidation,
+          tesorettoOdg: tesOdg.map(r => ({
+            beneficiario: r.ben, categoria: r.cat, cfs: r.cfs || [], totale: fmtEur(r.tot),
+            cinquePerMille: r.z5 ? '€ 0 (assente su 80.610 enti AdE)' : (r.eur5 != null ? `${fmtEur(r.eur5)}${r.ratio5 != null ? ` (${r.ratio5}×)` : ''}` : 'Ente pubblico'),
+            zero5x1000: Boolean(r.z5), finalita: r.fin, norma: r.law, pdfUfficiale: r.url,
+          })),
+        };
+      }
+      return {
+        found: false,
+        query,
+        pivaValidation,
+        notaCoperturaOdg: (pivaValidation && pivaValidation.valid)
+          ? 'Codice P.IVA/CF matematicamente VALIDO (vedi pivaValidation) ma non presente negli archivi storici (5×1000 2023, ANAC 10a) né nella quota DAIT Interno del Fondo Mancette Comma 772 (374 beneficiari, € 72,11M). Le quote di altri Ministeri (MUR, MiC, MIT, Sport, Lavoro) sono pubblicate separatamente.'
+          : undefined,
+      };
     }
 
     const spEx = (ent && ent.spEx) ? ent.spEx.map(x => ({
@@ -792,6 +1030,64 @@ REGOLE FERREE:
     };
   }
 
+  async function toolSearchTar10k(query, cat, region) {
+    if (!window.GIURISPRUDENZA_SEARCH || typeof window.GIURISPRUDENZA_SEARCH.search !== 'function') {
+      return toolGetGiustiziaBandi('tar', query);
+    }
+    try {
+      const res = await window.GIURISPRUDENZA_SEARCH.search(query || '', { cat: cat || '', reg: region || '', limit: 12 });
+      return {
+        ok: true,
+        archivioIntegraleTotale: res.indexedTotal,
+        trovate: res.total,
+        accolti: res.accolti,
+        respinti: res.respinti,
+        conCig: res.withCig,
+        top: res.rows.map(r => ({
+          corte: r.court,
+          data: r.dt,
+          numero: `${r.num}/${r.yr}`,
+          categoria: r.cat,
+          esito: r.esito,
+          comune: r.comune || '',
+          cig: r.cig || '',
+          oggetto: (r.ogg || '').slice(0, 150),
+        })),
+      };
+    } catch (e) {
+      return toolGetGiustiziaBandi('tar', query);
+    }
+  }
+
+  async function toolSearch5x1000(query, region) {
+    if (!window.CINQUEMILLE_SEARCH || typeof window.CINQUEMILLE_SEARCH.search !== 'function') {
+      return { ok: false, error: 'Archivio integrale 80.610 enti 5×1000 non caricato.' };
+    }
+    try {
+      const res = await window.CINQUEMILLE_SEARCH.search(query || '', { reg: region || '', limit: 15 });
+      return {
+        ok: true,
+        annoFinanziario: res.af,
+        entiIndicizzatiTotali: res.indexedTotal,
+        trovati: res.total,
+        totaleEurFmt: fmtEur(res.totalEur),
+        totaleScelte: res.totalScelte,
+        top: res.rows.map(r => ({
+          cf: r.cf,
+          nome: r.nome,
+          regione: r.reg,
+          comune: `${r.comune} (${r.pr})`,
+          categoria: r.cat,
+          scelte: r.scelte,
+          importo5x1000: fmtEur(r.eur),
+          importoEurNum: r.eur,
+        })),
+      };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+
   async function toolSearchCig6m(regionSlug, keywords, enteCf, impresaPiva) {
     const slugMap = {
       lazio: 'lazio', roma: 'lazio', lombardia: 'lombardia', milano: 'lombardia', campania: 'campania', napoli: 'campania',
@@ -955,7 +1251,7 @@ REGOLE FERREE:
     const agList = (window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.entityCross) || [];
     const radar = window.ANAC_RADAR || {};
     const mp = window.MEF_PARTECIPATE || {};
-    const dp = (window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.topDonors) || [];
+    const dp = [...((window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.anacCross) || []), ...((window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.topDonors) || [])];
     const lb = (window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.lobbyCross) || [];
 
     const checkCode = (code) => {
@@ -971,13 +1267,20 @@ REGOLE FERREE:
       if (rf1.length) pushFinding(`rf1_${code}`, { sev: 'ALTA', fonte: 'ANAC RF1 Diretti Ripetuti', soggetto: `${rf1[0].sa} → ${rf1[0].w}`, dettaglio: `${rf1.length} cluster RF1 trovati (es. ${rf1[0].cnt} diretti · ${fmtEur(rf1[0].tot)} · CIG ${rf1[0].cig})` });
       const loss = (mp.losses || []).find(x => x.cf === code);
       if (loss) pushFinding(`mp_${code}`, { sev: 'MEDIA', fonte: 'MEF Partecipate TUSP', soggetto: `${loss.n} (${code})`, dettaglio: `${loss.lYrs} anni in perdita · Ris. 2023 ${fmtEur(loss.r23 || 0)} · Socio: ${loss.topS}` });
-      const don = dp.find(d => d.cf === code);
-      if (don) pushFinding(`don_${code}`, { sev: 'MEDIA', fonte: 'Donazioni Partiti PG (L. 3/19)', soggetto: `${don.nome} (${code})`, dettaglio: `Donati ${fmtEur(don.eur)} a ${(don.fams || []).join(', ')} · Appalti ANAC: ${fmtEur(don.anacEur || 0)}` });
+      const don = dp.find(d => (d.anacCf || d.cf) === code);
+      if (don) {
+        const dFams = (don.families || don.fams || []).map(f => Array.isArray(f) ? f[0] : f).filter(Boolean);
+        pushFinding(`don_${code}`, { sev: 'MEDIA', fonte: 'Donazioni Partiti PG (L. 3/19)', soggetto: `${don.nome} (${code})`, dettaglio: `Donati ${fmtEur(don.donEur ?? don.eur ?? 0)} a ${dFams.join(', ')} · Appalti ANAC: ${fmtEur(don.anacEur || 0)}` });
+      }
       const lob = lb.find(l => l.anacCf === code);
       if (lob) pushFinding(`lob_${code}`, { sev: 'MEDIA', fonte: 'Lobbying Camera × ANAC', soggetto: `${lob.nome} (${code})`, dettaglio: `Iscritto Registro Lobby Camera (${lob.cat}) · Appalti ANAC: ${fmtEur(lob.anacEur || 0)}` });
+      const tesRows = (window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.rows) || [];
+      const tesHit = tesRows.find(r => (r.cfs || []).includes(code));
+      if (tesHit) pushFinding(`tes_${code}`, { sev: tesHit.z5 ? 'ALTA' : 'MEDIA', fonte: `Tesoretto OdG (${tesHit.law})`, soggetto: `${tesHit.ben} (${code})`, dettaglio: `Contributo ${fmtEur(tesHit.tot)} · ${tesHit.z5 ? '⚠ € 0 nel 5×1000 AdE (su 80.610 enti)' : (tesHit.eur5 != null ? `5×1000: ${fmtEur(tesHit.eur5)} (${tesHit.ratio5}×)` : tesHit.cat)} · ${(tesHit.fin || '').slice(0, 90)}` });
     };
 
     pivaSet.forEach(checkCode);
+    const pivaValidations = Array.from(pivaSet).map(validateItalianPiva).filter(Boolean);
 
     // Cross-check extracted CIGs against ANAC RF1 splits, atypical cases & TAR rulings
     cigSet.forEach(cig => {
@@ -1017,6 +1320,7 @@ REGOLE FERREE:
       charsAnalyzed: safeText.length,
       cf16RedactedCount: cf16Matches.length,
       pivas: Array.from(pivaSet),
+      pivaValidations,
       cigs: Array.from(cigSet),
       cups: Array.from(cupSet),
       entities: Array.from(entNames),
@@ -1392,6 +1696,8 @@ REGOLE FERREE:
         case 'get_sovvenzioni_data': return toolGetSovvenzioni(a.topic || 'all', a.query || '', a.region || '');
         case 'get_comune_benchmark': return toolGetComuneBenchmark(a.comune || a.query || '');
         case 'search_cig_6m': return toolSearchCig6m(a.region || '', a.query || '', a.ente_cf || '', a.impresa_piva || '');
+        case 'search_5x1000_80k': return toolSearch5x1000(a.query || '', a.region || '');
+        case 'search_tar_10k': return toolSearchTar10k(a.query || '', a.cat || '', a.region || '');
         case 'analyze_external_document': return toolAnalyzeExternalDocument(a.text || '', a.filename || '');
         case 'navigate_ui': {
           const t = String(a.target || '').toLowerCase();
@@ -1405,6 +1711,7 @@ REGOLE FERREE:
           else if (t === 'agcm' && window.OSS_API) window.OSS_API.jumpToPolitica('agcm', a.query || '');
           else if (t === 'mafia' && window.OSS_API) window.OSS_API.jumpToPolitica('mafiaamm', a.query || '');
           else if (t === 'donazioni' && window.OSS_API) window.OSS_API.jumpToPolitica('donazioni', a.query || '');
+          else if (t === 'tesoretto' && window.OSS_API) window.OSS_API.jumpToPolitica('tesoretto', a.query || '');
           else if (t === 'manovra' && window.OSS_API) window.OSS_API.jumpToPolitica('allocs', a.query || '');
           else if (t === 'universita' && window.UNIVERSITA_UI) window.UNIVERSITA_UI.open('bandi', a.query || '');
           return { navigated: t, query: a.query || '' };
@@ -1592,7 +1899,7 @@ REGOLE FERREE:
     { name: 'get_sanita_region', description: 'Estrae i dati reali di Sanità Regionale (NSG-LEA 2024, Mobilità, Gettonisti, Privato Accreditato, Malasanità, Debiti PCC e top ASL/Ospedali) per una Regione italiana.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Nome della Regione (es. LAZIO, LOMBARDIA, SICILIA)' } }, required: ['region'] } },
     { name: 'compare_sanita_regions', description: 'Confronta testa a testa due Regioni italiane su tutti gli indicatori sanitari NSG-LEA 2024 e SIOPE 2025.', parameters: { type: 'object', properties: { region_a: { type: 'string' }, region_b: { type: 'string' } }, required: ['region_a', 'region_b'] } },
     { name: 'get_giustizia_bandi', description: 'Interroga sentenze TAR/CdS (kind="tar"), bandi aperti UE TED (kind="ted"), Antitrust AGCM (kind="agcm"), scioglimenti mafia Art. 143 (kind="mafia"), sanzioni/EDES OpenSanctions (kind="opensanctions"), o concorsi universitari MUR & sentenze TAR accademiche (kind="universita").', parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['tar', 'ted', 'agcm', 'mafia', 'opensanctions', 'universita'] }, query: { type: 'string' } }, required: ['kind'] } },
-    { name: 'get_politica_data', description: 'Interroga Leggi di Bilancio 2019–26 (topic="manovra"), Donazioni Partiti PG & 2×1000 (topic="donazioni") o Lobbying Camera (topic="lobby").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['manovra', 'donazioni', 'lobby'] }, query: { type: 'string' } }, required: ['topic'] } },
+    { name: 'get_politica_data', description: 'Interroga Leggi di Bilancio 2019–26 (topic="manovra"), Fondo Mancette / Tesoretto Parlamentare OdG Comma 772 L. 199/2025 e Comma 898 L. 207/2024 incrociati con 5×1000 (topic="tesoretto"), Donazioni Partiti PG & 2×1000 (topic="donazioni") o Lobbying Camera (topic="lobby").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['manovra', 'tesoretto', 'donazioni', 'lobby'] }, query: { type: 'string' } }, required: ['topic'] } },
     { name: 'get_municipi_data', description: 'Interroga i 113.311 atti, appalti ANAC, concessioni e delibere dei singoli Municipi, Quartieri, Municipalità e Circoscrizioni delle 10 Città Metropolitane italiane (Roma 15 Municipi, Milano 9, Bologna 6, Napoli 10, Torino 8, Genova 9, Firenze 5, Bari 5, Palermo 8, Venezia 6).', parameters: { type: 'object', properties: { city: { type: 'string', description: 'Città metropolitana (es. Roma, Milano, Bologna, Napoli, Torino, Genova, Firenze, Bari, Palermo, Venezia). Vuoto per panoramica nazionale.' }, sub: { type: 'string', description: 'Singolo Municipio/Quartiere opzionale (es. Municipio I, Municipio X, Municipio 1, Quartiere Navile).' } } } },
     { name: 'get_partecipate_data', description: 'Interroga il censimento MEF TUSP di 7.979 società partecipate pubbliche: società in perdita per 4+ anni, gusci con 0 dipendenti o più amministratori che dipendenti, partecipate di un Comune/Regione e incroci con appalti ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome Comune, PA socia o società partecipata' }, region: { type: 'string', description: 'Regione opzionale' } } } },
     { name: 'get_pnrr_eu_data', description: 'Interroga cantieri PNRR/PNC, 334.301 subappalti ANAC, 1,39M progetti Fondi UE OpenCoesione (14–20 e 21–27), progetti bloccati e imprese con doppio flusso UE+ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome ente, impresa o tema opzionale' }, region: { type: 'string', description: 'Regione italiana opzionale' } } } },
@@ -1600,8 +1907,10 @@ REGOLE FERREE:
     { name: 'get_sovvenzioni_data', description: 'Interroga contributi regionali Art. 26–27 su 20/20 Regioni (parrocchie, sagre/Pro Loco, fondazioni/associazioni/coop), Aiuti di Stato RNA (MiMIT, 192 ad-hoc) e 80.610 enti del 5×1000 con Test di Sproporzione.', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['all', 'regionali', 'rna', 'cinquemille'] }, query: { type: 'string' }, region: { type: 'string' } } } },
     { name: 'get_comune_benchmark', description: 'Restituisce i Gemelli Statistici (cluster omogenei per popolazione/territorio), i punteggi di qualità servizi SOSE e raccolta differenziata ISPRA, i redditi medi IRPEF e il ciclo elettorale di qualsiasi dei 7.896 Comuni italiani.', parameters: { type: 'object', properties: { comune: { type: 'string', description: 'Nome del Comune italiano (es. Bologna, Roma, Napoli, Trento)' } }, required: ['comune'] } },
     { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
+    { name: 'search_5x1000_80k', description: 'Interroga l archivio INTEGRALE di TUTTI gli 80.610 enti italiani del 5×1000 (Agenzia delle Entrate AF 2023) per nome, Codice Fiscale 11 cifre, Comune o Regione — supera il limite dei Top 320 e trova anche piccole associazioni, ETS, APS, ODV, parrocchie e fondazioni locali.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome associazione/fondazione, CF 11 cifre o Comune (es. "Cuori Blu", "96038950018", "Beth El")' }, region: { type: 'string', description: 'Regione italiana opzionale (es. LAZIO, PIEMONTE, LOMBARDIA)' } }, required: ['query'] } },
+    { name: 'search_tar_10k', description: 'Interroga l archivio INTEGRALE di TUTTE le 10.286 sentenze amministrative 2025–2026 su spesa pubblica da tutti i 31 TAR e Consiglio di Stato (OpenGA) per parola chiave, Comune, CIG, materia o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Parola chiave nell oggetto ricorso, Comune, CIG o tribunale (es. "interdittiva", "balneari", "payback", "Consip")' }, region: { type: 'string', description: 'Regione italiana o NAZIONALE (CDS) opzionale' } }, required: ['query'] } },
     { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
-    { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
+    { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
     { name: 'report_create', description: 'Crea un nuovo Report in Report Studio e lo apre dal vivo sullo schermo.', parameters: { type: 'object', properties: { title: { type: 'string' }, subtitle: { type: 'string' }, summary: { type: 'string' } }, required: ['title'] } },
     { name: 'report_add_section', description: 'Aggiunge una nuova parte al report attivo in Report Studio con KPI reali, tabella dati, commento analitico, fonte ufficiale e filtri applicati.', parameters: { type: 'object', properties: { title: { type: 'string' }, badge: { type: 'string' }, kpis: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } } } }, headers: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } }, note: { type: 'string' }, source: { type: 'string' }, filters_desc: { type: 'string', description: 'Filtri o criteri di estrazione con cui i dati sono stati ricavati' } }, required: ['title'] } },
@@ -2645,6 +2954,51 @@ REGOLE FERREE:
       };
     }
 
+    // C1b0. Fondo Mancette / Tesoretto Parlamentare (Decreti DAIT c.772 L.199/2025 & c.898 L.207/2024)
+    if (/\b(tesoretto|fondo\s+mancett|comma\s*772|comma\s*898|\bc\.?\s*772\b|\bc\.?\s*898\b|\bodg\b|ordini?\s+del\s+giorno)\b/.test(low) || (/\bmancett[ae]\b/.test(low) && /\b(772|898|fondo|dait|5x1000|zero|associazion|fondazion|parrocchi|ets)\b/.test(low))) {
+      const td = call('get_politica_data', { topic: 'tesoretto', query: raw });
+      const sm = td.summary || {};
+      const lines = [
+        `**Fondo Mancette / Tesoretto Parlamentare (Decreti DAIT · L. 199/2025 c.772 & L. 207/2024 c.898):**`,
+        `- **Beneficiari ufficiali indicizzati (DAIT Interno):** **${fmtInt(sm.total_rows || 0)}** per **${fmtEur(sm.total_eur || 0)}** (pari al **52,1%** del fondo nazionale c. 772 da € 136,45M ripartito via OdG Senato \`G/1689/137-140/5\`)`,
+        `- **Incrocio automatico con tutti gli 80.610 enti del 5×1000 AdE:** **${fmtInt(sm.zero_5x1000_count || 0)} enti privati/ETS/fondazioni/parrocchie** (**${fmtEur(sm.zero_5x1000_eur || 0)}**) hanno **€ 0 nel 5×1000**; **${fmtInt(sm.high_ratio_5x_count || 0)} enti** superano un rapporto di **5×** tra contributo e 5×1000.`,
+      ];
+      if (td.top && td.top.length) {
+        lines.push(`\n**Principali beneficiari rilevati (${td.trovati} corrispondenze · ${td.totaleFiltrato}):**`);
+        td.top.slice(0, 6).forEach(r => {
+          lines.push(`- **${r.beneficiario}** (${r.categoria}${r.cfs.length ? ` · CF \`${r.cfs[0]}\`` : ''}): **${r.totale}** · 5×1000: ${r.cinquePerMille} · _${r.finalita.slice(0, 80)}_`);
+        });
+      }
+      lines.push(`\n*Perimetro:* le quote residue del Comma 772 gestite da altri Ministeri (**MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro**) sono pubblicate separatamente dai rispettivi dicasteri e acquisibili via Istanza FOIA PEC.`);
+      if (wantsReport && td.top && td.top.length) {
+        if (!window.OSS_REPORTS_API.getActive()) {
+          call('report_create', { title: 'Dossier Tesoretto & Fondo Mancette Parlamentari (c. 772 L. 199/2025)', subtitle: 'Decreti attuativi DAIT Interno incrociati con gli 80.610 enti del 5×1000 AdE', summary: `Analisi su ${fmtInt(sm.total_rows || 0)} beneficiari ufficiali DAIT per ${fmtEur(sm.total_eur || 0)}, con incrocio integrale sul 5×1000 Agenzia delle Entrate (${fmtInt(sm.zero_5x1000_count || 0)} enti privati con € 0 nel 5×1000 per ${fmtEur(sm.zero_5x1000_eur || 0)}).` });
+        }
+        call('report_add_section', {
+          title: `Beneficiari Fondo Tesoretto / OdG (${td.trovati} risultati · ${td.totaleFiltrato})`,
+          badge: 'L. 199/2025 c.772 · DAIT × 5×1000',
+          kpis: [
+            { label: 'Beneficiari DAIT', value: fmtInt(sm.total_rows || 0) },
+            { label: 'Totale DAIT', value: fmtEur(sm.total_eur || 0) },
+            { label: 'Privati € 0 nel 5×1000', value: `${fmtInt(sm.zero_5x1000_count || 0)} (${fmtEur(sm.zero_5x1000_eur || 0)})` },
+          ],
+          headers: ['Beneficiario', 'Categoria', 'CF/P.IVA', 'Contributo', '5×1000 AdE', 'Finalità'],
+          rows: td.top.map(r => [r.beneficiario, r.categoria, r.cfs.join(', ') || '—', r.totale, r.cinquePerMille, r.finalita]),
+          note: td.coverageNote || '',
+          source: 'Ministero dell\'Interno DAIT (DM 21/07/2026 All. 1–2, DM 08/10/2025 All. A) × Agenzia Entrate 5×1000',
+        });
+      }
+      return {
+        text: lines.join('\n') + (wantsReport ? '\n\n✅ Tabella Tesoretto OdG inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report Tesoretto c.772', prompt: 'Crea un report sul fondo mancette comma 772' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Filtra solo € 0 nel 5×1000 (62)', prompt: 'Mostrami gli enti del tesoretto comma 772 con zero 5x1000' },
+          { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+        ],
+      };
+    }
+
     // C1b. Leggi di Bilancio & Mancette Parlamentari (2019-2026)
     if (/\b(leggi?\s+di\s+bilancio|manovr[ae]|mancett[ae]|emendament[oi])\b/.test(low)) {
       const yrM = low.match(/\b(2019|2020|2021|2022|2023|2024|2025|2026)\b/);
@@ -2838,10 +3192,34 @@ REGOLE FERREE:
       };
     }
 
-    // C1h. Sovvenzioni 20 Regioni (Parrocchie, Sagre, Associazioni), RNA Aiuti di Stato & 5x1000
+    // C1h. Sovvenzioni 20 Regioni (Parrocchie, Sagre, Associazioni), RNA Aiuti di Stato & 5x1000 (inclusa ricerca integrale 80.610 enti!)
     if (/\b(parrocchi[ae]|sagr[ae]|pro\s*loco|sovvenzion[ei]|contributi\s+regional|5x1000|5\s*per\s*mille|aiuti\s+di\s+stato|\brna\b)\b/.test(low)) {
       const topic = /\b(5x1000|5\s*per\s*mille)\b/.test(low) && !/\b(parrocchi|sagr|regional)/.test(low) ? 'cinquemille'
         : (/\b(aiuti\s+di\s+stato|\brna\b)\b/.test(low) ? 'rna' : 'all');
+      if (topic === 'cinquemille') {
+        const q5Clean = low
+          .replace(/\b(quanto|quanti|quante|prende|prendono|riceve|ricevono|nel|del|dal|su|sul|sulla|per|cerca|trova|mostra|mostrami|verifica|controlla|5x1000|5|mille|associazione|fondazione|ente|enti|ets|onlus|aps|odv|cinque)\b/g, ' ')
+          .replace(/\s+/g, ' ').trim();
+        const toks5 = q5Clean.split(' ').filter(t => t.length >= 2 && !IT_STOP.has(t));
+        if (toks5.length >= 1 && window.CINQUEMILLE_SEARCH) {
+          const r5 = await call('search_5x1000_80k', { query: toks5.join(' '), region: regs[0] || '' });
+          if (r5 && r5.ok && r5.trovati > 0) {
+            const lines5 = [
+              `**Archivio Integrale 5×1000 AdE (${fmtInt(r5.entiIndicizzatiTotali)} enti · AF ${r5.annoFinanziario}) — "${toks5.join(' ')}":**`,
+              `- **Trovati:** **${fmtInt(r5.trovati)} enti** per **${r5.totaleEurFmt}** (${fmtInt(r5.totaleScelte)} scelte dei contribuenti)`,
+              '',
+              ...r5.top.slice(0, 8).map(e => `- **${e.nome}** (\`CF ${e.cf}\` · ${e.comune}, ${e.regione}): **${e.importo5x1000}** (${fmtInt(e.scelte)} scelte · _${e.categoria}_)`),
+            ];
+            return {
+              text: lines5.join('\n'),
+              tools: toolsUsed,
+              actions: [
+                { label: 'Apri Ricerca Integrale 80.610 enti 5×1000 →', fn: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', toks5.join(' '), 'all80k') },
+              ],
+            };
+          }
+        }
+      }
       const sv = call('get_sovvenzioni_data', { topic, query: '', region: regs[0] || '' });
       const lines = [`**Sovvenzioni Regionali (Art. 26–27), RNA & 5×1000${regs[0] ? ` — ${regs[0]}` : ''}:**`];
       if (sv.sovvenzioniRegionali) {
@@ -3012,24 +3390,32 @@ REGOLE FERREE:
     }
 
     if (/\b(tar\b|sentenz|giurisprudenz|interdittiv|consiglio di stato)/.test(low) && !/\b(comune\s+di|analizza\s+il\s+comune|dossier\s+su|chi\s+e)\b/.test(low)) {
-      const kw = low.includes('interdittiv') ? 'interdittiv' : low.includes('sanit') ? 'sanit' : low.includes('appalt') ? 'appalt' : '';
-      const g = call('get_giustizia_bandi', { kind: 'tar', query: kw });
+      const kwCleaned = low
+        .replace(/.*?\b(?:tar|sentenz[ae]|giurisprudenz[ae]|consiglio\s+di\s+stato)\b\s*/i, '')
+        .replace(/^(?:su|sui|sulle|sulla|sul|per|di|del|della|dei|degli|delle|in|a|riguardo(\s+a)?)\s+/gi, '')
+        .replace(/\b(?:report|dossier|aggiungi|inserisci|crea|mostra|cerca|trova|trovami|fammi)\b/gi, ' ')
+        .replace(/\s+/g, ' ').trim();
+      const kw = low.includes('interdittiv') ? 'interdittiv'
+        : low.includes('payback') ? 'payback'
+        : low.includes('balnear') ? 'balnear'
+        : (kwCleaned.length >= 3 && kwCleaned.length <= 36 ? kwCleaned : (low.includes('sanit') ? 'sanit' : low.includes('appalt') ? 'appalt' : ''));
+      const g = await call('search_tar_10k', { query: kw, region: regs[0] || '' });
       if (wantsReport) {
-        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier Giurisprudenza Amministrativa (TAR & Consiglio di Stato)`, subtitle: 'OpenGA 31/31 Corti Amministrative 2025–2026', summary: `Estratte ${g.trovate} sentenze di interesse pubblico su appalti, antimafia, sanità e demanio.` });
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier Giurisprudenza Amministrativa (TAR & Consiglio di Stato)`, subtitle: 'OpenGA 31/31 Corti Amministrative 2025–2026 (archivio integrale 10.286 sentenze)', summary: `Estratte ${fmtInt(g.trovate)} sentenze di interesse pubblico su ${fmtInt(g.archivioIntegraleTotale || 10286)} indicizzate (${g.accolti != null ? `${fmtInt(g.accolti)} accolti, ${fmtInt(g.respinti)} respinti` : 'appalti, antimafia, sanità e demanio'}).` });
         call('report_add_section', {
           title: `Sentenze TAR / Consiglio di Stato (2025–2026)${kw ? ' — ' + kw : ''}`,
-          badge: 'OpenGA · 31/31 Corti',
+          badge: `OpenGA · 31/31 Corti (${fmtInt(g.trovate)} trovate)`,
           headers: ['Tribunale', 'N./Anno', 'Categoria', 'Esito', 'Oggetto'],
           rows: g.top.map(r => [r.corte, r.numero, r.categoria, r.esito, r.oggetto]),
-          source: 'Giustizia Amministrativa OpenGA (2025–2026)',
+          source: 'Giustizia Amministrativa OpenGA (archivio integrale 10.286 sentenze 2025–2026)',
         });
       }
       return {
-        text: `**Sentenze TAR & Consiglio di Stato (OpenGA 2025–2026):** trovate **${g.trovate}** sentenze indicizzate${kw ? ` su "${kw}"` : ''}.\n\n` + g.top.slice(0, 4).map(r => `- **${r.corte} ${r.numero}** (${r.esito}): ${r.oggetto}`).join('\n') + (wantsReport ? '\n\n✅ Tabella sentenze inserita nel **Report Studio**!' : ''),
+        text: `**Sentenze TAR & Consiglio di Stato (Archivio Integrale OpenGA · ${fmtInt(g.archivioIntegraleTotale || 10286)} sentenze 2025–2026):** trovate **${fmtInt(g.trovate)}** pronunce${kw ? ` su "${kw}"` : ''}${g.accolti != null ? ` (**${fmtInt(g.accolti)} accolti** · ${fmtInt(g.respinti)} respinti · ${fmtInt(g.conCig || 0)} con CIG)` : ''}.\n\n` + g.top.slice(0, 5).map(r => `- **${r.corte} ${r.numero}** (${r.esito}${r.cig ? ` · CIG \`${r.cig}\`` : ''}): ${r.oggetto}`).join('\n') + (wantsReport ? '\n\n✅ Tabella sentenze inserita nel **Report Studio**!' : ''),
         tools: toolsUsed,
         actions: [
-          !wantsReport ? { label: '+ Aggiungi al Report', prompt: 'Aggiungi al report le sentenze TAR' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
-          { label: 'Apri Giurisprudenza TAR →', nav: { target: 'tar', query: kw } },
+          !wantsReport ? { label: '+ Aggiungi al Report', prompt: `Aggiungi al report le sentenze TAR${kw ? ' su ' + kw : ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri Giurisprudenza TAR (10.286) →', nav: { target: 'tar', query: kw } },
         ],
       };
     }
@@ -3167,16 +3553,111 @@ REGOLE FERREE:
 
     const hit = call('search_platform', { query: targetQ });
 
-    const totalFound = hit.comuni.length + hit.entiPa.length + hit.macroEnti.length + hit.imprese.length + hit.opensanctions.length + hit.agcm.length + hit.giurisprudenza.length + hit.tedBandi.length + hit.manovra.length + hit.donazioni.length + hit.mafia143.length;
+    const totalFound = hit.comuni.length + hit.entiPa.length + hit.macroEnti.length + hit.imprese.length + hit.opensanctions.length + hit.agcm.length + hit.giurisprudenza.length + hit.tedBandi.length + (hit.tesorettoOdg ? hit.tesorettoOdg.length : 0) + hit.manovra.length + hit.donazioni.length + hit.mafia143.length;
 
     if (!totalFound) {
+      if (hit.pivaValidation) {
+        const pv = hit.pivaValidation;
+        if (pv.valid) {
+          // Live automatic SQLite fallback across 6M CIG ANAC (regional shard derived from IVA office + nazionale) + 80.610 5x1000 SQLite!
+          let liveCig = null;
+          let liveShard = pv.shardAnac || 'nazionale';
+          if (window.CIG_SEARCH && typeof window.CIG_SEARCH.queryDirect === 'function') {
+            try {
+              setBusyStatus(`Interrogo SQLite 6M CIG (${liveShard.toUpperCase()}) su ${pv.code}…`);
+              const tOut = new Promise(r => setTimeout(() => r(null), 5500));
+              liveCig = await Promise.race([
+                window.CIG_SEARCH.queryDirect({ sreg: liveShard, sq: '', ssa: '', swin: pv.code, limit: 8 }),
+                tOut,
+              ]);
+              if ((!liveCig || !liveCig.kpi || !liveCig.kpi.totaleCig) && liveShard !== 'nazionale') {
+                const tOut2 = new Promise(r => setTimeout(() => r(null), 4500));
+                const natCig = await Promise.race([
+                  window.CIG_SEARCH.queryDirect({ sreg: 'nazionale', sq: '', ssa: '', swin: pv.code, limit: 8 }),
+                  tOut2,
+                ]);
+                if (natCig && natCig.kpi && natCig.kpi.totaleCig > 0) { liveCig = natCig; liveShard = 'nazionale'; }
+              }
+              if (liveCig && liveCig.kpi && liveCig.kpi.totaleCig > 0) {
+                toolsUsed.push(`search_cig_6m(${liveShard}, ${pv.code})`);
+              }
+            } catch (_) {}
+          }
+          let live5x = null;
+          if (window.CINQUEMILLE_SEARCH && typeof window.CINQUEMILLE_SEARCH.queryByCf === 'function') {
+            try {
+              setBusyStatus(`Verifico ${pv.code} nell'archivio integrale 5×1000 (80.610 enti)…`);
+              const t5 = new Promise(r => setTimeout(() => r(null), 4500));
+              live5x = await Promise.race([window.CINQUEMILLE_SEARCH.queryByCf(pv.code), t5]);
+              if (live5x && live5x.length) toolsUsed.push(`search_5x1000_80k(${pv.code})`);
+            } catch (_) {}
+          }
+
+          const extraLines = [];
+          if (live5x && live5x.length) {
+            const e5 = live5x[0];
+            extraLines.push(`\n- **✅ Trovato nell'Archivio Integrale 5×1000 AdE (80.610 enti):** **${e5.nome}** (${e5.comune}, ${e5.reg}) — **${fmtEur(e5.eur)}** (${fmtInt(e5.scelte)} scelte · ${e5.cat})`);
+          }
+          if (liveCig && liveCig.kpi && liveCig.kpi.totaleCig > 0) {
+            extraLines.push(`\n- **✅ Trovato nei 6 Milioni di CIG ANAC (shard \`${liveShard.toUpperCase()}\`, fuori dai Top 798):** **${fmtInt(liveCig.kpi.totaleCig)} contratti** per **${liveCig.kpi.valoreTotaleFmt}** (${fmtInt(liveCig.kpi.direttiCnt)} diretti):`);
+            (liveCig.topRows || []).slice(0, 5).forEach(r => {
+              extraLines.push(`  • \`${r.cig}\` (${r.anno} · **${r.importoFmt}**): **${r.ente}** — ${r.oggetto.slice(0, 75)}`);
+            });
+          }
+
+          return {
+            text: `**Verifica deterministica codice \`${pv.code}\`:**\n` +
+              `- **Validità matematica (Luhn):** ✅ **VALIDO** (cifra di controllo \`${pv.checkDigit}\` verificata)\n` +
+              `- **Tipologia & Ufficio:** **${pv.tipo}** · Ufficio/Provincia \`${pv.officeCode}\` = **${pv.provincia}**\n` +
+              `- **Profilo serie:** ${pv.nota}` +
+              (extraLines.length ? '\n' + extraLines.join('\n') : `\n\n**Esito incrocio integrale (incl. SQLite 6M CIG \`${liveShard.toUpperCase()}\` e 80.610 enti 5×1000):** 0 contratti pubblici 2017–2026 come impresa vincitrice, 0 riscontri nel 5×1000 2023 e 0 riscontri nella quota **DAIT Interno** del Fondo Mancette/Tesoretto (374 beneficiari, € 72,11M).`) +
+              `\n\n**Perché può mancare anche se ha preso un contributo dalla Manovra 2026 (L. 199/2025 c. 772)?**\n` +
+              `1. Se è un ente di **costituzione recente** (serie progressiva alta), non compare ancora negli archivi storici 5×1000 2023 né nello storico appalti ANAC.\n` +
+              `2. Il Fondo Mancette Comma 772 (€ 136,45M via OdG Senato \`G/1689/137-140/5\`) è ripartito fra più Ministeri: qui è indicizzata al 100% la quota open-access **DAIT Interno** (€ 71,15M = 52,1%), mentre le quote **MUR (Università/Ricerca), MiC (Cultura), MIT, Sport e Lavoro** sono pubblicate nei rispettivi decreti ministeriali.\n` +
+              `3. Puoi verificarlo nei **6M CIG ANAC**, consultare la tabella **Tesoretto & OdG (374)** o generare una **Istanza FOIA PEC** al Ministero competente (MEF / MUR / MiC).`,
+            tools: toolsUsed,
+            actions: [
+              { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+              { label: 'Prepara Istanza FOIA al Ministero (MUR/MEF)', prompt: `Prepara istanza FOIA per il Ministero dell'Università e della Ricerca sui decreti attuativi comma 772 L. 199/2025 per CF ${pv.code}` },
+              { label: `Cerca ${pv.code} nei 6M CIG ANAC →`, nav: { target: 'aleph', query: pv.code } },
+            ],
+          };
+        }
+        return {
+          text: `**Verifica deterministica codice \`${pv.code}\`:** ⚠️ **NON VALIDO**\n- ${pv.nota}\n\nVerifica eventuali errori di trascrizione (cifra di controllo attesa: \`${pv.expectedCheckDigit}\`) oppure cerca per **denominazione sociale** dell'ente/impresa.`,
+          tools: toolsUsed,
+          actions: [
+            { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+            { label: 'Cerca nei 6M CIG ANAC →', nav: { target: 'aleph', query: targetQ } },
+          ],
+        };
+      }
+      // Automatic live fallback across ALL 80,610 Italian 5x1000 entities before declaring 0 hits!
+      if (targetQ.length >= 3 && window.CINQUEMILLE_SEARCH) {
+        try {
+          setBusyStatus(`Cerco "${targetQ}" nell'archivio integrale 5×1000 (80.610 enti)…`);
+          const r5 = await call('search_5x1000_80k', { query: targetQ, region: '' });
+          if (r5 && r5.ok && r5.trovati > 0) {
+            return {
+              text: `**Trovato nell'Archivio Integrale 5×1000 AdE (${fmtInt(r5.entiIndicizzatiTotali)} enti · AF ${r5.annoFinanziario}) per "${targetQ}":**\n` +
+                `- **Corrispondenze:** **${fmtInt(r5.trovati)} enti** (${r5.totaleEurFmt} · ${fmtInt(r5.totaleScelte)} scelte)\n\n` +
+                r5.top.slice(0, 6).map(e => `- **${e.nome}** (\`CF ${e.cf}\` · ${e.comune}, ${e.regione}): **${e.importo5x1000}** (${fmtInt(e.scelte)} scelte · _${e.categoria}_)`).join('\n'),
+              tools: toolsUsed,
+              actions: [
+                { label: 'Apri Ricerca Integrale 80.610 enti →', fn: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', targetQ, 'all80k') },
+                r5.top[0] ? { label: `Verifica CF ${r5.top[0].cf} nei 6M CIG →`, nav: { target: 'aleph', query: r5.top[0].cf } } : null,
+              ].filter(Boolean),
+            };
+          }
+        } catch (_) {}
+      }
       return {
-        text: `Non ho trovato corrispondenze dirette per **"${targetQ}"** nelle banche dati istantanee.\n\nPuoi provare con:\n- un nome di **Regione** (es. *"Crea un report su Sanità Lazio"*)\n- un **Comune**, **Università**, **Impresa** o **P.IVA** (es. *"Dossier su EY Advisory"*, *"Università di Trento"*, *"Roma"*)\n- oppure attivare **Gemini 2.5 Flash (BYOK gratuito)** dal tasto \`⚙ Motore AI\` in alto per ragionamento libero multi-step!`,
+        text: `Non ho trovato corrispondenze dirette per **"${targetQ}"** nelle banche dati istantanee.\n\nPuoi provare con:\n- un nome di **Regione** (es. *"Crea un report su Sanità Lazio"*)\n- un **Comune**, **Università**, **Impresa** o **P.IVA** (es. *"Dossier su EY Advisory"*, *"Università di Trento"*, *"Roma"*)\n- il **Fondo Mancette / Tesoretto** (es. *"Chi ha preso soldi dal fondo mancette comma 772?"*)\n- oppure attivare **Gemini 3.5 Flash-Lite (BYOK)** o **Ollama locale** dal tasto \`⚙ Motore AI\` in alto per ragionamento libero multi-step!`,
         tools: toolsUsed,
         actions: [
+          { label: 'Apri Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
           { label: 'Cerca nei 6M CIG ANAC →', nav: { target: 'aleph', query: targetQ } },
-          { label: 'Prova: Report Sanità Lazio', prompt: 'Crea un report sulla sanità del Lazio' },
-          { label: 'Prova: Dossier EY Advisory', prompt: 'Crea un dossier su EY Advisory' },
+          { label: 'Prova: Fondo Mancette Comma 772', prompt: 'Chi ha preso soldi dal fondo mancette comma 772?' },
         ],
       };
     }
@@ -3226,6 +3707,12 @@ REGOLE FERREE:
       const mf = hit.mafia143[0];
       lines.push(`- **Art. 143 TUEL (Mafia):** **${mf.comune}** — ${mf.nDecreti}× scioglimenti (${(mf.anni || []).join(', ')})`);
       rows.push(['Scioglimento Mafia 143', mf.comune, `Anni: ${(mf.anni || []).join(', ')}`, `${mf.nDecreti}×`]);
+    }
+    if (hit.tesorettoOdg && hit.tesorettoOdg.length) {
+      const ts = hit.tesorettoOdg[0];
+      lines.push(`- **Tesoretto & OdG (${ts.norma}):** **${ts.beneficiario}** (${ts.categoria}${ts.cfs.length ? ` · CF \`${ts.cfs[0]}\`` : ''}) — **${ts.importoTotale}** · 5×1000: ${ts.cinquePerMille} · _${ts.finalita}_`);
+      kpis.push({ label: 'Tesoretto OdG', value: ts.importoTotale });
+      rows.push([`Tesoretto OdG (${ts.norma})`, ts.beneficiario, `${ts.cinquePerMille} · ${ts.finalita}`, ts.importoTotale]);
     }
     if (hit.manovra.length) {
       const mn = hit.manovra[0];

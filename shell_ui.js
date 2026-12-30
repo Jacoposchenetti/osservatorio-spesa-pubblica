@@ -128,6 +128,7 @@
   const PTAB_CLUSTERS = {
     manovre: [
       { ptab: 'allocs', label: 'Stanziamenti & Mancette (2019–26)' },
+      { ptab: 'tesoretto', label: 'Tesoretto & OdG (374 · c.772/898)' },
       { ptab: 'alignment', label: 'Sindaci & Allineamento DiD (7.771)' },
       { ptab: 'method', label: 'Metodologia & Fonti' },
     ],
@@ -148,6 +149,7 @@
 
   const PTAB_META = {
     allocs: { title: 'Leggi di Bilancio & Mancette Parlamentari', tag: 'Normattiva 2019–2026', sub: '8 Manovre su 4 governi: 7.261 commi scansionati, 295 stanziamenti nominali con emendamenti, firmatari e vertici beneficiari.', pgrp: 'manovre' },
+    tesoretto: { title: 'Tesoretto Parlamentare & Fondo Mancette (OdG)', tag: 'c. 772 L. 199/2025 · DAIT', sub: '374 beneficiari ufficiali (€ 72,11M) dei decreti attuativi DAIT (L. 199/2025 c.772 e L. 207/2024 c.898) incrociati con tutti gli 80.610 enti del 5×1000 AdE.', pgrp: 'manovre' },
     alignment: { title: 'Allineamento Politico Sindaci & Trasferimenti', tag: '7.771 Sindaci · DiD', sub: 'Test econometrico Difference-in-Differences (CDX vs CSX) tra Viminale DAIT e flussi SIOPE 2017–2025.', pgrp: 'manovre' },
     method: { title: 'Metodologia Leggi di Bilancio & Trasparenza', tag: 'Fonti Parlamentari', sub: 'Criteri di estrazione Normattiva, fascicoli emendamenti Camera/Senato e limiti statistici.', pgrp: 'manovre' },
     donazioni: { title: 'Partiti: Donazioni Imprese & 2×1000 MEF', tag: 'L. 3/2019 · Solo PG', sub: '13 grafici a torta per partito (2021–2026), € 215,94M di 2×1000 MEF (2015–2025) e incroci con 6M appalti ANAC.', pgrp: 'partiti' },
@@ -1252,9 +1254,9 @@
         url: tedM.sourceUrl || 'https://ted.europa.eu/it/search/result?buyer-country=ITA',
       },
       {
-        name: 'Giurisprudenza Amministrativa (TAR & Consiglio di Stato)',
+        name: 'Giurisprudenza Amministrativa (TAR & Consiglio di Stato — Archivio Integrale)',
         period: '2025–2026',
-        scope: `${giurM.courtsCovered || 31}/31 Corti · ${(giurM.publicInterest || 10286).toLocaleString('it-IT')} sentenze filtrate`,
+        scope: `${giurM.courtsCovered || 31}/31 Corti · tutte le ${(giurM.publicInterestTotal || giurM.publicInterest || 10286).toLocaleString('it-IT')} sentenze ricercabili`,
         updated: fmtD(giurM.generatedAt),
         license: 'Open Data OpenGA (Giustizia Amministrativa)',
         url: giurM.sourceGaUrl || 'https://openga.giustizia-amministrativa.it/',
@@ -1306,6 +1308,22 @@
         updated: fmtD(uniM.builtAt),
         license: 'MUR Bandi Open Data · OpenGA · OpenAlex CC0',
         url: 'https://bandi.mur.gov.it/',
+      },
+      {
+        name: 'Tesoretto Parlamentare & Fondo Mancette (OdG c.772 & c.898)',
+        period: 'L. 199/2025 c.772 · L. 207/2024 c.898',
+        scope: `${((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.summary && window.TESORETTO_ODG_DATA.summary.total_rows) || 374).toLocaleString('it-IT')} beneficiari DAIT (€ 72,11 M · 62 privati € 0 nel 5×1000)`,
+        updated: fmtD((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.generated_at) || bm.updatedAtIso),
+        license: 'Ministero dell\'Interno DAIT (Decreti Attuativi MEF/Interno)',
+        url: 'https://dait.interno.gov.it/documenti/decreto-fl-21-07-2026-all-1_31-08-26.pdf',
+      },
+      {
+        name: '5×1000 Nazionale — Archivio Integrale Agenzia delle Entrate',
+        period: 'AF 2023 (agg. 08/10/2026)',
+        scope: `${((window.CINQUE_PER_MILLE_DATA && window.CINQUE_PER_MILLE_DATA.meta && window.CINQUE_PER_MILLE_DATA.meta.totalEntities) || 80610).toLocaleString('it-IT')} enti italiani ricercabili integralmente (€ 522,26 M)`,
+        updated: fmtD((window.CINQUE_PER_MILLE_DATA && window.CINQUE_PER_MILLE_DATA.meta && window.CINQUE_PER_MILLE_DATA.meta.generatedAt) || bm.updatedAtIso),
+        license: 'Agenzia delle Entrate Open Data (solo enti PG/ETS/PA)',
+        url: 'https://www.agenziaentrate.gov.it/portale/elenco-complessivo-dei-beneficiari-2023',
       },
     ];
   }

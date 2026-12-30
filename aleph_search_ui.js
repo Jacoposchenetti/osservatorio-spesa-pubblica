@@ -21,6 +21,8 @@
     { id: 'lobby', label: 'Lobbying Camera', sev: 'med', prio: 66 },
     { id: 'donazioni', label: 'Donazioni Partiti PG', sev: 'med', prio: 64 },
     { id: 'universita', label: 'Concorsi Università (MUR & TAR)', sev: 'info', prio: 62 },
+    { id: 'eu_rna', label: 'Fondi UE, RNA & Agricoltura', sev: 'info', prio: 60 },
+    { id: 'municipi', label: 'Municipi & Quartieri (81)', sev: 'info', prio: 59 },
     { id: 'reg5x', label: 'Sovvenzioni & 5×1000', sev: 'info', prio: 58 },
   ];
 
@@ -38,6 +40,7 @@
     { kw: 'concessioni ppp project financing impianti sportivi chioschi', title: 'Concessioni Pubbliche & PPP (84k)', sub: 'Appalti & Imprese', route: { tab: 'appalti', sv: 'concessioni' } },
     { kw: 'partecipate tusp mef macro enti regioni ministeri', title: 'Società Partecipate (TUSP) & Macro-Enti', sub: 'Appalti & Imprese', route: { tab: 'appalti', sv: 'partecipate' } },
     { kw: 'leggi di bilancio manovre mancette emendamenti sindaci', title: 'Leggi di Bilancio & Mancette (2019–26)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'allocs' } },
+    { kw: 'tesoretto odg fondo mancette comma 772 comma 898 dait 5x1000 zero', title: 'Tesoretto & Fondo Mancette OdG (374 · c.772)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'tesoretto' } },
     { kw: 'partiti donazioni 2x1000 lobby camera', title: 'Partiti, Donazioni PG & Lobby Camera', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'donazioni' } },
     { kw: 'sovvenzioni regionali rna aiuti di stato 5x1000 runts parrocchie sagre', title: 'Sovvenzioni Regionali, RNA & 5×1000', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
     { kw: 'sentenze tar consiglio di stato giurisprudenza openga corte dei conti', title: 'Sentenze TAR/CdS & Corte dei Conti', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
@@ -332,19 +335,42 @@
       }
     }
 
-    // 9. Leggi di Bilancio (Manovre)
+    // 9. Leggi di Bilancio (Manovre) + Tesoretto OdG (c.772 L.199/2025 & c.898 L.207/2024)
+    const tes = window.TESORETTO_ODG_DATA;
+    if (tes && tes.rows) {
+      for (const r of tes.rows) {
+        if (matches(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.odg || ''}`)) {
+          const cfTxt = (r.cfs && r.cfs.length) ? ` · CF ${r.cfs[0]}` : '';
+          const crossTxt = r.z5
+            ? ' · ⚠ € 0 nel 5×1000 AdE (su 80.610 enti)'
+            : (r.ratio5 != null ? ` · 5×1000: ${fmtEur(r.eur5)} (${r.ratio5}×)` : '');
+          out.push({
+            src: 'manovra',
+            badge: `TESORETTO OdG · ${r.law.toUpperCase()}`,
+            sev: (r.z5 || (r.ratio5 != null && r.ratio5 >= 20)) ? 'high' : 'med',
+            prio: 76,
+            title: `${r.ben}${cfTxt}`,
+            sub: `${r.cat} · ${r.fin ? r.fin.slice(0, 120) : 'Contributo da decreto attuativo'}${crossTxt} · ${r.min}`,
+            meta: fmtEur(r.tot),
+            metaLbl: r.y27 ? `2026–27 (DAIT)` : (r.y25 ? '2025 (DAIT)' : '2026 (DAIT)'),
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('tesoretto', (r.cfs && r.cfs[0]) || (r.ben || '').slice(0, 26)),
+          });
+          if (out.filter(x => x.src === 'manovra').length >= 18) break;
+        }
+      }
+    }
     const pol = window.POLITICA_BILANCIO_DATA;
     if (pol) {
-      for (const a of (pol.allocations || [])) {
-        if (matches(`${a.ben} ${a.txt || ''} ${a.tipo || ''} ${a.yr}`)) {
+      for (const a of (pol.allocs || pol.allocations || [])) {
+        if (matches(`${a.ben} ${a.txt || ''} ${a.tipo || ''} ${a.yr} ${a.anacCf || ''}`)) {
           out.push({
             src: 'manovra', badge: `FONDO IN LEGGE DI BILANCIO (MANOVRA ${a.yr})`, sev: 'med', prio: 68,
-            title: `${a.ben} — L. Bilancio ${a.yr} Art. 1 comma ${a.cm}`,
+            title: `${a.ben} — L. Bilancio ${a.yr} Art. 1 comma ${a.comma || a.cm || ''}`,
             sub: (a.txt || '').slice(0, 145),
             meta: fmtEur(a.eur), metaLbl: 'Stanziamento statale',
             action: () => window.OSS_API && window.OSS_API.jumpToPolitica('allocs', (a.ben || '').slice(0, 26)),
           });
-          if (out.filter(x => x.src === 'manovra').length >= 15) break;
+          if (out.filter(x => x.src === 'manovra').length >= 25) break;
         }
       }
       for (const l of (pol.lobbyCross || [])) {
@@ -361,52 +387,185 @@
       }
     }
 
-    // 10. Donazioni Partiti PG
+    // 10. Donazioni Partiti PG (anacCross 300 + topDonors 250 deduplicati, schema reale donEur/families/anacCf)
     const don = window.DONAZIONI_PARTITI_DATA;
     if (don) {
-      for (const d of (don.topDonors || [])) {
-        if (matches(`${d.nome} ${(d.fams || []).join(' ')} ${d.cf || ''}`)) {
+      const seenDon = new Set();
+      const donPool = [...(don.anacCross || []), ...(don.topDonors || [])];
+      for (const d of donPool) {
+        const key = `${d.nome}|${d.anacCf || ''}`;
+        if (seenDon.has(key)) continue;
+        const fams = (d.families || d.fams || []).map(f => Array.isArray(f) ? f[0] : f).filter(Boolean);
+        const cf = d.anacCf || d.cf || '';
+        const eur = d.donEur ?? d.eur ?? 0;
+        if (matches(`${d.nome} ${fams.join(' ')} ${cf}`)) {
+          seenDon.add(key);
           out.push({
-            src: 'donazioni', badge: 'FINANZIATORE PARTITI (LEGGE 3/2019 · SOLO PG)', sev: 'med', prio: 65,
-            title: d.nome,
-            sub: `Erogazioni liberali 2021–26 a: ${(d.fams || []).join(', ')}${d.anacEur ? ' · Appalti pubblici ANAC: ' + fmtEur(d.anacEur) : ''}`,
-            meta: fmtEur(d.eur), metaLbl: 'Donazioni ai partiti',
-            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('donazioni', (d.nome || '').slice(0, 24), d.anacCnt ? 'anac' : 'top'),
+            src: 'donazioni', badge: 'FINANZIATORE PARTITI (LEGGE 3/2019 · SOLO PG)', sev: d.anacEur ? 'high' : 'med', prio: 65,
+            title: `${d.nome}${cf ? ' · P.IVA ' + cf : ''}`,
+            sub: `Erogazioni liberali 2021–26 a: ${fams.join(', ') || 'Partiti'}${d.anacEur ? ' · Appalti pubblici ANAC: ' + fmtEur(d.anacEur) : ''}`,
+            meta: fmtEur(eur), metaLbl: 'Donazioni ai partiti',
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('donazioni', (d.nome || '').slice(0, 24), d.anacEur ? 'anac' : 'top'),
           });
-          if (out.filter(x => x.src === 'donazioni').length >= 12) break;
+          if (out.filter(x => x.src === 'donazioni').length >= 15) break;
         }
       }
     }
 
-    // 11. Sovvenzioni Regionali & 5x1000
+    // 11. Sovvenzioni Regionali (tutti 4 archivi: topRecurring + parrocchie + sagreProLoco + fondAssocCoop = 1.065) & 5x1000 (topNational + topFondazioni)
     const regD = window.MANCETTE_REGIONALI_DATA;
     if (regD) {
+      let regHits = 0;
       for (const r of (regD.topRecurring || [])) {
-        if (matches(`${r.nome} ${r.reg || ''} ${r.cat || ''}`)) {
+        if (matches(`${r.nome} ${r.reg || ''} ${r.cat || ''} ${r.cf || ''}`)) {
           out.push({
-            src: 'reg5x', badge: `SOVVENZIONE REGIONALE (ART. 26–27) · ${r.reg || ''}`, sev: 'info', prio: 59,
-            title: r.nome,
+            src: 'reg5x', badge: `SOVVENZIONE REGIONALE RICORRENTE (ART. 26–27) · ${r.reg || ''}`, sev: 'info', prio: 60,
+            title: `${r.nome}${r.cf ? ' · CF ' + r.cf : ''}`,
             sub: `Categoria: ${r.cat || 'Contributo'} · ${r.cnt || 0} contributi registrati dal portale regionale`,
             meta: fmtEur(r.eur), metaLbl: 'Contributi regionali',
             action: () => window.OSS_API && window.OSS_API.jumpToPolitica('regionali', (r.nome || '').slice(0, 24), 'recurring'),
           });
-          if (out.filter(x => x.src === 'reg5x').length >= 10) break;
+          if (++regHits >= 8) break;
         }
+      }
+      const extraRegPools = [
+        [regD.parrocchie || [], 'PARROCCHIA / ENTE RELIGIOSO (REGIONE)', 'parrocchie'],
+        [regD.sagreProLoco || [], 'SAGRA / PRO LOCO (REGIONE)', 'sagre'],
+        [regD.fondAssocCoop || [], 'FONDAZIONE / ASSOC. / COOP (REGIONE)', 'fond'],
+      ];
+      for (const [pool, lbl, sec] of extraRegPools) {
+        for (const r of pool) {
+          if (matches(`${r.ben || ''} ${r.cf || ''} ${r.reg || ''} ${r.ente || ''} ${r.cat || ''} ${r.obj || ''}`)) {
+            out.push({
+              src: 'reg5x', badge: `${lbl} · ${r.reg || ''}`, sev: 'info', prio: 58,
+              title: `${r.ben || 'Beneficiario'}${r.cf ? ' · CF ' + r.cf : ''}`,
+              sub: `${r.ente || r.reg || ''} (${r.yr || ''}) · ${r.cat || ''}${r.obj ? ' — ' + String(r.obj).slice(0, 95) : ''}`,
+              meta: fmtEur(r.eur), metaLbl: 'Contributo regionale',
+              action: () => window.OSS_API && window.OSS_API.jumpToPolitica('regionali', (r.ben || '').slice(0, 24), sec),
+            });
+            if (++regHits >= 18) break;
+          }
+        }
+        if (regHits >= 18) break;
       }
     }
     const c5 = window.CINQUE_PER_MILLE_DATA;
     if (c5) {
-      for (const r of (c5.top120 || [])) {
-        if (matches(`${r.nome} ${r.cf || ''} ${r.reg || ''}`)) {
+      const seenC5 = new Set();
+      const c5Pool = [...(c5.topNational || []), ...(c5.topFondazioni || [])];
+      let c5Hits = 0;
+      for (const r of c5Pool) {
+        if (seenC5.has(r.cf || r.nome)) continue;
+        if (matches(`${r.nome} ${r.cf || ''} ${r.reg || ''} ${r.com || ''} ${r.cat || ''}`)) {
+          seenC5.add(r.cf || r.nome);
           out.push({
             src: 'reg5x', badge: 'BENEFICIARIO 5×1000 NAZIONALE (AGENZIA ENTRATE)', sev: 'info', prio: 57,
-            title: `${r.nome} (${r.reg || ''})`,
-            sub: `Contributo 5×1000: ${fmtEur(r.eur)} · ${r.scelte ? r.scelte.toLocaleString('it-IT') + ' scelte dei contribuenti' : ''}`,
+            title: `${r.nome} (${r.com ? r.com + ', ' : ''}${r.reg || ''})`,
+            sub: `CF ${r.cf || '—'} · ${r.cat || 'ETS'} · ${r.scelte ? r.scelte.toLocaleString('it-IT') + ' scelte dei contribuenti' : ''}`,
             meta: fmtEur(r.eur), metaLbl: '5×1000 AdE',
-            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', (r.nome || '').slice(0, 24)),
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', (r.cf || r.nome || '').slice(0, 24)),
           });
-          if (out.filter(x => x.src === 'reg5x').length >= 16) break;
+          if (++c5Hits >= 10) break;
         }
+      }
+    }
+
+    // 11b. Aiuti di Stato RNA (MiMIT), Fondi UE OpenCoesione & Agricoltura FEASR / Demanio Marittimo
+    const rnaD = window.RNA_MISURE_DATA;
+    if (rnaD) {
+      let rnaHits = 0;
+      for (const r of [...(rnaD.adHocNamed || []), ...(rnaD.regionalRegimes || [])]) {
+        if (matches(`${r.auth || ''} ${r.tit || ''} ${r.ben || ''} ${r.car || ''} ${r.tipo || ''}`)) {
+          out.push({
+            src: 'eu_rna', badge: `AIUTO DI STATO RNA (MiMIT) · ${(r.tipo || 'RNA').toUpperCase()}`, sev: r.tipo === 'Aiuto ad hoc' ? 'med' : 'info', prio: 61,
+            title: `${r.auth || 'Autorità'} — ${(r.tit || '').slice(0, 95)}`,
+            sub: `CAR ${r.car || '—'} · Data ${r.dt || '—'}${r.ben ? ' · Beneficiario: ' + r.ben : ''}`,
+            meta: r.tipo === 'Aiuto ad hoc' ? 'Ad hoc' : 'Regime', metaLbl: 'RNA MiMIT',
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('rna', (r.auth || r.car || '').slice(0, 24)),
+          });
+          if (++rnaHits >= 8) break;
+        }
+      }
+    }
+    const euD = window.EU_COHESION;
+    if (euD) {
+      let euHits = 0;
+      for (const p of (euD.stalled || [])) {
+        if (matches(`${p.cup || ''} ${p.tit || ''} ${p.r || ''} ${p.tema || ''} ${p.att || ''}`)) {
+          out.push({
+            src: 'eu_rna', badge: `PROGETTO UE BLOCCATO (OPENCOESIONE) · ${p.r || ''}`, sev: 'med', prio: 61,
+            title: `${p.tit || p.cup} (${p.cyc || ''})`,
+            sub: `CUP ${p.cup || '—'} · Tema: ${p.tema || '—'} · Pagato: ${p.pagP != null ? p.pagP + '%' : '—'}`,
+            meta: fmtEur(p.fin || 0), metaLbl: 'Finanziamento UE',
+            action: () => window.OSS_SHELL && window.OSS_SHELL.navigateTo({ tab: 'appalti', sv: 'eurna' }),
+          });
+          if (++euHits >= 6) break;
+        }
+      }
+      for (const d of (euD.doubleFlow || [])) {
+        if (matches(`${d.n || ''} ${d.p || ''} ${d.fnd || ''}`)) {
+          out.push({
+            src: 'eu_rna', badge: `DOPPIO FLUSSO UE + APPALTI ANAC · ${d.fnd || 'UE'}`, sev: 'med', prio: 60,
+            title: `${d.n} · P.IVA ${d.p}`,
+            sub: `${d.nEu || 0} progetti UE (${fmtEur(d.euEur || 0)}) + ${d.anacCnt || 0} appalti ANAC (${fmtEur(d.anacEur || 0)})`,
+            meta: fmtEur((d.euEur || 0) + (d.anacEur || 0)), metaLbl: 'UE + ANAC',
+            action: () => d.p && window.OSS_API && window.OSS_API.openUnifiedSupplierDossier ? window.OSS_API.openUnifiedSupplierDossier(d.p, d.n) : (window.OSS_SHELL && window.OSS_SHELL.navigateTo({ tab: 'appalti', sv: 'eurna' })),
+          });
+          if (++euHits >= 12) break;
+        }
+      }
+    }
+    const ageaD = window.AGEA_DEMANIO_DATA;
+    if (ageaD) {
+      let agHits = 0;
+      for (const f of [...((ageaD.feasr && ageaD.feasr.topPriv) || []), ...((ageaD.feasr && ageaD.feasr.topPub) || []), ...((ageaD.feasr && ageaD.feasr.eccl) || [])]) {
+        if (matches(`${f.nome || ''} ${f.cf || ''} ${f.reg || ''} ${f.comune || ''} ${f.forma || ''}`)) {
+          out.push({
+            src: 'eu_rna', badge: `FONDI AGRICOLI UE FEASR/PSR · ${f.reg || ''}`, sev: 'info', prio: 58,
+            title: `${f.nome}${f.cf ? ' · CF ' + f.cf : ''}`,
+            sub: `${f.forma || ''} (${f.comune || f.reg || ''}) · ${f.cnt || 0} progetti FEASR`,
+            meta: fmtEur(f.finEur || 0), metaLbl: 'Finanziato FEASR',
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('pacdemanio', (f.nome || '').slice(0, 24)),
+          });
+          if (++agHits >= 6) break;
+        }
+      }
+      for (const d of ((ageaD.demanio && ageaD.demanio.records) || [])) {
+        if (matches(`${d.nome || ''} ${d.cf || ''} ${d.reg || ''} ${d.comune || ''} ${d.tipo || ''}`)) {
+          out.push({
+            src: 'eu_rna', badge: `CONCESSIONE DEMANIO MARITTIMO · ${d.reg || ''}`, sev: 'info', prio: 58,
+            title: `${d.nome || d.tipo} (${d.comune || d.reg || ''})`,
+            sub: `${d.tipo || 'Demanio'}${d.mq ? ' · ' + d.mq.toLocaleString('it-IT') + ' mq' : ''}${d.scadenza ? ' · Scad. ' + d.scadenza : ''}`,
+            meta: fmtEur(d.canoneEur || 0) || 'Demanio', metaLbl: 'Canone annuo',
+            action: () => window.OSS_API && window.OSS_API.jumpToPolitica('pacdemanio', (d.nome || d.comune || '').slice(0, 24)),
+          });
+          if (++agHits >= 12) break;
+        }
+      }
+    }
+
+    // 11c. Municipi, Quartieri & Municipalità (10 Città Metropolitane · 81 Suddivisioni · 113.311 atti)
+    const munD = window.MUNICIPI_DATA;
+    if (munD && munD.cities) {
+      let munHits = 0;
+      for (const c of munD.cities) {
+        for (const s of (c.subs || [])) {
+          const sName = s.sub || s.name || '';
+          if (matches(`${c.label} ${c.reg} ${sName} ${s.slug || ''} ${c.subType}`)) {
+            out.push({
+              src: 'municipi', badge: `${(c.subType || 'MUNICIPIO').toUpperCase()} · ${c.label.toUpperCase()}`, sev: 'info', prio: 59,
+              title: `${c.label} — ${sName}`,
+              sub: `${(s.cnt || 0).toLocaleString('it-IT')} atti/appalti attribuiti · ${(s.conc || 0).toLocaleString('it-IT')} concessioni · ${(s.delib || 0).toLocaleString('it-IT')} delibere`,
+              meta: fmtEur(s.eur || 0) || `${s.cnt || 0} atti`, metaLbl: 'Atti Municipio',
+              action: () => {
+                if (window.OSS_SHELL) window.OSS_SHELL.navigateTo({ tab: 'appalti', sv: 'municipi' });
+                if (window.MUNICIPI_UI && window.MUNICIPI_UI.focusCitySub) window.MUNICIPI_UI.focusCitySub(c.slug, sName);
+              },
+            });
+            if (++munHits >= 10) break;
+          }
+        }
+        if (munHits >= 10) break;
       }
     }
 

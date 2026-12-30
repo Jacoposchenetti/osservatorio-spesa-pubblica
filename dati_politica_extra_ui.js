@@ -903,9 +903,10 @@
           <button type="button" class="seg-btn c5-sec-btn ${sec === 'reg' ? 'active' : ''}" data-c5="reg">Benchmark Regionali vs 5×1000 (${fmtInt(m.regMatched)})</button>
           <button type="button" class="seg-btn c5-sec-btn ${sec === 'fond' ? 'active' : ''}" data-c5="fond">Top 120 Fondazioni 5×1000</button>
           <button type="button" class="seg-btn c5-sec-btn ${sec === 'top' ? 'active' : ''}" data-c5="top">Top 200 Nazionale 5×1000</button>
+          ${window.CINQUEMILLE_SEARCH ? `<button type="button" class="seg-btn c5-sec-btn ${sec === 'all80k' ? 'active' : ''}" data-c5="all80k" style="${sec === 'all80k' ? '' : 'border-color:#0284c7;color:#0369a1;'}">Ricerca Integrale (${fmtInt(m.totalEntities)} enti)</button>` : ''}
         </div>
-        <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="Cerca fondazione, associazione, CF, città..." style="flex:1; min-width:200px;" />
-        ${(sec === 'top' || sec === 'fond') ? `
+        <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="${sec === 'all80k' ? 'Cerca tra TUTTI gli 80.610 enti italiani (nome, CF 11 cifre, Comune, Provincia)...' : 'Cerca fondazione, associazione, CF, città...'}" style="flex:1; min-width:200px;" />
+        ${(sec === 'top' || sec === 'fond' || sec === 'all80k') ? `
           <select id="c5-reg" class="filter-select" style="width:auto;">
             <option value="">Tutte le Regioni</option>
             ${regs.map(rg => `<option value="${esc(rg)}" ${st.c5Reg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
@@ -914,6 +915,8 @@
         <button type="button" class="btn btn-outline btn-sm" id="c5-csv">CSV</button>
         ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="c5-rep">+ Report</button>` : ''}
       </div>
+
+      ${sec === 'all80k' ? `<div id="c5-80k-banner" style="padding:8px 12px; margin-bottom:10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12px; color:#1e3a8a;">Caricamento archivio integrale 80.610 enti 5×1000 (Agenzia Entrate AF ${m.annoFinanziario})…</div>` : ''}
 
       <div class="card" style="padding:0; overflow:hidden;">
         <div style="overflow-x:auto;">
@@ -985,7 +988,7 @@
           </table>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
-          <span>Mostrati ${list.length ? (st.c5Page - 1) * PAGE + 1 : 0}–${Math.min(st.c5Page * PAGE, list.length)} di ${fmtInt(list.length)} enti</span>
+          <span id="c5-pager-info">Mostrati ${list.length ? (st.c5Page - 1) * PAGE + 1 : 0}–${Math.min(st.c5Page * PAGE, list.length)} di ${fmtInt(list.length)} enti</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-outline btn-sm" id="c5-prev" ${st.c5Page <= 1 ? 'disabled' : ''}>← Prec</button>
             <span>Pagina ${st.c5Page} / ${pages}</span>
@@ -1020,6 +1023,52 @@
         subtitle: `Fonte Agenzia delle Entrate AF ${m.annoFinanziario} (${fmtInt(m.totalEntities)} enti, ${fmtEur(m.totalEur)})`,
         headers: sec === 'ldb' ? ['Ente', 'Commi', 'Manovra €', '5×1000 €', 'Firme', 'Rapporto'] : ['Ente', 'Regione', 'Firme', 'Importo 5×1000 €'],
         rows: list.slice(0, 50).map(r => sec === 'ldb' ? [r.ben, (r.commi || []).join(', '), fmtEur(r.ldbTotEur), fmtEur(r.eur5), fmtInt(r.scelte5), r.ratioLdbTo5 != null ? fmtDec(r.ratioLdbTo5, 1) + '×' : '—'] : [r.nome || r.ben, r.reg || '', fmtInt(r.scelte || r.scelte5), fmtEur(r.eur || r.eur5)]),
+      });
+    }
+
+    // Live full-archive 80,610-entity 5x1000 search when sec === 'all80k'
+    if (sec === 'all80k' && window.CINQUEMILLE_SEARCH) {
+      const tbody = body.querySelector('tbody');
+      const banner = body.querySelector('#c5-80k-banner');
+      window.CINQUEMILLE_SEARCH.search(st.c5Q || '', { reg: st.c5Reg || '', limit: 100 }).then((res) => {
+        if (st.c5Sec !== 'all80k') return;
+        if (banner) {
+          banner.innerHTML = `<strong>Archivio integrale 5×1000 AdE (${fmtInt(res.indexedTotal)} enti · 100% locale):</strong> trovati <strong>${fmtInt(res.total)}</strong> enti per <strong>${fmtEur(res.totalEur)}</strong> (${fmtInt(res.totalScelte)} scelte)${res.total > res.rows.length ? ` — mostrati i primi ${res.rows.length} per importo.` : '.'}`;
+        }
+        const pInfo = body.querySelector('#c5-pager-info');
+        if (pInfo) {
+          pInfo.textContent = res.rows.length
+            ? `Mostrati 1–${res.rows.length} di ${fmtInt(res.total)} enti trovati (su ${fmtInt(res.indexedTotal)} enti AdE)`
+            : `0 enti trovati su ${fmtInt(res.indexedTotal)} enti AdE`;
+        }
+        if (tbody) {
+          tbody.innerHTML = res.rows.length ? res.rows.map(r => `
+            <tr>
+              <td><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: <code>${esc(r.cf)}</code></div></td>
+              <td style="font-size:11px;"><strong>${esc(r.reg)}</strong><br/><span style="color:var(--slate-500);">${esc(r.comune)} (${esc(r.pr)})</span></td>
+              <td style="font-size:11px;">${esc(r.cat)}</td>
+              <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}</td>
+              <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}</td>
+              <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
+            </tr>
+          `).join('') : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun ente trovato tra tutti gli <strong>${fmtInt(res.indexedTotal)}</strong> enti del 5×1000 AdE (AF ${res.af}).</td></tr>`;
+        }
+        body.querySelector('#c5-csv').onclick = () => exportCsv(
+          ['Ente', 'CF', 'Regione', 'Comune', 'Provincia', 'Categoria', 'Firme', 'Importo 5x1000 EUR'],
+          res.rows.map(r => [r.nome, r.cf, r.reg, r.comune, r.pr, r.cat, r.scelte, r.eur]),
+          'cinque_per_mille_integrale_80k.csv'
+        );
+        if (repBtn && hooks && hooks.addToReport) {
+          repBtn.onclick = () => hooks.addToReport({
+            badge: '5×1000 INTEGRALE · 80.610 ENTI',
+            title: `Ricerca Integrale 5×1000${st.c5Q ? ` — "${st.c5Q}"` : ''} (${fmtInt(res.total)} enti · ${fmtEur(res.totalEur)})`,
+            subtitle: `Archivio integrale Agenzia delle Entrate AF ${res.af} (${fmtInt(res.indexedTotal)} enti italiani)`,
+            headers: ['Ente', 'CF', 'Comune / Reg.', 'Firme', 'Importo 5×1000 €'],
+            rows: res.rows.slice(0, 40).map(r => [r.nome, r.cf, `${r.comune} (${r.pr})`, fmtInt(r.scelte), fmtEur(r.eur)]),
+          });
+        }
+      }).catch((err) => {
+        if (banner) banner.innerHTML = `<span style="color:#b91c1c;">Errore caricamento archivio 80k: ${esc(err.message || err)}</span>`;
       });
     }
   }
@@ -1721,6 +1770,7 @@
         <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
           <input type="checkbox" id="giur-lnk" ${st.giurOnlyLinked ? 'checked' : ''} /> Solo con Comune / CIG
         </label>
+        ${window.GIURISPRUDENZA_SEARCH ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer; font-weight:700; color:#1e3a8a;"><input type="checkbox" id="giur-full" ${st.giurFullArchive !== false ? 'checked' : ''} /> Tutte le ${fmtInt(m.publicInterestTotal)} sentenze</label>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="giur-csv">CSV</button>
         ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="giur-rep">+ Report</button>` : ''}
       </div>
@@ -1759,7 +1809,7 @@
           </table>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
-          <span>Mostrati ${list.length ? (st.giurPage - 1) * PAGE + 1 : 0}–${Math.min(st.giurPage * PAGE, list.length)} di ${fmtInt(list.length)} sentenze indicizzate (${fmtInt(m.publicInterestTotal)} tot.)</span>
+          <span id="giur-pager-info">Mostrati ${list.length ? (st.giurPage - 1) * PAGE + 1 : 0}–${Math.min(st.giurPage * PAGE, list.length)} di ${fmtInt(list.length)} sentenze indicizzate (${fmtInt(m.publicInterestTotal)} tot.)</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-outline btn-sm" id="giur-prev" ${st.giurPage <= 1 ? 'disabled' : ''}>← Prec</button>
             <span>Pagina ${st.giurPage} / ${pages}</span>
@@ -1825,6 +1875,60 @@
         headers: ['Tribunale / Data', 'Materia', 'Esito', 'Oggetto Ricorso'],
         rows: list.slice(0, 50).map(r => [`${r.court} (${r.dt})`, r.cat, r.esito, r.ogg.slice(0, 110)]),
       });
+    }
+
+    const fullCb = body.querySelector('#giur-full');
+    if (fullCb) {
+      fullCb.onchange = (e) => { st.giurFullArchive = e.target.checked; st.giurPage = 1; renderGiurisprudenzaTab(body, hooks); };
+    }
+    if (window.GIURISPRUDENZA_SEARCH && st.giurFullArchive !== false) {
+      const tbody = body.querySelector('tbody');
+      const pInfo = body.querySelector('#giur-pager-info');
+      window.GIURISPRUDENZA_SEARCH.search(st.giurQ || '', {
+        cat: st.giurCat || '',
+        reg: st.giurReg || '',
+        yr: st.giurYr || '',
+        onlyLinked: Boolean(st.giurOnlyLinked),
+        limit: 120,
+      }).then((res) => {
+        if (st.giurFullArchive === false) return;
+        const fullRows = res.rows || [];
+        if (tbody) {
+          tbody.innerHTML = fullRows.length ? fullRows.map(r => {
+            const eu = (r.esito || '').toUpperCase();
+            const eCls = (eu.includes('ACCOGL') || eu.includes('ACCOLT')) ? 'background:#dcfce7;color:#166534;' : (eu.includes('RESPING') || eu.includes('INFONDAT')) ? 'background:#fee2e2;color:#991b1b;' : 'background:#f1f5f9;color:#334155;';
+            return `<tr>
+              <td style="white-space:nowrap;"><strong>${esc(r.court)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.dt)} · Sent. ${esc(r.num)}</span></td>
+              <td style="font-size:11px; max-width:160px;"><strong>${esc(r.cat)}</strong></td>
+              <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;${eCls}">${esc(r.esito || '—')}</span></td>
+              <td style="max-width:440px; font-size:11.5px; color:var(--slate-700); line-height:1.4;">${esc(r.ogg)}</td>
+              <td style="white-space:nowrap;">
+                ${r.cid && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm giur-com-btn" data-cid="${esc(r.cid)}" style="font-size:10.5px; padding:2px 6px; margin-bottom:2px;">${esc(r.comune)} →</button><br/>` : ''}
+                ${r.cig && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm giur-cig-btn" data-cig="${esc(r.cig)}" style="font-size:10.5px; padding:2px 6px; border-color:#0284c7; color:#0284c7;">CIG ${esc(r.cig)} →</button>` : (!r.cid ? '—' : '')}
+              </td>
+            </tr>`;
+          }).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna sentenza trovata tra tutte le <strong>${fmtInt(res.indexedTotal)}</strong> pronunce OpenGA 2025–2026.</td></tr>`;
+          tbody.querySelectorAll('.giur-com-btn').forEach(b => { b.onclick = () => hooks && hooks.openDrawerById && hooks.openDrawerById(b.dataset.cid); });
+          tbody.querySelectorAll('.giur-cig-btn').forEach(b => { b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.cig); });
+        }
+        if (pInfo) {
+          pInfo.innerHTML = `<strong>Archivio integrale (${fmtInt(res.indexedTotal)} sentenze · 100% locale):</strong> trovate <strong>${fmtInt(res.total)}</strong> pronunce (${fmtInt(res.accolti)} accolti · ${fmtInt(res.respinti)} respinti · ${fmtInt(res.withCig)} con CIG)${res.total > fullRows.length ? ` — mostrate le prime ${fullRows.length} più recenti.` : '.'}`;
+        }
+        body.querySelector('#giur-csv').onclick = () => exportCsv(
+          ['Tribunale', 'Regione', 'Data', 'Numero', 'Materia', 'Esito', 'Comune', 'CIG', 'Oggetto'],
+          fullRows.map(r => [r.court, r.reg, r.dt, r.num, r.cat, r.esito, r.comune, r.cig, r.ogg]),
+          'giurisprudenza_tar_cds_integrale_10k.csv'
+        );
+        if (repBtn && hooks && hooks.addToReport) {
+          repBtn.onclick = () => hooks.addToReport({
+            badge: 'GIURISPRUDENZA INTEGRALE · 10.286 SENTENZE',
+            title: `Giurisprudenza TAR/CdS${st.giurQ ? ` — "${st.giurQ}"` : ''} (${fmtInt(res.total)} pronunce)`,
+            subtitle: `Archivio integrale OpenGA 31/31 Corti (${fmtInt(res.indexedTotal)} sentenze 2025–2026 · GDPR 0-CF16)`,
+            headers: ['Tribunale / Data', 'Materia', 'Esito', 'Oggetto Ricorso'],
+            rows: fullRows.slice(0, 50).map(r => [`${r.court} (${r.dt})`, r.cat, r.esito, r.ogg.slice(0, 110)]),
+          });
+        }
+      }).catch(() => {});
     }
   }
 

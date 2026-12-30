@@ -154,17 +154,21 @@
       throw new Error('FILE_PROTOCOL');
     }
     // 1) Try same-origin ./searchdb/manifest.json first — ONLY if server truly supports HTTP 206 Range requests
-    // (python -m http.server returns 200 full body, which breaks sql.js-httpvfs with "vtable constructor failed")
+    // (python -m http.server returns 200 full body, which breaks sql.js-httpvfs with "malformed" / "vtable constructor failed")
     try {
       const r = await fetch('searchdb/manifest.json', { cache: 'no-cache' });
       if (r.ok) {
         const man = await r.json();
         const firstSlug = (man.shards && man.shards[0] && man.shards[0].slug) || 'lazio';
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const probe = await fetch(`searchdb/${firstSlug}/db.sqlite3.000`, {
           headers: { Range: 'bytes=0-15' },
-          cache: 'no-cache'
+          cache: 'no-cache',
+          signal: ctrl ? ctrl.signal : undefined,
         });
-        if (probe.status === 206) {
+        const is206 = probe.status === 206;
+        if (!is206 && ctrl) { try { ctrl.abort(); } catch {} }
+        if (is206) {
           st.manifest = man;
           st.dbBase = new URL('searchdb/', window.location.href).href.replace(/\/$/, '');
           return st.manifest;
@@ -424,8 +428,14 @@
       try {
         allRows = await worker.db.query(sqlMain, finalParams);
       } catch (qErr) {
-        if (String(qErr && qErr.message || qErr).includes('doXHR')) {
-          st.workers.delete(st.reg);
+        const em = String(qErr && qErr.message || qErr);
+        if (em.includes('doXHR') || ((em.includes('malformed') || em.includes('vtable')) && st.dbBase !== FIREBASE_SEARCHDB_URL)) {
+          if (em.includes('malformed') || em.includes('vtable')) {
+            st.dbBase = FIREBASE_SEARCHDB_URL;
+            st.workers.clear();
+          } else {
+            st.workers.delete(st.reg);
+          }
           const freshWorker = await getShardWorker(st.reg);
           allRows = await freshWorker.db.query(sqlMain, finalParams);
         } else {
@@ -486,6 +496,39 @@
     const dirPct = kpi.tot_eur > 0 ? ((kpi.dir_eur / kpi.tot_eur) * 100).toFixed(1) : '0.0';
     const totalPages = Math.max(1, Math.ceil((kpi.cnt || 0) / PAGE_SIZE));
 
+    const allRows = res.allRows || rows;
+    const isSingleYr = byYr.length === 1;
+    const isSingleWin = topWin.length <= 1;
+    const hideCharts = allRows.length <= 1;
+
+    // Distinct SA map for single-winner breakdown
+    const saMap = new Map();
+    for (const r of allRows) {
+      const sk = r.cf_sa || r.sa || '';
+      if (!sk) continue;
+      const o = saMap.get(sk) || { cf_sa: r.cf_sa, sa: r.sa || r.cf_sa, cnt: 0, eur: 0 };
+      o.cnt++; o.eur += Number(r.eur) || 0;
+      saMap.set(sk, o);
+    }
+    const topSa = Array.from(saMap.values()).sort((a, b) => b.eur - a.eur).slice(0, 12);
+    const lavoriCnt = allRows.filter(r => (Number(r.flags) || 0) & 64).length;
+    const threshK = lavoriCnt > allRows.length / 2 ? 150 : 140;
+    const singleYr = byYr[0] ? byYr[0].yr : st.yrFrom;
+
+    const leftKicker = isSingleYr
+      ? (allRows.length <= 20 ? 'ANALISI FRAZIONAMENTO & SOGLIA DIRETTA (D.LGS. 36/2023)' : `ANDAMENTO MENSILE SUI RISULTATI FILTRATI (${singleYr})`)
+      : 'SERIE STORICA LIVE SUI RISULTATI FILTRATI';
+    const leftTitle = isSingleYr
+      ? (allRows.length <= 20 ? `Cronologia Singoli CIG (${singleYr}) vs Soglia € ${threshK}k` : `Spesa (€) e N° CIG per Mese (${singleYr})`)
+      : `Spesa (€) e N° CIG per Anno (${st.yrFrom}–${st.yrTo})`;
+
+    const rightKicker = !isSingleWin
+      ? 'CONCENTRAZIONE AGGIUDICATARI (GDPR 0 CF)'
+      : (topSa.length >= 2 ? 'CONCENTRAZIONE STAZIONI APPALTANTI' : 'CUMULO AFFIDAMENTI NEL TEMPO (TEST FRAZIONAMENTO RF1)');
+    const rightTitle = !isSingleWin
+      ? 'Top 12 Imprese Vincitrici sui CIG Filtrati'
+      : (topSa.length >= 2 ? 'Top Enti Appaltanti per questo Operatore' : `Spesa Cumulata Progressiva vs Soglia € ${threshK}k`);
+
     out.innerHTML = `
       <div class="kpi-grid" style="margin-bottom:14px;">
         <div class="kpi-card">
@@ -515,12 +558,13 @@
         </div>
       </div>
 
+      ${hideCharts ? '' : `
       <div class="cs-charts-grid">
         <div class="card" style="padding:14px 16px;">
           <div class="viz-head">
             <div>
-              <div class="viz-kicker">SERIE STORICA LIVE SUI RISULTATI FILTRATI</div>
-              <div class="viz-title">Spesa (€) e N° CIG per Anno (${st.yrFrom}–${st.yrTo})</div>
+              <div class="viz-kicker">${leftKicker}</div>
+              <div class="viz-title">${leftTitle}</div>
             </div>
             <button type="button" class="btn-png" id="cs-dl-yr">&#8595; PNG</button>
           </div>
@@ -529,14 +573,14 @@
         <div class="card" style="padding:14px 16px;">
           <div class="viz-head">
             <div>
-              <div class="viz-kicker">CONCENTRAZIONE AGGIUDICATARI (GDPR 0 CF)</div>
-              <div class="viz-title">Top 12 Imprese Vincitrici sui CIG Filtrati</div>
+              <div class="viz-kicker">${rightKicker}</div>
+              <div class="viz-title">${rightTitle}</div>
             </div>
             <button type="button" class="btn-png" id="cs-dl-win">&#8595; PNG</button>
           </div>
           <div style="height:230px; position:relative;"><canvas id="cs-chart-win"></canvas></div>
         </div>
-      </div>
+      </div>`}
 
       <div class="card" style="padding:14px 16px; margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
@@ -614,7 +658,7 @@
       </div>
     `;
 
-    renderCharts(byYr, topWin);
+    if (!hideCharts) renderCharts(byYr, topWin, allRows, topSa, threshK);
 
     // Wire pagination, PNG, CSV, FOIA, PIVA, Report, Share
     const bPrev = document.getElementById('cs-prev');
@@ -689,52 +733,170 @@
     a.click();
   }
 
-  function renderCharts(byYr, topWin) {
+  function renderCharts(byYr, topWin, allRows, topSa, threshK) {
     if (typeof window.Chart !== 'function') return;
     if (st.charts.yr) { try { st.charts.yr.destroy(); } catch {} }
     if (st.charts.win) { try { st.charts.win.destroy(); } catch {} }
 
+    const rowsArr = allRows || [];
+    const thK = threshK || 140;
+    const chrono = rowsArr.slice().sort((a, b) => String(a.dt || a.yr || '').localeCompare(String(b.dt || b.yr || '')));
+
     const cYr = document.getElementById('cs-chart-yr');
     if (cYr && byYr.length) {
-      st.charts.yr = new window.Chart(cYr.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: byYr.map(x => String(x.yr)),
-          datasets: [
-            { label: 'Valore (€ M)', data: byYr.map(x => +(x.eur / 1e6).toFixed(2)), backgroundColor: '#1d4ed8', borderRadius: 5, yAxisID: 'y' },
-            { label: 'N° CIG', data: byYr.map(x => x.cnt), type: 'line', borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.25, yAxisID: 'y1' }
-          ]
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } },
-          scales: {
-            y: { beginAtZero: true, title: { display: true, text: '€ Milioni', font: { size: 10 } } },
-            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'N° CIG', font: { size: 10 } } }
+      if (byYr.length === 1 && chrono.length >= 2 && chrono.length <= 20) {
+        // Adaptive Single-Year Small Cluster: individual CIG bars in €k vs legal direct-award threshold!
+        const labels = chrono.map(r => {
+          const d = String(r.dt || '').slice(5, 10);
+          return d ? `${d} · ${r.cig.slice(0, 6)}` : r.cig;
+        });
+        const valsK = chrono.map(r => +(Number(r.eur || 0) / 1e3).toFixed(1));
+        const colors = chrono.map(r => {
+          const f = Number(r.flags) || 0;
+          if (f & 16) return '#be123c'; // Soglia chirurgica 97-100%
+          if (f & 1) return '#d97706';  // Diretto
+          return '#1d4ed8';
+        });
+        st.charts.yr = new window.Chart(cYr.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Importo singolo CIG (€ k)', data: valsK, backgroundColor: colors, borderRadius: 5, maxBarThickness: 54 },
+              { label: `Soglia Diretta € ${thK}k`, data: chrono.map(() => thK), type: 'line', borderColor: '#dc2626', borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  title: (items) => { const r = chrono[items[0].dataIndex]; return r ? `${r.dt || r.yr} · CIG ${r.cig}` : ''; },
+                  afterLabel: (item) => { const r = chrono[item.dataIndex]; return (r && item.datasetIndex === 0) ? (r.obj || '').slice(0, 75) : ''; }
+                }
+              }
+            },
+            scales: {
+              y: { beginAtZero: true, suggestedMax: Math.max(thK * 1.15, ...valsK), title: { display: true, text: '€ Migliaia (€ k)', font: { size: 10 } } },
+              x: { ticks: { font: { size: 10 } } }
+            }
           }
+        });
+      } else if (byYr.length === 1 && chrono.length > 20) {
+        // Adaptive Single-Year Many CIGs: monthly breakdown (Gen..Dic)
+        const mNames = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+        const mEur = new Array(12).fill(0), mCnt = new Array(12).fill(0);
+        for (const r of chrono) {
+          const mm = Number(String(r.dt || '').slice(5, 7));
+          if (mm >= 1 && mm <= 12) { mEur[mm - 1] += Number(r.eur) || 0; mCnt[mm - 1]++; }
         }
-      });
+        const useK = Math.max(...mEur) < 1e6;
+        st.charts.yr = new window.Chart(cYr.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: mNames,
+            datasets: [
+              { label: useK ? 'Valore (€ k)' : 'Valore (€ M)', data: mEur.map(v => +(v / (useK ? 1e3 : 1e6)).toFixed(2)), backgroundColor: '#1d4ed8', borderRadius: 4, yAxisID: 'y' },
+              { label: 'N° CIG', data: mCnt, type: 'line', borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.25, yAxisID: 'y1' }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: useK ? '€ Migliaia' : '€ Milioni', font: { size: 10 } } },
+              y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'N° CIG', font: { size: 10 } } }
+            }
+          }
+        });
+      } else {
+        const useK = Math.max(...byYr.map(x => x.eur)) < 1e6;
+        st.charts.yr = new window.Chart(cYr.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: byYr.map(x => String(x.yr)),
+            datasets: [
+              { label: useK ? 'Valore (€ k)' : 'Valore (€ M)', data: byYr.map(x => +(x.eur / (useK ? 1e3 : 1e6)).toFixed(2)), backgroundColor: '#1d4ed8', borderRadius: 5, yAxisID: 'y' },
+              { label: 'N° CIG', data: byYr.map(x => x.cnt), type: 'line', borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.25, yAxisID: 'y1' }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: useK ? '€ Migliaia' : '€ Milioni', font: { size: 10 } } },
+              y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'N° CIG', font: { size: 10 } } }
+            }
+          }
+        });
+      }
     }
 
     const cWin = document.getElementById('cs-chart-win');
-    if (cWin && topWin.length) {
-      st.charts.win = new window.Chart(cWin.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: topWin.map(x => (x.w || x.cf_w || '').slice(0, 30)),
-          datasets: [{
-            label: 'Aggiudicato (€ M)',
-            data: topWin.map(x => +(x.eur / 1e6).toFixed(2)),
-            backgroundColor: '#0f766e',
-            borderRadius: 4
-          }]
-        },
-        options: {
-          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true, title: { display: true, text: '€ Milioni', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } }
-        }
-      });
+    if (cWin) {
+      if (topWin.length >= 2) {
+        const useK = Math.max(...topWin.map(x => x.eur)) < 1e6;
+        st.charts.win = new window.Chart(cWin.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: topWin.map(x => (x.w || x.cf_w || '').slice(0, 30)),
+            datasets: [{
+              label: useK ? 'Aggiudicato (€ k)' : 'Aggiudicato (€ M)',
+              data: topWin.map(x => +(x.eur / (useK ? 1e3 : 1e6)).toFixed(2)),
+              backgroundColor: '#0f766e',
+              borderRadius: 4
+            }]
+          },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, title: { display: true, text: useK ? '€ Migliaia' : '€ Milioni', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } }
+          }
+        });
+      } else if (topSa && topSa.length >= 2) {
+        const useK = Math.max(...topSa.map(x => x.eur)) < 1e6;
+        st.charts.win = new window.Chart(cWin.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: topSa.map(x => (x.sa || x.cf_sa || '').slice(0, 30)),
+            datasets: [{
+              label: useK ? 'Affidato (€ k)' : 'Affidato (€ M)',
+              data: topSa.map(x => +(x.eur / (useK ? 1e3 : 1e6)).toFixed(2)),
+              backgroundColor: '#0369a1',
+              borderRadius: 4
+            }]
+          },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, title: { display: true, text: useK ? '€ Migliaia' : '€ Milioni', font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } }
+          }
+        });
+      } else if (chrono.length >= 2) {
+        // Adaptive Single-Ente & Single-Winner: Cumulative spend progression vs legal threshold!
+        let acc = 0;
+        const cumK = chrono.map(r => { acc += (Number(r.eur) || 0) / 1e3; return +acc.toFixed(1); });
+        const labels = chrono.map((r, i) => `#${i + 1} (${String(r.dt || r.yr || '').slice(5, 10) || r.yr})`);
+        st.charts.win = new window.Chart(cWin.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Spesa Cumulata (€ k)', data: cumK, borderColor: '#0f766e', backgroundColor: 'rgba(15,118,110,0.14)', borderWidth: 2.5, fill: true, tension: 0.2, pointRadius: 4 },
+              { label: `Soglia Legale € ${thK}k`, data: chrono.map(() => thK), borderColor: '#dc2626', borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } } },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: '€ Migliaia cumulati (€ k)', font: { size: 10 } } },
+              x: { ticks: { font: { size: 10 } } }
+            }
+          }
+        });
+      }
     }
   }
 
