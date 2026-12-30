@@ -68,7 +68,16 @@
       try {
         const r = await fetch(`${base}/manifest.json`, { cache: 'no-cache' });
         if (r.ok) {
-          st.manifest = await r.json();
+          const man = await r.json();
+          if (!base.startsWith('http')) {
+            const firstCity = (man.cities && man.cities[0] && man.cities[0].slug) || 'roma';
+            const probe = await fetch(`${base}/${firstCity}/db.sqlite3.000`, {
+              headers: { Range: 'bytes=0-15' },
+              cache: 'no-cache'
+            });
+            if (probe.status !== 206) continue;
+          }
+          st.manifest = man;
           st.dbBase = base;
           return base;
         }

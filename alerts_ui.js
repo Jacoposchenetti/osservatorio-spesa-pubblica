@@ -85,15 +85,99 @@
     return added;
   }
 
+  let cachedExtendedEvents = null;
+
+  function normHay(s) {
+    return String(s == null ? '' : s)
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/['’`]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   function getEvents() {
-    return (window.CHANGELOG_ALERTS_DATA && window.CHANGELOG_ALERTS_DATA.events) || [];
+    if (cachedExtendedEvents) return cachedExtendedEvents;
+    const base = ((window.CHANGELOG_ALERTS_DATA && window.CHANGELOG_ALERTS_DATA.events) || []).slice();
+    const extra = [];
+
+    // 1. Live ANAC RF1 repeated direct awards ("bandi sospetti" clusters)
+    const radar = window.ANAC_RADAR || {};
+    for (const s of (radar.splits || [])) {
+      extra.push({
+        id: `rf1_${s.cfSa || ''}_${s.cfW || ''}_${s.yr || ''}_${s.cig || ''}`,
+        src: 'ANAC RF1 Diretti Ripetuti',
+        sev: 'high',
+        dt: String(s.yr || '2025'),
+        reg: s.r || s.reg || '',
+        cfSa: s.cfSa || '',
+        cfW: s.cfW || '',
+        yr: s.yr || '',
+        title: `RF1 ${s.sa || ''} → ${s.w || ''} (${s.cnt || 0} diretti · € ${Math.round(Number(s.tot || 0)).toLocaleString('it-IT')})`,
+        detail: `CF Ente ${s.cfSa || '—'} · P.IVA ${s.cfW || '—'} · Max singolo € ${Math.round(Number(s.max || 0)).toLocaleString('it-IT')} · ${(s.ogg || '').slice(0, 120)}`,
+        cig: s.cig || '',
+        q: s.cfSa || s.sa || '',
+        tags: ['rf1', 'anac', 'bandi sospetti', s.cfSa || '', s.cfW || ''],
+      });
+    }
+    for (const e of (radar.entities || [])) {
+      if (!e.spEx || !e.spEx.length) continue;
+      e.spEx.slice(0, 2).forEach((x, xi) => {
+        extra.push({
+          id: `rf1e_${e.cf || ''}_${x[0] || ''}_${x[2] || ''}_${xi}`,
+          src: 'ANAC RF1 Diretti Ripetuti',
+          sev: 'high',
+          dt: String(x[2] || '2025'),
+          reg: e.r || '',
+          cfSa: e.cf || '',
+          cfW: x[0] || '',
+          yr: x[2] || '',
+          title: `RF1 ${e.n} → ${x[1]} (${x[4]} diretti · € ${Math.round(Number(x[5] || 0)).toLocaleString('it-IT')})`,
+          detail: `CF Ente ${e.cf || '—'} · P.IVA ${x[0] || '—'} · Max singolo € ${Math.round(Number(x[6] || 0)).toLocaleString('it-IT')} · ${String(x[7] || '').slice(0, 120)}`,
+          q: e.cf || e.n,
+          tags: ['rf1', 'anac', 'bandi sospetti', e.cf || '', x[0] || ''],
+        });
+      });
+    }
+
+    // 2. Live TED EU open tenders
+    for (const t of ((window.TED_BANDI_APERTI_DATA && window.TED_BANDI_APERTI_DATA.tenders) || [])) {
+      extra.push({
+        id: `ted_${t.id || ''}`,
+        src: 'TED Bandi Aperti UE',
+        sev: (Number(t.eur) || 0) >= 5e6 ? 'high' : 'med',
+        dt: t.deadDt || '',
+        reg: t.city || '',
+        title: `Bando UE aperto: ${t.buyer || 'Stazione Appaltante'} (scad. ${t.deadDt || '—'})`,
+        detail: `${t.sec || 'UE'} · ${t.eur ? '€ ' + Math.round(Number(t.eur)).toLocaleString('it-IT') + ' · ' : ''}${String(t.title || '').slice(0, 140)}`,
+        url: t.url || '',
+        q: t.buyer || '',
+        tags: ['ted', 'bando aperto', t.sec || ''],
+      });
+    }
+
+    // 3. Live MUR open university calls
+    for (const b of ((window.UNIVERSITA_CONCORSI_DATA && window.UNIVERSITA_CONCORSI_DATA.openBandi) || [])) {
+      extra.push({
+        id: `mur_${b.id || b.url || (b.ateneo + '_' + b.scad + '_' + (b.titolo || '').slice(0, 20))}`,
+        src: 'MUR Concorsi Università',
+        sev: 'med',
+        dt: b.scad || '',
+        reg: '',
+        title: `Bando MUR (${b.ch || 'Università'}): ${b.ateneo || ''}`,
+        detail: `Scad. ${b.scad || '—'} · ${b.proc || ''} · ${String(b.titolo || '').slice(0, 140)}`,
+        url: b.url || '',
+        uniQ: b.ateneo || '',
+        tags: ['mur', 'universita', 'concorso', b.ch || ''],
+      });
+    }
+
+    cachedExtendedEvents = base.concat(extra);
+    return cachedExtendedEvents;
   }
 
   function matchWatchlist(events, watchList) {
     if (!watchList.length) return [];
-    const terms = watchList.map(w => normTerm(w.term)).filter(Boolean);
+    const terms = watchList.map(w => normHay(w.term)).filter(Boolean);
     return events.filter(ev => {
-      const hay = `${ev.title} ${ev.detail} ${ev.reg || ''} ${ev.src} ${(ev.tags || []).join(' ')}`.toLowerCase();
+      const hay = normHay(`${ev.title} ${ev.detail} ${ev.reg || ''} ${ev.src} ${(ev.tags || []).join(' ')}`);
       return terms.some(t => hay.includes(t));
     });
   }
@@ -144,17 +228,48 @@
     a.click();
   }
 
+  function regToShardSlug(regStr) {
+    const s = normHay(regStr);
+    if (!s || s.includes('nazional') || s.includes('central') || s.includes('non classificat')) return 'nazionale';
+    if (s.includes('valle') && s.includes('aosta')) return 'valle-d-aosta';
+    if (s.includes('trentino')) return 'trentino-alto-adige';
+    if (s.includes('friuli')) return 'friuli-venezia-giulia';
+    if (s.includes('emilia')) return 'emilia-romagna';
+    return s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'nazionale';
+  }
+
   function jumpToEvent(ev) {
     const seen = loadSeen();
     seen.add(ev.id);
     saveSeen(seen);
     closeModal();
+    if (ev.url) {
+      window.open(ev.url, '_blank', 'noopener');
+      return;
+    }
+    if (ev.uniQ && window.UNIVERSITA_UI && window.UNIVERSITA_UI.open) {
+      window.UNIVERSITA_UI.open('bandi', ev.uniQ);
+      return;
+    }
     if (ev.cid && hooksRef.openDrawerById) {
       hooksRef.openDrawerById(ev.cid);
       return;
     }
-    if (ev.cig && hooksRef.jumpToCigSearch) {
-      hooksRef.jumpToCigSearch(ev.cig);
+    if ((ev.cig || ev.src === 'ANAC RF1 Diretti Ripetuti') && hooksRef.jumpToCigSearch) {
+      const sreg = regToShardSlug(ev.reg);
+      if (ev.cfSa && ev.cfW) {
+        const y = Number(ev.yr || ev.dt) || 0;
+        hooksRef.jumpToCigSearch({
+          sreg,
+          sq: '',
+          ssa: ev.cfSa,
+          swin: ev.cfW,
+          sy1: y >= 2017 && y <= 2026 ? y : 2017,
+          sy2: y >= 2017 && y <= 2026 ? y : 2026,
+        });
+      } else {
+        hooksRef.jumpToCigSearch({ sreg, sq: ev.cig || ev.q || '' });
+      }
       return;
     }
     if (ev.ptab && hooksRef.jumpToPoliticaSubtab) {
@@ -201,6 +316,7 @@
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <a href="alerts.xml" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="border-color:#d97706;color:#92400e;font-weight:700;" title="Feed RSS 2.0 per ricevere alert automatici su Telegram, Slack, Feedly o Email (costo € 0)">RSS XML ↗</a>
           <button type="button" class="btn btn-outline btn-sm" id="al-copy-rss" title="Copia l'URL del feed RSS per collegarlo a un bot Telegram/Slack">Copia RSS</button>
+          <button type="button" class="btn btn-outline btn-sm" id="al-digest-html" style="border-color:#1d4ed8;color:#1d4ed8;font-weight:700;" title="Genera la Rassegna Investigativa Mattutina (.HTML) pronta per email/redazione dalla tua Watchlist">Digest Redazione (.HTML)</button>
           ${activeTab !== 'status' ? `<button type="button" class="btn btn-outline btn-sm" id="al-mark-read">Segna letti</button>` : ''}
           ${activeTab !== 'status' ? `<button type="button" class="btn btn-outline btn-sm" id="al-csv">CSV</button><button type="button" class="btn btn-outline btn-sm" id="al-json">JSON</button>` : ''}
         </div>
@@ -211,6 +327,9 @@
           <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
               <input type="text" id="al-add-input" class="search-input" placeholder="Aggiungi Comune, Regione, Società/P.IVA o parola chiave (es. Roma, Consip, Enel, Lazio, antimafia)..." style="flex:1; min-width:240px;" />
+              <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; color:#78350f; cursor:pointer; user-select:none;" title="Segna automaticamente come già letti gli eventi passati così il badge rosso si accende solo sui NUOVI bandi/atti da oggi in poi">
+                <input type="checkbox" id="al-only-new" /> Solo nuovi da oggi
+              </label>
               <button type="button" class="btn btn-primary btn-sm" id="al-add-btn">+ Segui Alert</button>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:11px;">
@@ -318,6 +437,43 @@
         setTimeout(() => { copyRss.textContent = 'Copia RSS'; }, 1800);
       };
     }
+    const digBtn = box.querySelector('#al-digest-html');
+    if (digBtn) {
+      digBtn.onclick = () => {
+        const terms = wl.map(w => normTerm(w.term)).filter(Boolean);
+        const matchT = (s) => !terms.length || terms.some(t => String(s || '').toLowerCase().includes(t));
+        const evHits = (terms.length ? watchEvs : allEvs).slice(0, 12);
+        const tedHits = ((window.TED_BANDI_APERTI_DATA && window.TED_BANDI_APERTI_DATA.tenders) || [])
+          .filter(t => matchT(`${t.buyer} ${t.title} ${t.sec} ${t.city}`)).slice(0, 8);
+        const tarHits = ((window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.rulings) || [])
+          .filter(r => matchT(`${r.court} ${r.obj} ${r.cat} ${r.comune || ''}`)).slice(0, 8);
+        const dtStr = new Date().toLocaleDateString('it-IT');
+        const nrName = (window.OSS_NEWSROOM && window.OSS_NEWSROOM.getConfig().name) || 'Redazione Inchieste';
+        const htmlDoc = `<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"/><title>Rassegna Mattutina ${esc(dtStr)} — ${esc(nrName)}</title></head>
+<body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f5f9;margin:0;padding:24px;color:#0f172a;">
+<div style="max-width:740px;margin:0 auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
+  <div style="background:#0b1f3a;color:#fff;padding:20px 26px;">
+    <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#93c5fd;font-weight:700;">OSSERVATORIO SPESA PUBBLICA ITALIA · DIGEST REDAZIONALE</div>
+    <h1 style="font-family:Georgia,serif;margin:6px 0 4px;font-size:22px;">Rassegna Investigativa — ${esc(nrName)} (${esc(dtStr)})</h1>
+    <div style="font-size:12px;color:#cbd5e1;">Filtri Watchlist: ${esc(terms.length ? terms.join(', ') : 'Tutte le fonti')} · GDPR 0-PF / 0-CF16</div>
+  </div>
+  <div style="padding:18px 26px;">
+    <h2 style="font-family:Georgia,serif;color:#0b1f3a;font-size:16px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;">1. Alert Prioritari (${evHits.length})</h2>
+    ${evHits.map(ev => `<div style="padding:8px 11px;margin-bottom:7px;border-left:3px solid ${ev.sev === 'high' ? '#dc2626' : '#1d4ed8'};background:#f8fafc;"><div style="font-size:11px;font-weight:700;color:#475569;">${esc(ev.src)} · ${esc(ev.dt)}</div><div style="font-size:13px;font-weight:700;">${esc(ev.title)}</div><div style="font-size:12px;color:#334155;">${esc(ev.detail)}</div></div>`).join('') || '<p style="font-size:12px;color:#64748b;">Nessun alert nel filtro.</p>'}
+    <h2 style="font-family:Georgia,serif;color:#0b1f3a;font-size:16px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin-top:20px;">2. Bandi UE Aperti TED (${tedHits.length})</h2>
+    ${tedHits.map(t => `<div style="padding:7px 11px;margin-bottom:6px;border:1px solid #e2e8f0;border-radius:6px;font-size:12.5px;"><strong>${esc(t.buyer)}</strong> · Scad. ${esc(t.deadDt || '—')}<br/>${esc((t.title || '').slice(0, 140))} · <a href="${esc(t.url || 'https://ted.europa.eu/')}" style="color:#1d4ed8;">TED ↗</a></div>`).join('') || '<p style="font-size:12px;color:#64748b;">Nessun bando TED nel filtro.</p>'}
+    <h2 style="font-family:Georgia,serif;color:#0b1f3a;font-size:16px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin-top:20px;">3. Sentenze TAR &amp; Consiglio di Stato (${tarHits.length})</h2>
+    ${tarHits.map(r => `<div style="padding:7px 11px;margin-bottom:6px;border:1px solid #e2e8f0;border-radius:6px;font-size:12.5px;"><strong>${esc(r.court)} ${esc(r.num)}/${esc(r.yr)}</strong> (${esc(r.esito)} · ${esc(r.cat)})<br/>${esc((r.obj || '').slice(0, 160))}</div>`).join('') || '<p style="font-size:12px;color:#64748b;">Nessuna sentenza TAR nel filtro.</p>'}
+    <div style="margin-top:22px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;"><strong>Nota legale:</strong> segnali statistici descrittivi su Open Data pubblici (GDPR 0-PF). Verificare sempre gli atti originali prima della pubblicazione.</div>
+  </div>
+</div></body></html>`;
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `Digest_Redazione_${new Date().toISOString().slice(0, 10)}.html`;
+        a.click();
+      };
+    }
     const fExp = box.querySelector('#al-folder-exp');
     if (fExp) {
       fExp.onclick = () => {
@@ -379,6 +535,8 @@
         const v = addIn.value.trim();
         if (v.length >= 2) {
           if (!isWatched(v)) toggleWatch(v, v);
+          const onlyNewCb = box.querySelector('#al-only-new');
+          if (onlyNewCb && onlyNewCb.checked) markMatchesSeen([v]);
           renderModal();
         }
       };
@@ -434,6 +592,14 @@
     updateBadge();
   }
 
+  function markMatchesSeen(terms) {
+    const matches = matchWatchlist(getEvents(), (terms || []).map(t => ({ term: t })));
+    const seen = loadSeen();
+    matches.forEach(e => seen.add(e.id));
+    saveSeen(seen);
+    return matches.length;
+  }
+
   window.ALERTS_CENTER = {
     init,
     openModal,
@@ -441,5 +607,8 @@
     toggleWatch,
     isWatched,
     updateBadge,
+    markMatchesSeen,
+    getWatchMatches: () => matchWatchlist(getEvents(), loadWatch()),
+    getMatchesForTerms: (terms) => matchWatchlist(getEvents(), (terms || []).map(t => ({ term: t }))),
   };
 })();

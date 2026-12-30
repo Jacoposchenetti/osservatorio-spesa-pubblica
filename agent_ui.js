@@ -37,11 +37,16 @@ REGOLE FERREE:
 4. MAI inventare cifre e MAI cambiare le unità di misura: copia ESATTAMENTE le stringhe formattate restituite dai tool (es. "€ 71,8 milioni", "€ 1,15 miliardi", "79/100 punteggio LEA"). I dati sono segnali statistici descrittivi su open data ufficiali, non accertamenti di illeciti.
 5. Rispetta rigorosamente GDPR 0-PF / 0-CF16 (mai nomi o CF di privati cittadini; solo enti pubblici e persone giuridiche P.IVA).
 6. COLLABORAZIONE SUI REPORT: se l'utente chiede un report/dossier o vuole salvare l'indagine, usa report_create e report_add_section inserendo i dati reali estratti dai tool, e proponi 2–3 approfondimenti successivi.
-7. MODIFICA SEZIONE PER SEZIONE CON CONTESTO COMPLETO: quando nel prompt di sistema è presente "CONTESTO COMPLETO DEL REPORT ATTIVO", conosci tutto il documento, ogni parte, la sua fonte ufficiale e i filtri esatti con cui i dati sono stati estratti. Se una parte (o la Sintesi) è selezionata per modifica, rielaborala tenendo conto della coerenza narrativa con tutte le altre parti, citando fedelmente fonte e filtri, e applica la modifica DAL VIVO sul documento chiamando report_update_section(index=..., ...) oppure report_delete_or_export(action="set_summary", value=...).`;
+7. MODIFICA SEZIONE PER SEZIONE CON CONTESTO COMPLETO: quando nel prompt di sistema è presente "CONTESTO COMPLETO DEL REPORT ATTIVO", conosci tutto il documento, ogni parte, la sua fonte ufficiale e i filtri esatti con cui i dati sono stati estratti. Se una parte (o la Sintesi) è selezionata per modifica, rielaborala tenendo conto della coerenza narrativa con tutte le altre parti, citando fedelmente fonte e filtri, e applica la modifica DAL VIVO sul documento chiamando report_update_section(index=..., ...) oppure report_delete_or_export(action="set_summary", value=...).
+8. STILE VISIVO DEL DOCUMENTO: se l'utente chiede di cambiare colori (es. "titolo in rosso", "titoli in verde", "colore accento blu"), font ("serif"/"sans"/"mono"), dimensione testo, allineamento o sfondo di una sezione, chiama SEMPRE report_set_style(...) — MAI aggiungere parole come "[Rosso]" nel testo del titolo!
+9. GRAFICI EDITORIALI NEL REPORT: se l'utente chiede un grafico (barre, barre orizzontali, linee, torta, ciambella) o di trasformare un grafico/tabella in grafico, estrai PRIMA i numeri reali dai tool ufficiali (o dalla tabella della sezione) e chiama report_add_chart(...) — il grafico viene renderizzato ad alta risoluzione dal vivo nel documento e incluso anche in Word (.DOCX) e PDF.
+10. SCELTE GUIDATE A CASCATA (stile Antigravity): quando l'utente chiede un'inchiesta ampia, complessa o aperta (es. "voglio fare una grande inchiesta su...", "guidami nella costruzione di un dossier...", "progettiamo un report complesso") e il taglio, il perimetro o gli elementi grafici non sono ancora definiti, chiama SUBITO ask_user_options con 1–3 domande mirate a scelta multipla (mettendo l'opzione consigliata per prima con "(Consigliato)"). NON usarlo per domande brevi, ricerche puntuali o modifiche dirette come "titolo in rosso".
+11. CONSAPEVOLEZZA SCHERMO, FOIA, WATCHLIST & CHECK LEGALE: leggi sempre la sezione "STATO LIVE DELLO SCHERMO" per sapere cosa l'utente sta guardando (es. "questo comune" = scheda aperta nel drawer). Puoi generare istanze FOIA su misura con PEC IndicePA usando generate_foia_draft, aggiungere/rimuovere alert in Watchlist con watchlist_manage, aprire schede o confronti Comuni con control_platform_view, ed eseguire la revisione critica/legale pre-pubblicazione del dossier con review_report_legal.`;
 
   let cfg = loadCfg();
   let messages = []; // { role: 'user'|'assistant', text, tools?, actions? }
   let draftCtx = { topic: '', region: '', entity: '', kind: '' };
+  let lastFoiaDraft = null;
   let focusedTarget = null; // null (intero report) | 'summary' | number (section index 0-based)
   let isOpen = false;
   let isBusy = false;
@@ -58,11 +63,12 @@ REGOLE FERREE:
       let mod = raw.model || 'gemini-3.5-flash-lite';
       if (mod === 'gemini-2.5-flash' || mod === 'gemini-2.0-flash') mod = 'gemini-3.5-flash-lite';
       return {
-        provider: raw.provider || 'local', // local | gemini | openai | ollama
+        provider: raw.provider || ((window.OSS_NEWSROOM && window.OSS_NEWSROOM.getAiProxyUrl()) ? 'newsroom_proxy' : 'local'), // local | gemini | openai | ollama | newsroom_proxy
         apiKey: raw.apiKey || '',
         model: mod,
         ollamaUrl: raw.ollamaUrl || 'http://localhost:11434',
         ollamaModel: raw.ollamaModel || 'qwen2.5:7b',
+        proxyUrl: raw.proxyUrl || (window.OSS_NEWSROOM ? window.OSS_NEWSROOM.getAiProxyUrl() : ''),
       };
     } catch (_) {
       return { provider: 'local', apiKey: '', model: 'gemini-3.5-flash-lite', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b' };
@@ -81,7 +87,44 @@ REGOLE FERREE:
   function norm(s) {
     return String(s == null ? '' : s)
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/['’`.,;:()\/\\\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      .toLowerCase().replace(/['’`"«»?!.,;:()\/\\\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  const ENTITY_ALIASES = {
+    unitrento: 'universita degli studi di trento',
+    unitn: 'universita degli studi di trento',
+    unibo: 'universita di bologna',
+    unimi: 'universita degli studi di milano',
+    unipd: 'universita degli studi di padova',
+    unito: 'universita degli studi di torino',
+    unifi: 'universita degli studi di firenze',
+    unina: 'universita degli studi di napoli federico ii',
+    polimi: 'politecnico di milano',
+    polito: 'politecnico di torino',
+    sapienza: 'universita degli studi di roma la sapienza',
+    unipi: 'universita di pisa',
+    unige: 'universita degli studi di genova',
+    uniba: 'universita degli studi di bari',
+    unipa: 'universita degli studi di palermo',
+    unict: 'universita degli studi di catania',
+    unica: 'universita degli studi di cagliari',
+    univr: 'universita degli studi di verona',
+    units: 'universita degli studi di trieste',
+    uniud: 'universita degli studi di udine',
+    unimib: 'universita degli studi di milano bicocca',
+    uniroma1: 'universita degli studi di roma la sapienza',
+    uniroma2: 'universita degli studi di roma tor vergata',
+    uniroma3: 'universita degli studi roma tre',
+  };
+
+  function expandAliases(text) {
+    let out = norm(text);
+    for (const [abbr, full] of Object.entries(ENTITY_ALIASES)) {
+      if (new RegExp(`\\b${abbr}\\b`, 'i').test(out)) {
+        out = out.replace(new RegExp(`\\b${abbr}\\b`, 'gi'), full);
+      }
+    }
+    return out;
   }
 
   function fmtEur(n) {
@@ -249,9 +292,9 @@ REGOLE FERREE:
         if (res.tedBandi.length >= 5) break;
       }
     }
-    for (const a of ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocations) || [])) {
-      if (match(`${a.ben} ${a.txt} ${a.yr}`)) {
-        res.manovra.push({ anno: a.yr, comma: a.cm, beneficiario: a.ben, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) });
+    for (const a of ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocs) || [])) {
+      if (match(`${a.ben} ${a.txt} ${a.yr} ${a.reg || ''} ${a.com || ''}`)) {
+        res.manovra.push({ anno: a.yr, comma: a.comma, beneficiario: a.ben, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) });
         if (res.manovra.length >= 5) break;
       }
     }
@@ -344,6 +387,21 @@ REGOLE FERREE:
       }) || null;
     }
 
+    const comRec = ((window.APP_DATA && window.APP_DATA.comuni) || []).find(c => (city.cf && c.cf === city.cf) || norm(c.ente) === norm(city.label));
+    const bilancioComune = comRec ? {
+      ente: `${comRec.ente} (${comRec.sigla || comRec.prov})`,
+      cf: comRec.cf,
+      popolazione: fmtInt(comRec.pop),
+      entrateSiope2025: fmtEur(comRec.totE || 0),
+      usciteSiope2025: fmtEur(comRec.totU || 0),
+      saldoCassa2025: fmtEur(comRec.saldo || ((comRec.totE || 0) - (comRec.totU || 0))),
+      debitoScadutoPcc2025: comRec.deb25 != null ? fmtEur(comRec.deb25) : 'n/d',
+      ritardoMedioPcc2025: comRec.tmr25 != null ? `${comRec.tmr25 >= 0 ? '+' : ''}${Number(comRec.tmr25).toFixed(1)} gg` : 'n/d',
+      opacitaNacPct: comRec.nacPct != null ? `${Number(comRec.nacPct).toFixed(1)}%` : 'n/d',
+      recidiva9Anni: `${comRec.recAny || 0}/9 anni`,
+      notaBilancioMunicipi: `Per legge i singoli ${city.subType} non hanno Codice Fiscale né codice SIOPE autonomo: i bilanci di cassa SIOPE e i debiti PCC esistono solo sul CF unitario del Comune di ${city.label} (${city.cf}).`,
+    } : null;
+
     return {
       citta: city.label,
       regione: city.reg,
@@ -355,6 +413,7 @@ REGOLE FERREE:
       volumeTotaleFmt: fmtEur(city.eurTot),
       notaCopertura: city.note,
       alboUrl: city.alboUrl,
+      bilancioComuneSiopePcc: bilancioComune,
       fonti: (city.byFonte || []).map(([f, n]) => ({ fonte: f, atti: n })),
       topTemi: (city.byTema || []).slice(0, 8).map(([t, n]) => ({ tema: t, atti: n })),
       municipioSelezionato: matchedSub ? {
@@ -387,9 +446,10 @@ REGOLE FERREE:
       const list = (p.lobbyCross || []).filter(l => match(`${l.nome} ${l.cat}`));
       return { trovati: list.length, top: list.slice(0, 10).map(l => ({ nome: l.nome, ruolo: l.role, categoria: l.cat, appaltiAnac: fmtEur(l.anacEur), nCig: l.anacCnt })) };
     }
-    const p = window.POLITICA_BILANCIO_DATA || { meta: {}, allocations: [] };
-    const list = (p.allocations || []).filter(a => match(`${a.ben} ${a.txt} ${a.yr} ${a.tipo}`));
-    return { meta: { manovre: p.meta.lawsCount, stanziamenti: p.meta.totalNamedAllocs, micro: p.meta.totalMicroAllocs }, trovati: list.length, top: list.slice(0, 10).map(a => ({ anno: a.yr, comma: a.cm, beneficiario: a.ben, importo: fmtEur(a.eur), tipo: a.tipo, testo: (a.txt || '').slice(0, 100) })) };
+    const p = window.POLITICA_BILANCIO_DATA || { meta: {}, allocs: [] };
+    const list = (p.allocs || []).filter(a => match(`${a.ben} ${a.txt} ${a.yr} ${a.tipo} ${a.reg || ''} ${a.com || ''}`));
+    list.sort((a, b) => (Number(b.eur) || 0) - (Number(a.eur) || 0));
+    return { meta: { manovre: p.meta.lawsCount, stanziamenti: p.meta.totalNamedAllocs, micro: p.meta.totalMicroAllocs }, trovati: list.length, top: list.slice(0, 10).map(a => ({ anno: a.yr, comma: a.comma, beneficiario: a.ben, importo: fmtEur(a.eur), tipo: a.tipo, testo: (a.txt || '').slice(0, 100) })) };
   }
 
   function decodeRfMask(mask) {
@@ -404,42 +464,112 @@ REGOLE FERREE:
     return out;
   }
 
+  const GENERIC_QUERY_WORDS = new Set([
+    'italia', 'italiano', 'italiani', 'italiana', 'italiane', 'pubblico', 'pubblici', 'pubblica', 'pubbliche',
+    'europeo', 'europei', 'europea', 'europee', 'regionale', 'regionali', 'nazionale', 'nazionali', 'statale', 'statali',
+    'societa', 'impresa', 'imprese', 'azienda', 'aziende', 'ente', 'enti', 'comune', 'comuni', 'regione', 'regioni',
+    'grafico', 'grafici', 'torta', 'barre', 'ciambella', 'camera', 'senato', 'principali', 'principale',
+    'sospetti', 'sospette', 'anomali', 'anomale', 'appalti', 'appalto', 'bandi', 'bando', 'gare', 'gara',
+    'bilanci', 'bilancio', 'sanzioni', 'sanzione', 'controlla', 'controllo', 'verifica', 'quali', 'sono', 'come',
+    'grosse', 'grossi', 'grandi', 'maggiori', 'migliori', 'peggiori', 'cartelli', 'cartello', 'lobbisti', 'lobby',
+    'partecipate', 'partecipata', 'perdita', 'dipendenti', 'concessioni', 'concessione', 'balneari', 'demanio',
+    'contributi', 'sovvenzioni', 'parrocchie', 'sagre', 'milioni', 'miliardi', 'gemelli', 'statistici', 'servizi',
+    'sentenze', 'sentenza', 'debiti', 'debito', 'fornitori', 'incrociando', 'incrocia', 'analizza', 'analisi',
+    'cerca', 'mostra', 'mostrami', 'trova', 'trovami', 'confronta', 'confronto', 'metti', 'aggiungi', 'inserisci',
+    'report', 'dossier', 'legale', 'pubblicazione', 'edes', 'agcm', 'anac', 'siope', 'pnrr', 'sose', 'irpef', 'tusp',
+    'opensanctions', 'antitrust', 'opencoesione', 'subappalti', 'fondi', 'concorsi', 'universitari', 'aperti', 'oggi',
+    'sopra', 'sotto', 'tutti', 'tutte', 'degli', 'delle', 'della', 'dello', 'nella', 'nelle', 'sugli', 'sulle',
+    'presso', 'questo', 'questa', 'questi', 'queste', 'trasforma', 'cambia', 'imposta', 'prepara', 'crea', 'fammi',
+    'vincitori', 'vincono', 'registrati', 'finanzia', 'finanziati', 'donazioni', 'partiti', 'mancette', 'manovra',
+    'legge', 'zero', 'senza', 'affidamenti', 'diretti', 'ripetuti', 'asfaltatura', 'strade', 'impianti', 'sportivi',
+    'chi', 'cosa', 'dove', 'quando', 'quanto', 'quanti', 'quante', 'quale', 'perche', 'dimmi', 'parlami', 'spiegami',
+  ]);
+
+  function wordMatch(hayNorm, tok) {
+    if (!tok || !hayNorm) return false;
+    if (tok.length <= 3) return new RegExp(`(?:^|\\s)${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|\\s)`).test(hayNorm);
+    return new RegExp(`(?:^|\\s)${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(hayNorm);
+  }
+
   function toolInspectEntityDeep(query) {
-    const q = norm(query || '');
-    const tokens = q.split(' ').filter(t => t.length >= 2 && !IT_STOP.has(t));
-    const useTok = tokens.length ? tokens : q.split(' ').filter(Boolean);
+    const q = expandAliases(query || '');
+    const allTokens = q.split(' ').filter(t => t.length >= 2 && !IT_STOP.has(t));
+    const meaningful = allTokens.filter(t => !GENERIC_QUERY_WORDS.has(t));
+    const useTok = meaningful.length ? meaningful : allTokens;
     if (!useTok.length) return { found: false, query };
-    const match = (s) => { const low = norm(s); return useTok.every(t => low.includes(t)); };
+    const match = (s) => { const low = norm(s); return useTok.length > 0 && useTok.every(t => wordMatch(low, t) || (t.length >= 5 && low.includes(t))); };
+
+    const scoreItem = (str) => {
+      const low = norm(str);
+      if (useTok.every(t => wordMatch(low, t))) return 100 + useTok.reduce((a, t) => a + t.length, 0);
+      const sigTok = useTok.filter(t => t.length >= 3 && !GENERIC_QUERY_WORDS.has(t));
+      if (!sigTok.length) return 0;
+      let hitCnt = 0, hitChars = 0;
+      for (const t of sigTok) {
+        if (wordMatch(low, t)) { hitCnt++; hitChars += t.length; }
+      }
+      if (hitCnt === 0) return 0;
+      const ratio = hitCnt / sigTok.length;
+      return (hitChars >= 4 && (ratio >= 0.5 || hitCnt >= 2)) ? (hitChars * 3 + Math.round(ratio * 40)) : 0;
+    };
+
+    const findBestScored = (arr, toStr, boostFn) => {
+      let best = null, bestSc = 0;
+      for (const item of (arr || [])) {
+        let sc = scoreItem(toStr(item));
+        if (sc > 0 && boostFn) sc += boostFn(item);
+        if (sc > bestSc) { bestSc = sc; best = item; }
+      }
+      return { item: best, score: bestSc };
+    };
 
     const radar = window.ANAC_RADAR || {};
-    const findBest = (arr, toStr) => {
-      const exact = (arr || []).find(item => match(toStr(item)));
-      if (exact || useTok.length <= 1) return exact;
-      // Fallback for verbose natural-language queries: pick best distinctive-token match (>=4 chars)
-      const sigTok = useTok.filter(t => t.length >= 4);
-      if (!sigTok.length) return null;
-      let best = null, bestScore = 0;
-      for (const item of (arr || [])) {
-        const low = norm(toStr(item));
-        let sc = 0;
-        for (const t of sigTok) if (low.includes(t)) sc += t.length;
-        if (sc > bestScore) { bestScore = sc; best = item; }
-      }
-      return bestScore >= 5 ? best : null;
-    };
-    const ent = findBest(radar.entities, e => `${e.n} ${e.cf || ''} ${e.p || ''}`);
-    const cf = ent ? ent.cf : '';
-    const macro = (cf && ((window.PUBLIC_FINANCE && window.PUBLIC_FINANCE.macro) || []).find(m => m.cf === cf))
-      || findBest((window.PUBLIC_FINANCE && window.PUBLIC_FINANCE.macro) || [], m => `${m.n} ${m.cf || ''}`);
-    const splits = (radar.splits || []).filter(s => (cf && (s.cfSa === cf || s.cfW === cf)) || match(`${s.sa} ${s.w} ${s.ogg || ''}`)).slice(0, 6);
-    const cases = (radar.cases || []).filter(c => (cf && c.cfSa === cf) || match(`${c.sa || ''} ${c.w || ''} ${c.ogg || ''}`)).slice(0, 6);
-    const sup = (cf && (radar.suppliers || []).find(s => s.cf === cf)) || findBest(radar.suppliers || [], s => `${s.n} ${s.cf || ''}`);
-    const giur = ((window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.rulings) || []).filter(r => (ent && norm(r.obj || '').includes(norm(ent.n).split(' ').slice(-1)[0])) || match(`${r.court} ${r.obj} ${r.comune || ''}`)).slice(0, 5);
-    const manovra = ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocations) || []).filter(a => match(`${a.ben} ${a.txt}`)).slice(0, 5);
-    const osCross = ((window.OPENSANCTIONS_DATA && window.OPENSANCTIONS_DATA.crossMatches) || []).filter(o => (cf && o.itCf === cf) || match(`${o.name} ${o.itName}`));
-    const agcmCross = ((window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.entityCross) || []).filter(a => (cf && a.cf === cf) || match(`${a.nome} ${a.cf || ''}`));
+    const osList = (window.OPENSANCTIONS_DATA && window.OPENSANCTIONS_DATA.crossMatches) || [];
+    const agList = (window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.entityCross) || [];
 
-    if (!ent && !macro && !sup && !splits.length && !cases.length) {
+    const entHit = findBestScored(radar.entities, e => `${e.n} ${e.cf || ''}`, e => (norm(e.n).startsWith(useTok[0]) ? 12 : 0) + (e.eur > 1e8 ? 4 : 0));
+    const supHit = findBestScored(radar.suppliers, s => `${s.n} ${s.cf || ''}`, s => (norm(s.n).startsWith(useTok[0]) ? 15 : 0));
+    const osHit = findBestScored(osList, o => `${o.name} ${o.itName || ''} ${o.itCf || ''}`, () => 18);
+    const agHit = findBestScored(agList, a => `${a.nome} ${a.cf || ''}`, () => 14);
+    const comHit = findBestScored((window.APP_DATA && window.APP_DATA.comuni) || [], c => `${c.ente} ${c.cf || ''}`, c => (norm(c.ente) === useTok.join(' ') ? 35 : 0) + Math.min(10, Math.log10((c.pop || 1) + 1) * 2));
+
+    // Decide whether the query is actually targeting a private supplier/sanctioned company vs a PA entity
+    const companyBestScore = Math.max(supHit.score, osHit.score, agHit.score);
+    const isCompanyQuery = companyBestScore > entHit.score && companyBestScore >= 40;
+
+    let ent = isCompanyQuery ? null : entHit.item;
+    let sup = supHit.item;
+    let cf = '';
+    if (isCompanyQuery) {
+      cf = (osHit.item && osHit.item.itCf) || (sup && sup.cf) || (agHit.item && agHit.item.cf) || '';
+      if (cf && !sup) sup = (radar.suppliers || []).find(s => s.cf === cf) || null;
+    } else {
+      cf = (ent && ent.cf) || (comHit.score >= 55 && comHit.item ? comHit.item.cf : '') || '';
+      if (!ent && cf) ent = (radar.entities || []).find(e => e.cf === cf) || null;
+    }
+
+    const comRec = (cf && ((window.APP_DATA && window.APP_DATA.comuni) || []).find(c => c.cf === cf))
+      || (!isCompanyQuery && comHit.score >= 55 ? comHit.item : null);
+    if (!cf && comRec) cf = comRec.cf || '';
+    if (!ent && cf && !isCompanyQuery) ent = (radar.entities || []).find(e => e.cf === cf) || null;
+
+    const macro = !isCompanyQuery
+      ? ((cf && ((window.PUBLIC_FINANCE && window.PUBLIC_FINANCE.macro) || []).find(m => m.cf === cf))
+        || findBestScored((window.PUBLIC_FINANCE && window.PUBLIC_FINANCE.macro) || [], m => `${m.n} ${m.cf || ''}`).item)
+      : null;
+
+    const splits = (radar.splits || []).filter(s => (cf && (s.cfSa === cf || s.cfW === cf)) || match(`${s.sa} ${s.w}`)).slice(0, 6);
+    const cases = (radar.cases || []).filter(c => (cf && (c.cfSa === cf || c.cfW === cf)) || match(`${c.sa || ''} ${c.w || ''}`)).slice(0, 6);
+    if (!isCompanyQuery && cf && !sup) sup = (radar.suppliers || []).find(s => s.cf === cf) || null;
+    const giur = ((window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.rulings) || []).filter(r => {
+      if (comRec && r.comune && norm(r.comune) === norm(comRec.ente)) return true;
+      return match(`${r.court} ${r.obj} ${r.comune || ''}`);
+    }).slice(0, 5);
+    const manovra = ((window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.allocs) || []).filter(a => match(`${a.ben} ${a.txt}`)).slice(0, 5);
+    const osCross = osList.filter(o => (cf && o.itCf === cf) || match(`${o.name} ${o.itName || ''}`));
+    const agcmCross = agList.filter(a => (cf && a.cf === cf) || match(`${a.nome} ${a.cf || ''}`));
+
+    if (!ent && !macro && !sup && !comRec && !osCross.length && !agcmCross.length && !splits.length && !cases.length) {
       return { found: false, query };
     }
 
@@ -449,11 +579,24 @@ REGOLE FERREE:
     })) : [];
     const top3 = (ent && ent.top3) ? ent.top3.map(x => ({ piva: x[0], fornitore: x[1], nCig: x[2], totaleEur: x[3], quotaPct: x[4] })) : [];
 
+    const bilancioObj = macro ? {
+      uscite25Eur: macro.totU, uscite25Fmt: fmtEur(macro.totU), entrate25Eur: macro.totE, entrate25Fmt: fmtEur(macro.totE), debitoPccEur: macro.deb25 || 0, debitoPccFmt: fmtEur(macro.deb25 || 0),
+      tempiPagamentoPcc: macro.tmr25 == null ? 'N/D' : (macro.tmr25 < 0 ? `${macro.tmr25} giorni (paga in ANTICIPO di ${Math.abs(macro.tmr25)} gg rispetto alla scadenza)` : `+${macro.tmr25} giorni di ritardo oltre scadenza`),
+      opacitaNacPct: `${macro.nacPct}%`,
+    } : (comRec ? {
+      uscite25Eur: comRec.totU || 0, uscite25Fmt: fmtEur(comRec.totU || 0), entrate25Eur: comRec.totE || 0, entrate25Fmt: fmtEur(comRec.totE || 0), debitoPccEur: comRec.deb25 || 0, debitoPccFmt: fmtEur(comRec.deb25 || 0),
+      tempiPagamentoPcc: comRec.tmr25 == null ? 'N/D' : `${comRec.tmr25 >= 0 ? '+' : ''}${comRec.tmr25} giorni`,
+      opacitaNacPct: comRec.nacPct != null ? `${Number(comRec.nacPct).toFixed(1)}%` : 'N/D',
+      recidiva9Anni: `${comRec.recAny || 0}/9 anni`,
+      popolazione: fmtInt(comRec.pop),
+    } : null);
+
     return {
       found: true,
-      nome: (ent && ent.n) || (macro && macro.n) || (sup && sup.n) || query,
+      isCompany: isCompanyQuery,
+      nome: (isCompanyQuery ? ((osCross[0] && (osCross[0].itName || osCross[0].name)) || (sup && sup.n) || (agcmCross[0] && agcmCross[0].nome)) : ((ent && ent.n) || (comRec && comRec.ente) || (macro && macro.n))) || query,
       cf: cf || (macro && macro.cf) || (sup && sup.cf) || '',
-      tipo: (ent && ent.t) || (macro && macro.t) || (sup ? 'Impresa / P.IVA' : 'Ente'),
+      tipo: isCompanyQuery ? 'Impresa / Persona Giuridica (PG)' : ((ent && ent.t) || (comRec ? 'Comune' : (macro && macro.t)) || 'Ente PA'),
       appaltiAnac: ent ? {
         nCig: ent.cnt, volume10aEur: ent.eur, volume10aFmt: fmtEur(ent.eur), quotaSenzaGaraPct: ent.dPct, volumeSenzaGaraEur: ent.dEur, volumeSenzaGaraFmt: fmtEur(ent.dEur),
         rischioScore: ent.sc, redFlags: decodeRfMask(ent.mask),
@@ -464,18 +607,770 @@ REGOLE FERREE:
         top3Fornitori: top3.map(x => ({ ...x, totaleFmt: fmtEur(x.totaleEur) })),
         esempiDirettiRipetutiRf1: spEx.map(x => ({ ...x, totaleFmt: fmtEur(x.totaleEur), maxSingoloFmt: fmtEur(x.maxSingoloEur) })),
       } : null,
-      bilancioSiope2025: macro ? {
-        uscite25Eur: macro.totU, uscite25Fmt: fmtEur(macro.totU), entrate25Eur: macro.totE, entrate25Fmt: fmtEur(macro.totE), debitoPccEur: macro.deb25 || 0, debitoPccFmt: fmtEur(macro.deb25 || 0),
-        tempiPagamentoPcc: macro.tmr25 == null ? 'N/D' : (macro.tmr25 < 0 ? `${macro.tmr25} giorni (paga in ANTICIPO di ${Math.abs(macro.tmr25)} gg rispetto alla scadenza)` : `+${macro.tmr25} giorni di ritardo oltre scadenza`),
-        opacitaNacPct: `${macro.nacPct}%`,
-      } : null,
+      bilancioSiope2025: bilancioObj,
       fornitoreAnac: sup ? { nCig: sup.cnt, volume10aEur: sup.eur, volume10aFmt: fmtEur(sup.eur), entiServiti: sup.ents } : null,
       splitsRf1Archivio: splits.map(s => ({ ente: s.sa, fornitore: s.w, piva: s.cfW, anno: s.yr, nAffidamenti: s.cnt, totaleEur: s.tot, totaleFmt: fmtEur(s.tot), maxEur: s.max, maxFmt: fmtEur(s.max), nearSoglia: s.near, tier: s.tier, oggetto: s.ogg, cig: s.cig })),
       singoliBandiAtipici: cases.map(c => ({ ente: c.sa, fornitore: c.w, cig: c.cig, anno: c.yr, importoEur: c.eur, importoFmt: fmtEur(c.eur), motivo: c.why || c.flg, oggetto: (c.ogg || '').slice(0, 120) })),
       sentenzeTar: giur.map(r => ({ corte: r.court, num: `${r.num}/${r.yr}`, esito: r.esito, oggetto: (r.obj || '').slice(0, 120) })),
-      manovre: manovra.map(a => ({ anno: a.yr, comma: a.cm, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) })),
+      manovre: manovra.map(a => ({ anno: a.yr, comma: a.comma || a.cm, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) })),
       opensanctionsEdes: osCross,
       agcmAntitrust: agcmCross,
+    };
+  }
+
+  // =========================================================================
+  // 1B-EXTRA. 6 ADDITIONAL JOURNALIST DATABASE TOOLS (Partecipate, PNRR/UE,
+  //           Concessioni/Demanio, Sovvenzioni/RNA/5x1000, Gemelli/SOSE, 6M CIG)
+  // =========================================================================
+  function toolGetPartecipate(query, region) {
+    const mp = window.MEF_PARTECIPATE;
+    if (!mp) return { error: 'Dataset Partecipate MEF TUSP non caricato' };
+    const q = norm(query || '');
+    const r = norm(region || '');
+    const matchStr = (s) => (!q || norm(s).includes(q)) && (!r || norm(s).includes(r));
+
+    const paMatch = (mp.topPAs || []).find(p => q && (norm(p.n).includes(q) || norm(p.cf) === q));
+    const losses = (mp.losses || []).filter(x => matchStr(`${x.n} ${x.topS || ''} ${x.r || ''} ${x.cf || ''}`)).slice(0, 10);
+    const shells = (mp.shells || []).filter(x => matchStr(`${x.n} ${x.topS || ''} ${x.r || ''} ${x.cf || ''}`)).slice(0, 10);
+    const anac = (mp.anacLinked || []).filter(x => matchStr(`${x.n} ${x.topS || ''} ${x.r || ''}`)).slice(0, 8);
+    const regRow = r ? (mp.regions || []).find(x => norm(x.r).includes(r)) : null;
+
+    return {
+      meta: { totaleSocieta: mp.meta.totCompanies, inPerdita4Anni: mp.meta.totLoss4, comuniAbbinati: mp.meta.comuniMatched, fonte: mp.meta.source },
+      enteTrovato: paMatch ? { ente: paMatch.n, cf: paMatch.cf, regione: paMatch.r, nPartecipate: paMatch.nP, inPerdita4Anni: paMatch.nL, patrimonioNegativo: paMatch.nNE, gusciZeroDipendenti: paMatch.nSh, inLiquidazione: paMatch.nLq, appaltiAnac: fmtEur(paMatch.aEur || 0), principali: (paMatch.top || []).slice(0, 6) } : null,
+      regione: regRow || null,
+      topInPerdita: losses.map(x => ({ societa: x.n, cf: x.cf, socioPrincipale: x.topS, regione: x.r, anniPerdita: x.lYrs, risultato23: fmtEur(x.r23 || 0), dipendenti: x.add, amministratori: x.amm, appaltiAnac: fmtEur(x.aEur || 0) })),
+      topGusciZeroDipendenti: shells.map(x => ({ societa: x.n, cf: x.cf, socioPrincipale: x.topS, regione: x.r, dipendenti: x.add, amministratori: x.amm, fatturato: fmtEur(x.fat || 0), risultato23: fmtEur(x.r23 || 0) })),
+      incrocioAnac: anac.map(x => ({ societa: x.n, socioPrincipale: x.topS, ruolo: x.role, appaltiSa: fmtEur(x.saEur || 0), vintiFornitore: fmtEur(x.spEur || 0) })),
+    };
+  }
+
+  function toolGetPnrrEu(query, region) {
+    const pn = window.ANAC_PNRR_SUB || {};
+    const eu = window.EU_COHESION || {};
+    const q = norm(query || '');
+    const r = norm(region || '');
+    const matchReg = (s) => !r || norm(s).includes(r) || r.includes(norm(s).slice(0, 5));
+    const matchQ = (s) => !q || norm(s).includes(q);
+
+    const pnrrReg = r ? ((pn.pnrr && pn.pnrr.byReg) || []).find(x => matchReg(x.r || x.reg || '')) : null;
+    const subReg = r ? ((pn.subappalti && pn.subappalti.byReg) || []).find(x => matchReg(x.r || x.reg || '')) : null;
+    const euReg = r ? (eu.regions || []).find(x => matchReg(x.r || '')) : null;
+
+    const pnrrEnts = ((pn.pnrr && pn.pnrr.topEnts) || []).filter(x => matchReg(x.r || '') && matchQ(`${x.n || ''} ${x.r || ''}`)).slice(0, 8);
+    const subEnts = ((pn.subappalti && pn.subappalti.topEnts) || []).filter(x => matchReg(x.r || '') && matchQ(`${x.n || ''} ${x.r || ''}`)).slice(0, 8);
+    const stalled = (eu.stalled || []).filter(x => matchReg(x.r || '') && matchQ(`${x.tit || ''} ${x.att || ''} ${x.r || ''}`)).slice(0, 8);
+    const dbl = (eu.doubleFlow || []).filter(x => matchQ(`${x.n || ''} ${x.p || ''}`)).slice(0, 8);
+
+    return {
+      metaPnrr: pn.meta || {},
+      metaEuOpenCoesione: eu.meta ? { progettiTotali: eu.meta.totProjects, finanziato14_20: fmtEur(eu.meta.fin14 || 0), pagato14_20Pct: `${eu.meta.pct14}%`, finanziato21_27: fmtEur(eu.meta.fin21 || 0) } : {},
+      regionePnrr: pnrrReg || null,
+      regioneSubappalti: subReg || null,
+      regioneOpenCoesione: euReg ? { regione: euReg.r, progetti14_20: euReg.n14, finanziato14_20: fmtEur(euReg.f14 || 0), pagato14_20Pct: `${euReg.pct14}%`, progetti21_27: euReg.n21, finanziato21_27: fmtEur(euReg.f21 || 0), progettiBloccati: euReg.nSt, valoreBloccati: fmtEur(euReg.stFin || 0) } : null,
+      topEntiPnrr: pnrrEnts.map(x => ({ ente: x.n, regione: x.r, nCig: x.cnt || x.c, volume: fmtEur(x.eur || x.v || 0) })),
+      topEntiSubappalti: subEnts.map(x => ({ ente: x.n, regione: x.r, nSubappalti: x.cnt || x.c, volume: fmtEur(x.eur || x.v || 0) })),
+      progettiUeBloccati: stalled.map(x => ({ cup: x.cup, titolo: (x.tit || '').slice(0, 85), attuatore: x.att, regione: x.r, finanziato: fmtEur(x.fin || 0), pagatoPct: `${x.pagP}%` })),
+      impreseDoppioFlussoUeAnac: dbl.map(x => ({ impresa: x.n, piva: x.p, progettiUe: x.nEu, fondiUe: fmtEur(x.euEur || 0), appaltiAnac: fmtEur(x.anacEur || 0), flussoTotale: fmtEur(x.totFlow || 0) })),
+    };
+  }
+
+  function toolGetConcessioniDemanio(query, region, kind) {
+    const cd = window.CONCESSIONI_DATA || {};
+    const ad = window.AGEA_DEMANIO_DATA || {};
+    const q = norm(query || '');
+    const r = norm(region || '');
+    const matchReg = (s) => !r || norm(s).includes(r) || r.includes(norm(s).slice(0, 5));
+    const matchQ = (s) => !q || norm(s).includes(q);
+
+    const concCases = (cd.cases || []).filter(c => matchReg(c.r || '') && matchQ(`${c.sa} ${c.w} ${c.dom} ${c.obj}`)).slice(0, 8);
+    const concEnts = (cd.entities || []).filter(e => matchReg(e.r || '') && matchQ(`${e.n} ${e.dom || ''}`)).slice(0, 8);
+    const dem = ad.demanio || {};
+    const demRegs = (dem.byRegion || []).filter(x => matchReg(x.reg || x.r || ''));
+    const feasr = ad.feasr || {};
+
+    return {
+      metaConcessioni: cd.meta ? { totaleConcessioni: cd.meta.totCnt, volumeTotale: fmtEur(cd.meta.totEur || 0), affidamentiDiretti: cd.meta.totDir } : {},
+      topEntiConcessioni: concEnts.map(e => ({ ente: e.n, cf: e.cf, regione: e.r, nConcessioni: e.cnt, volume: fmtEur(e.eur || 0), dirette: e.dir, offerenteUnico: e.sb, ppp: e.ppp })),
+      topCasiConcessioni: concCases.map(c => ({ cig: c.cig, anno: c.yr, ente: c.sa, concessionario: c.w, settore: c.dom, valore: fmtEur(c.eur || 0), diretta: Boolean(c.dir), oggetto: (c.obj || '').slice(0, 95) })),
+      demanioMarittimo: { concessioniTotali: dem.totalRecords || 0, canoniTotali: fmtEur(dem.totCanoniEur || 0), canoneMedioMq: dem.avgCanonePerMq ? `€ ${Number(dem.avgCanonePerMq).toFixed(2)}/mq` : 'n/d', perRegione: demRegs.slice(0, 8) },
+      agricolturaFeasr: { progettiTotali: feasr.totProjects || 0, finanziatoTotale: fmtEur(feasr.totFinEur || 0), progettiPg: feasr.pgProjects || 0, finanziatoPg: fmtEur(feasr.pgFinEur || 0) },
+    };
+  }
+
+  function toolGetSovvenzioni(topic, query, region) {
+    const mr = window.MANCETTE_REGIONALI_DATA || {};
+    const rna = window.RNA_MISURE_DATA || {};
+    const c5 = window.CINQUE_PER_MILLE_DATA || {};
+    const q = norm(query || '');
+    const r = norm(region || '');
+    const matchReg = (s) => !r || norm(s).includes(r) || r.includes(norm(s).slice(0, 5));
+    const matchQ = (s) => !q || norm(s).includes(q);
+
+    const out = { topic: topic || 'all' };
+    if (!topic || topic === 'all' || topic === 'regionali') {
+      const regRow = r ? (mr.byRegion || []).find(x => matchReg(x.reg || '')) : null;
+      const parr = (mr.parrocchie || []).filter(x => matchReg(x.reg || '') && matchQ(`${x.ben} ${x.obj} ${x.reg}`)).slice(0, 6);
+      const sagre = (mr.sagreProLoco || []).filter(x => matchReg(x.reg || '') && matchQ(`${x.ben} ${x.obj} ${x.reg}`)).slice(0, 6);
+      const assoc = (mr.fondAssocCoop || []).filter(x => matchReg(x.reg || '') && matchQ(`${x.ben} ${x.obj} ${x.reg}`)).slice(0, 6);
+      out.sovvenzioniRegionali = {
+        meta: mr.meta ? { regioniCoperte: mr.meta.regionsCovered, attiPgTotali: mr.meta.pgGrantsRetained, valoreTotale: fmtEur(mr.meta.pgGrantsEur || 0), parrocchieCnt: mr.meta.parrocchieCnt } : {},
+        regione: regRow || null,
+        topParrocchie: parr.map(x => ({ regione: x.reg, anno: x.yr, beneficiario: x.ben, importo: fmtEur(x.eur || 0), oggetto: (x.obj || '').slice(0, 85) })),
+        topSagreProLoco: sagre.map(x => ({ regione: x.reg, anno: x.yr, beneficiario: x.ben, importo: fmtEur(x.eur || 0), oggetto: (x.obj || '').slice(0, 85) })),
+        topFondAssocCoop: assoc.map(x => ({ regione: x.reg, anno: x.yr, beneficiario: x.ben, importo: fmtEur(x.eur || 0), oggetto: (x.obj || '').slice(0, 85) })),
+      };
+    }
+    if (!topic || topic === 'all' || topic === 'rna') {
+      const adHoc = (rna.adHocNamed || []).filter(x => matchQ(`${x.ben} ${x.tit} ${x.auth}`) && matchReg(`${x.auth} ${x.tit}`)).slice(0, 8);
+      out.aiutiStatoRna = {
+        meta: rna.meta || {},
+        topAdHoc: adHoc.map(x => ({ car: x.car, data: x.dt, autorita: x.auth, beneficiario: x.ben, titolo: (x.tit || '').slice(0, 90) })),
+      };
+    }
+    if (!topic || topic === 'all' || topic === 'cinquemille') {
+      const bench = (c5.ldbBenchmark || []).concat(c5.regBenchmark || []).filter(x => matchQ(`${x.ben} ${x.nome5 || ''}`) && matchReg(x.reg || '')).slice(0, 8);
+      const top5 = (c5.topNational || []).filter(x => matchReg(x.reg || '') && matchQ(`${x.nome} ${x.cat} ${x.com}`)).slice(0, 8);
+      out.cinquePerMille = {
+        meta: c5.meta ? { entiTotali: c5.meta.totalEntities, scelteTotali: c5.meta.totalScelte, valoreTotale: fmtEur(c5.meta.totalEur || 0), anno: c5.meta.annoFinanziario } : {},
+        testSproporzione: bench.map(x => ({ ente: x.ben, contributoPubblico: fmtEur(x.ldbTotEur || x.regEur || 0), scelte5x1000: x.scelte5, importo5x1000: fmtEur(x.eur5 || 0), rapportoSproporzione: `${x.ratioLdbTo5 || x.ratioRegTo5}×` })),
+        topNazionali: top5.map(x => ({ ente: x.nome, regione: x.reg, categoria: x.cat, scelte: x.scelte, importo: fmtEur(x.eur || 0) })),
+      };
+    }
+    return out;
+  }
+
+  function toolGetComuneBenchmark(comuneQuery) {
+    const q = norm(comuneQuery || '');
+    const comuni = (window.APP_DATA && window.APP_DATA.comuni) || [];
+    const cands = comuni.filter(c => norm(c.ente) === q || norm(c.ente).startsWith(q) || norm(`${c.ente} ${c.prov}`).includes(q));
+    cands.sort((a, b) => {
+      const ae = norm(a.ente) === q ? 2 : (norm(a.ente).startsWith(q) ? 1 : 0);
+      const be = norm(b.ente) === q ? 2 : (norm(b.ente).startsWith(q) ? 1 : 0);
+      return (be - ae) || ((b.pop || 0) - (a.pop || 0));
+    });
+    const c = cands[0];
+    if (!c) return { error: `Comune "${comuneQuery}" non trovato nell'anagrafica dei 7.896 Comuni.` };
+
+    const pe = window.PEERS_ELECTIONS || {};
+    const so = window.SERVICES_OUTCOME || {};
+    const fb = window.FISCAL_BENCH || {};
+    const peerRec = (pe.peers && pe.peers[c.id]) || null;
+    const elecRec = (pe.elections && pe.elections[c.id]) || null;
+    const servRec = (so.byId && so.byId[c.id]) || null;
+    const fiscRec = (fb.byId && fb.byId[c.id]) || null;
+
+    // Find top 6 statistical peers in the same cluster (closest population)
+    const peerKey = peerRec && (peerRec.ck || peerRec.c || peerRec[0]);
+    let gemelli = [];
+    if (peerKey != null && pe.peers) {
+      gemelli = comuni
+        .filter(x => x.id !== c.id && pe.peers[x.id] && ((pe.peers[x.id].ck || pe.peers[x.id].c || pe.peers[x.id][0]) === peerKey))
+        .sort((a, b) => Math.abs((a.pop || 0) - (c.pop || 0)) - Math.abs((b.pop || 0) - (c.pop || 0)))
+        .slice(0, 6)
+        .map(x => ({
+          comune: `${x.ente} (${x.sigla || x.prov})`,
+          regione: x.reg,
+          popolazione: fmtInt(x.pop),
+          usciteProCapite: x.pop ? `€ ${Math.round((x.totU || 0) / x.pop).toLocaleString('it-IT')}/ab` : 'n/d',
+          debitoPcc: fmtEur(x.deb25 || 0),
+          tmrGg: x.tmr25 != null ? `${x.tmr25} gg` : 'n/d',
+        }));
+    }
+
+    return {
+      comune: `${c.ente} (${c.sigla || c.prov})`,
+      regione: c.reg,
+      cf: c.cf,
+      popolazione: fmtInt(c.pop),
+      bilancioSiope2025: { entrate: fmtEur(c.totE || 0), uscite: fmtEur(c.totU || 0), debitoPcc: fmtEur(c.deb25 || 0), tmrGg: c.tmr25 != null ? `${c.tmr25} gg` : 'n/d', recidiva: `${c.recAny || 0}/9` },
+      clusterGemelli: peerKey != null ? String(peerKey) : 'n/d',
+      gemelliStatistici: gemelli,
+      serviziSoseIspra: servRec ? { raccoltaDifferenziataPct: servRec.rd != null ? `${servRec.rd}%` : (Array.isArray(servRec) && servRec[0] != null ? `${servRec[0]}%` : 'n/d'), soseOutput: servRec.sOut != null ? servRec.sOut : (Array.isArray(servRec) ? servRec[2] : 'n/d'), raw: servRec } : null,
+      fiscoIrpef: fiscRec ? { redditoMedioIrpef: fiscRec.inc != null ? fmtEur(fiscRec.inc) : (Array.isArray(fiscRec) && fiscRec[0] ? fmtEur(fiscRec[0]) : 'n/d'), addizionaleIrpef: fiscRec.add != null ? `${fiscRec.add}%` : (Array.isArray(fiscRec) && fiscRec[1] != null ? `${fiscRec[1]}%` : 'n/d'), raw: fiscRec } : null,
+      cicloElettorale: elecRec || null,
+    };
+  }
+
+  async function toolSearchCig6m(regionSlug, keywords, enteCf, impresaPiva) {
+    const slugMap = {
+      lazio: 'lazio', roma: 'lazio', lombardia: 'lombardia', milano: 'lombardia', campania: 'campania', napoli: 'campania',
+      sicilia: 'sicilia', palermo: 'sicilia', veneto: 'veneto', venezia: 'veneto', piemonte: 'piemonte', torino: 'piemonte',
+      toscana: 'toscana', firenze: 'toscana', puglia: 'puglia', bari: 'puglia', calabria: 'calabria', sardegna: 'sardegna',
+      liguria: 'liguria', genova: 'liguria', marche: 'marche', abruzzo: 'abruzzo', umbria: 'umbria', basilicata: 'basilicata',
+      molise: 'molise', trento: 'trentino-alto-adige', trentino: 'trentino-alto-adige', bolzano: 'trentino-alto-adige',
+      emilia: 'emilia-romagna', bologna: 'emilia-romagna', friuli: 'friuli-venezia-giulia', aosta: 'valle-d-aosta',
+      nazionale: 'nazionale', centrale: 'nazionale',
+    };
+    const rLow = norm(regionSlug || '');
+    let sreg = 'nazionale';
+    for (const [k, v] of Object.entries(slugMap)) {
+      if (rLow.includes(k)) { sreg = v; break; }
+    }
+    const params = { sreg, sq: String(keywords || '').trim(), ssa: String(enteCf || '').trim(), swin: String(impresaPiva || '').trim() };
+    if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) {
+      window.ALEPH_SEARCH.open(params, 'cig');
+    } else if (window.CIG_SEARCH && window.CIG_SEARCH.init) {
+      if (window.OSS_API) window.OSS_API.switchTab('cerca');
+      window.CIG_SEARCH.init(params);
+    }
+    let direct = null;
+    if (window.CIG_SEARCH && typeof window.CIG_SEARCH.queryDirect === 'function') {
+      try {
+        const timeoutP = new Promise(resolve => setTimeout(() => resolve(null), 12000));
+        direct = await Promise.race([
+          window.CIG_SEARCH.queryDirect({ ...params, limit: 10 }),
+          timeoutP,
+        ]);
+      } catch (_) {}
+    }
+    return {
+      ok: true,
+      openedLiveSearch: true,
+      shard: sreg,
+      keywords: params.sq,
+      ente: params.ssa,
+      impresa: params.swin,
+      kpi: direct ? direct.kpi : null,
+      topWinners: direct ? direct.topWinners : [],
+      topRows: direct ? direct.topRows : [],
+      elapsedMs: direct ? direct.elapsedMs : null,
+      capped: direct ? direct.capped : false,
+    };
+  }
+
+  async function extractTextFromUploadedFile(file) {
+    if (!file) return '';
+    const name = String(file.name || '').toLowerCase();
+    if (!name.endsWith('.pdf')) {
+      return (await file.text()).slice(0, 60000);
+    }
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const latin = new TextDecoder('latin1').decode(bytes);
+    const chunks = [];
+
+    const extractPdfOps = (s) => {
+      // Extract literal strings from Tj and TJ operators
+      const rxTj = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
+      let m;
+      while ((m = rxTj.exec(s)) !== null) {
+        const cleaned = m[1].replace(/\\([()\\])/g, '$1').replace(/\\n/g, ' ').replace(/\\r/g, ' ').replace(/\\t/g, ' ');
+        if (cleaned.trim()) chunks.push(cleaned);
+      }
+      const rxArr = /\[([^\]]+)\]\s*TJ/g;
+      while ((m = rxArr.exec(s)) !== null) {
+        const parts = [];
+        const innerRx = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+        let im;
+        while ((im = innerRx.exec(m[1])) !== null) {
+          parts.push(im[1].replace(/\\([()\\])/g, '$1'));
+        }
+        if (parts.length) chunks.push(parts.join(''));
+      }
+    };
+
+    extractPdfOps(latin);
+
+    // Also decompress FlateDecode streams natively via DecompressionStream (zero external libs!)
+    if (typeof DecompressionStream === 'function') {
+      const streamRx = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let sm;
+      let count = 0;
+      while ((sm = streamRx.exec(latin)) !== null && count < 40) {
+        count++;
+        const startIdx = sm.index + sm[0].indexOf('\n') + 1;
+        const rawLen = sm[1].length;
+        if (rawLen < 8 || rawLen > 2_000_000) continue;
+        const slice = bytes.subarray(startIdx, startIdx + rawLen);
+        if (slice[0] !== 0x78) continue; // zlib header check
+        try {
+          const ds = new DecompressionStream('deflate');
+          const outBuf = await new Response(new Blob([slice]).stream().pipeThrough(ds)).arrayBuffer();
+          const dec = new TextDecoder('latin1').decode(new Uint8Array(outBuf));
+          extractPdfOps(dec);
+        } catch (_) {}
+      }
+    }
+
+    let full = chunks.join(' ').replace(/\s+/g, ' ').trim();
+    if (full.length < 40) {
+      // Fallback: harvest readable ASCII runs (P.IVA, CIG, CUP, entity headers)
+      full = (latin.match(/[A-Za-z0-9À-ÿ.,;:\/'’\-€% ]{6,}/g) || []).join(' ').replace(/\s+/g, ' ').trim();
+    }
+    return full.slice(0, 60000);
+  }
+
+  let lastDocAudit = null;
+
+  function toolAnalyzeExternalDocument(rawText, filename) {
+    const CF16_RX = /\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b/g;
+    const cf16Matches = String(rawText || '').match(CF16_RX) || [];
+    const safeText = String(rawText || '').replace(CF16_RX, '[CF-PF-OSCURATO]');
+
+    // 1. Extract 11-digit P.IVA / CF PG
+    const pivaSet = new Set();
+    const pivaRx = /\b(\d{11})\b/g;
+    let m;
+    while ((m = pivaRx.exec(safeText)) !== null) {
+      const v = m[1];
+      if (!/^0{11}$|^9{11}$|^(19|20)\d{9}$/.test(v)) pivaSet.add(v);
+      if (pivaSet.size >= 25) break;
+    }
+
+    // 2. Extract 10-char CIG codes (explicit "CIG ..." or standard ANAC prefixes)
+    const cigSet = new Set();
+    const cigExpRx = /\bCIG[\s.:#\-]*([A-Z0-9]{10})\b/gi;
+    while ((m = cigExpRx.exec(safeText)) !== null) {
+      const c = m[1].toUpperCase();
+      if (/[0-9]/.test(c)) cigSet.add(c);
+    }
+    const cigStdRx = /\b([ZB][0-9A-F]{9})\b/g;
+    while ((m = cigStdRx.exec(safeText)) !== null && cigSet.size < 20) cigSet.add(m[1].toUpperCase());
+
+    // 3. Extract 15-char CUP codes
+    const cupSet = new Set();
+    const cupRx = /\b([A-Z][0-9]{2}[A-Z][0-9]{11})\b/g;
+    while ((m = cupRx.exec(safeText)) !== null && cupSet.size < 15) cupSet.add(m[1]);
+
+    // 4. Extract named PG companies & PA entities
+    const entNames = new Set();
+    const pgRx = /\b([A-Z][A-Z0-9'’&.\-\s]{2,42}\s+(?:S\.?P\.?A\.?|S\.?R\.?L\.?|S\.?C\.?A\.?R\.?L\.?|SOC\.?\s*COOP\.?|COOPERATIVA|CONSORZIO|FONDAZIONE|S\.?A\.?S\.?|S\.?N\.?C\.?))\b/gi;
+    while ((m = pgRx.exec(safeText)) !== null && entNames.size < 12) {
+      const clean = m[1].replace(/\s+/g, ' ').trim();
+      if (clean.length >= 6) entNames.add(clean);
+    }
+    const paRx = /\b((?:COMUNE\s+DI|REGIONE|UNIVERSIT[AÀ]['’]?(?:\s+DEGLI\s+STUDI)?\s+DI|ASL|A\.?S\.?L\.?|AZIENDA\s+SANITARIA\s+LOCALE|MINISTERO\s+DE[A-Z']+)[A-ZÀ-Ù'’\-\s]{2,36})/gi;
+    while ((m = paRx.exec(safeText)) !== null && entNames.size < 16) {
+      const clean = m[1].replace(/\s+/g, ' ').trim();
+      if (clean.length >= 6) entNames.add(clean);
+    }
+
+    // 5. Cross-check ALL extracted identifiers across platform databases!
+    const findings = [];
+    const seenKey = new Set();
+    const pushFinding = (key, obj) => { if (!seenKey.has(key)) { seenKey.add(key); findings.push(obj); } };
+
+    const osList = (window.OPENSANCTIONS_DATA && window.OPENSANCTIONS_DATA.crossMatches) || [];
+    const agList = (window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.entityCross) || [];
+    const radar = window.ANAC_RADAR || {};
+    const mp = window.MEF_PARTECIPATE || {};
+    const dp = (window.DONAZIONI_PARTITI_DATA && window.DONAZIONI_PARTITI_DATA.topDonors) || [];
+    const lb = (window.POLITICA_BILANCIO_DATA && window.POLITICA_BILANCIO_DATA.lobbyCross) || [];
+
+    const checkCode = (code) => {
+      const o = osList.find(x => x.itCf === code);
+      if (o) pushFinding(`os_${code}`, { sev: 'ALTA', fonte: 'OpenSanctions / EU EDES', soggetto: `${o.name} (${code})`, dettaglio: `${o.dataset} — ${o.sanctions} · Appalti ANAC: ${fmtEur(o.itEur || 0)}` });
+      const ag = agList.find(x => x.cf === code);
+      if (ag) pushFinding(`ag_${code}`, { sev: 'ALTA', fonte: 'Antitrust AGCM', soggetto: `${ag.nome} (${code})`, dettaglio: `Procedimenti: ${(ag.casesRif || []).join(', ')} · Appalti ANAC: ${fmtEur(ag.anacEur || 0)}` });
+      const sup = (radar.suppliers || []).find(s => s.cf === code);
+      if (sup) pushFinding(`sup_${code}`, { sev: 'MEDIA', fonte: 'ANAC Top Fornitori 10a', soggetto: `${sup.n} (P.IVA ${code})`, dettaglio: `${fmtEur(sup.eur)} su ${fmtInt(sup.cnt)} CIG in ${sup.ents} enti PA (score ${sup.sc || 0})` });
+      const ent = (radar.entities || []).find(e => e.cf === code);
+      if (ent) pushFinding(`ent_${code}`, { sev: 'INFO', fonte: 'ANAC Ente PA 10a', soggetto: `${ent.n} (CF ${code})`, dettaglio: `${fmtEur(ent.eur)} su ${fmtInt(ent.cnt)} CIG · ${ent.dPct}% senza gara · ${ent.spC} cluster RF1` });
+      const rf1 = (radar.splits || []).filter(s => s.cfSa === code || s.cfW === code);
+      if (rf1.length) pushFinding(`rf1_${code}`, { sev: 'ALTA', fonte: 'ANAC RF1 Diretti Ripetuti', soggetto: `${rf1[0].sa} → ${rf1[0].w}`, dettaglio: `${rf1.length} cluster RF1 trovati (es. ${rf1[0].cnt} diretti · ${fmtEur(rf1[0].tot)} · CIG ${rf1[0].cig})` });
+      const loss = (mp.losses || []).find(x => x.cf === code);
+      if (loss) pushFinding(`mp_${code}`, { sev: 'MEDIA', fonte: 'MEF Partecipate TUSP', soggetto: `${loss.n} (${code})`, dettaglio: `${loss.lYrs} anni in perdita · Ris. 2023 ${fmtEur(loss.r23 || 0)} · Socio: ${loss.topS}` });
+      const don = dp.find(d => d.cf === code);
+      if (don) pushFinding(`don_${code}`, { sev: 'MEDIA', fonte: 'Donazioni Partiti PG (L. 3/19)', soggetto: `${don.nome} (${code})`, dettaglio: `Donati ${fmtEur(don.eur)} a ${(don.fams || []).join(', ')} · Appalti ANAC: ${fmtEur(don.anacEur || 0)}` });
+      const lob = lb.find(l => l.anacCf === code);
+      if (lob) pushFinding(`lob_${code}`, { sev: 'MEDIA', fonte: 'Lobbying Camera × ANAC', soggetto: `${lob.nome} (${code})`, dettaglio: `Iscritto Registro Lobby Camera (${lob.cat}) · Appalti ANAC: ${fmtEur(lob.anacEur || 0)}` });
+    };
+
+    pivaSet.forEach(checkCode);
+
+    // Cross-check extracted CIGs against ANAC RF1 splits, atypical cases & TAR rulings
+    cigSet.forEach(cig => {
+      const sp = (radar.splits || []).find(s => String(s.cig || '').toUpperCase() === cig);
+      if (sp) pushFinding(`cig_sp_${cig}`, { sev: 'ALTA', fonte: 'ANAC RF1 (CIG)', soggetto: `CIG ${cig} · ${sp.sa} → ${sp.w}`, dettaglio: `${sp.cnt} affidamenti diretti ripetuti (${fmtEur(sp.tot)}) · ${sp.ogg}` });
+      const cs = (radar.cases || []).find(c => String(c.cig || '').toUpperCase() === cig);
+      if (cs) pushFinding(`cig_cs_${cig}`, { sev: 'MEDIA', fonte: 'ANAC Bandi Atipici (CIG)', soggetto: `CIG ${cig} · ${cs.sa}`, dettaglio: `${fmtEur(cs.eur)} · ${cs.why || cs.flg || ''} · ${(cs.ogg || '').slice(0, 90)}` });
+      const tr = ((window.GIURISPRUDENZA_DATA && window.GIURISPRUDENZA_DATA.rulings) || []).find(r => String(r.cig || '').toUpperCase() === cig);
+      if (tr) pushFinding(`cig_tr_${cig}`, { sev: 'ALTA', fonte: 'Sentenza TAR/CdS (CIG)', soggetto: `CIG ${cig} · ${tr.court} ${tr.num}/${tr.yr}`, dettaglio: `${tr.esito} — ${(tr.obj || '').slice(0, 100)}` });
+    });
+
+    // Cross-check extracted company & PA names
+    entNames.forEach(nm => {
+      const deep = toolInspectEntityDeep(nm);
+      if (deep && deep.found) {
+        if (deep.opensanctionsEdes && deep.opensanctionsEdes.length) {
+          const o = deep.opensanctionsEdes[0];
+          pushFinding(`os_nm_${o.itCf || o.name}`, { sev: 'ALTA', fonte: 'OpenSanctions / EU EDES', soggetto: `${o.name}${o.itCf ? ' (' + o.itCf + ')' : ''}`, dettaglio: `${o.dataset} — ${o.sanctions} · ANAC: ${fmtEur(o.itEur || 0)}` });
+        }
+        if (deep.agcmAntitrust && deep.agcmAntitrust.length) {
+          const ag = deep.agcmAntitrust[0];
+          pushFinding(`ag_nm_${ag.cf || ag.nome}`, { sev: 'ALTA', fonte: 'Antitrust AGCM', soggetto: `${ag.nome}${ag.cf ? ' (' + ag.cf + ')' : ''}`, dettaglio: `Casi ${(ag.casesRif || []).join(', ')} · ANAC: ${fmtEur(ag.anacEur || 0)}` });
+        }
+        if (deep.fornitoreAnac && deep.cf) {
+          pushFinding(`sup_nm_${deep.cf}`, { sev: 'MEDIA', fonte: 'ANAC Top Fornitori 10a', soggetto: `${deep.nome} (${deep.cf})`, dettaglio: `${deep.fornitoreAnac.volume10aFmt} su ${fmtInt(deep.fornitoreAnac.nCig)} CIG in ${deep.fornitoreAnac.entiServiti} enti` });
+        } else if (deep.appaltiAnac && deep.cf) {
+          pushFinding(`ent_nm_${deep.cf}`, { sev: 'INFO', fonte: 'ANAC Ente PA 10a', soggetto: `${deep.nome} (CF ${deep.cf})`, dettaglio: `${deep.appaltiAnac.volume10aFmt} su ${fmtInt(deep.appaltiAnac.nCig)} CIG · Score ${deep.appaltiAnac.rischioScore}/10 · ${deep.appaltiAnac.direttiRipetutiClusterCnt} RF1` });
+        }
+      }
+    });
+
+    const sevOrder = { ALTA: 0, MEDIA: 1, INFO: 2 };
+    findings.sort((a, b) => (sevOrder[a.sev] ?? 9) - (sevOrder[b.sev] ?? 9));
+
+    lastDocAudit = {
+      filename: filename || 'Documento / Delibera incollata',
+      charsAnalyzed: safeText.length,
+      cf16RedactedCount: cf16Matches.length,
+      pivas: Array.from(pivaSet),
+      cigs: Array.from(cigSet),
+      cups: Array.from(cupSet),
+      entities: Array.from(entNames),
+      findings,
+    };
+    return { ok: true, ...lastDocAudit };
+  }
+
+  // =========================================================================
+  // 1C. HIGH-RES EDITORIAL CHART RENDERER (Chart.js -> PNG for Sheet/DOCX/PDF)
+  // =========================================================================
+  const CHART_PALETTE = ['#1d4ed8', '#0f766e', '#b91c1c', '#b45309', '#6d28d9', '#0284c7', '#059669', '#dc2626', '#475569', '#0b1f3a'];
+  const CHART_COLOR_WORDS = {
+    rosso: '#b91c1c', red: '#b91c1c', bordeaux: '#881337',
+    blu: '#1d4ed8', blue: '#1d4ed8', navy: '#0b1f3a', azzurro: '#0284c7',
+    verde: '#047857', green: '#047857', petrolio: '#0f766e',
+    viola: '#6d28d9', arancione: '#c2410c', oro: '#b45309', giallo: '#ca8a04',
+    nero: '#0f172a', grigio: '#475569',
+  };
+
+  function resolveChartColor(c, fallbackIdx) {
+    if (!c) return CHART_PALETTE[fallbackIdx % CHART_PALETTE.length];
+    const s = String(c).trim();
+    if (/^#[0-9a-f]{3,6}$/i.test(s) || /^rgb/i.test(s)) return s;
+    return CHART_COLOR_WORDS[s.toLowerCase().replace(/\s+/g, '')] || CHART_PALETTE[fallbackIdx % CHART_PALETTE.length];
+  }
+
+  function parseItalianNum(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) return NaN;
+    const isMld = /\bmld\b|miliard/i.test(s);
+    const isM = !isMld && /(?:^|\s|\d)m\b|milion/i.test(s);
+    const m = s.match(/-?\d{1,3}(?:\.\d{3})*(?:,\d+)?|-?\d+(?:[.,]\d+)?/);
+    if (!m) return NaN;
+    let tok = m[0];
+    if (tok.includes('.') && tok.includes(',')) tok = tok.replace(/\./g, '').replace(',', '.');
+    else if (tok.includes(',')) tok = tok.replace(',', '.');
+    else if (/^\-?\d{1,3}(\.\d{3})+$/.test(tok)) tok = tok.replace(/\./g, '');
+    let n = Number(tok);
+    if (!Number.isFinite(n)) return NaN;
+    if (isMld) n *= 1000; // normalize to M if mixed with M
+    return n;
+  }
+
+  function renderEditorialChartDataUrl(spec) {
+    if (!window.Chart) throw new Error('Libreria Chart.js non caricata');
+    const cTypeRaw = String(spec.chart_type || 'bar').trim();
+    const isHoriz = cTypeRaw === 'horizontalBar';
+    const cjsType = isHoriz ? 'bar' : (['bar', 'line', 'pie', 'doughnut'].includes(cTypeRaw) ? cTypeRaw : 'bar');
+    const labels = (Array.isArray(spec.labels) ? spec.labels : []).map(x => String(x == null ? '' : x).slice(0, 38));
+    if (!labels.length) throw new Error('Servono almeno 2 etichette per generare il grafico.');
+
+    const rawDatasets = Array.isArray(spec.datasets) && spec.datasets.length
+      ? spec.datasets
+      : [{ label: spec.dataset_label || spec.unit || 'Valore', values: Array.isArray(spec.values) ? spec.values : [], color: spec.color || '' }];
+
+    const customColors = Array.isArray(spec.colors) ? spec.colors : [];
+    const isCircular = cjsType === 'pie' || cjsType === 'doughnut';
+    const unit = String(spec.unit || '').trim();
+
+    const datasets = rawDatasets.map((ds, di) => {
+      const vals = (Array.isArray(ds.values) ? ds.values : []).map(v => {
+        const n = parseItalianNum(v);
+        return Number.isFinite(n) ? n : 0;
+      });
+      const baseCol = resolveChartColor(ds.color || customColors[di] || spec.color, di);
+      return {
+        label: String(ds.label || `Serie ${di + 1}`),
+        data: vals,
+        backgroundColor: isCircular
+          ? labels.map((_, li) => resolveChartColor(customColors[li], li))
+          : (cjsType === 'line' ? baseCol + '22' : (rawDatasets.length === 1 && customColors.length > 1 ? labels.map((_, li) => resolveChartColor(customColors[li], li)) : baseCol)),
+        borderColor: isCircular ? '#ffffff' : baseCol,
+        borderWidth: isCircular ? 2 : (cjsType === 'line' ? 3 : 0),
+        borderRadius: cjsType === 'bar' ? 5 : 0,
+        tension: cjsType === 'line' ? 0.25 : 0,
+        fill: cjsType === 'line' && rawDatasets.length === 1,
+        pointRadius: cjsType === 'line' ? 4 : 0,
+      };
+    });
+
+    // 1. Render Chart.js on offscreen canvas
+    const chartW = 1300, chartH = 560;
+    const cCan = document.createElement('canvas');
+    cCan.width = chartW;
+    cCan.height = chartH;
+    const cCtx = cCan.getContext('2d');
+    const chartInst = new window.Chart(cCtx, {
+      type: cjsType,
+      data: { labels, datasets },
+      options: {
+        responsive: false,
+        animation: false,
+        devicePixelRatio: 1,
+        indexAxis: isHoriz ? 'y' : 'x',
+        layout: { padding: { top: 10, right: 24, bottom: 10, left: 10 } },
+        plugins: {
+          legend: {
+            display: isCircular || datasets.length > 1,
+            position: isCircular ? 'right' : 'top',
+            labels: { font: { family: 'system-ui, Segoe UI, sans-serif', size: 14, weight: '600' }, color: '#1e293b', boxWidth: 14, padding: 14 },
+          },
+          tooltip: { enabled: false },
+        },
+        scales: isCircular ? {} : {
+          x: {
+            grid: { color: isHoriz ? '#e2e8f0' : 'transparent' },
+            ticks: { font: { size: 13 }, color: '#334155', callback: (v, i) => isHoriz ? `${v}${unit ? ' ' + unit : ''}` : (labels[i] || v) },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: isHoriz ? 'transparent' : '#e2e8f0' },
+            ticks: { font: { size: 13 }, color: '#334155', callback: (v, i) => isHoriz ? (labels[i] || v) : `${v}${unit ? ' ' + unit : ''}` },
+          },
+        },
+      },
+    });
+    chartInst.update('none');
+
+    // 2. Compose clean FT-style editorial card canvas (1400x820)
+    const W = 1400, H = 820;
+    const outCan = document.createElement('canvas');
+    outCan.width = W;
+    outCan.height = H;
+    const ctx = outCan.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const accent = resolveChartColor(spec.color || customColors[0], 0);
+    ctx.fillStyle = accent;
+    ctx.fillRect(48, 30, 88, 5);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 14px system-ui, Segoe UI, sans-serif';
+    ctx.fillText('OSSERVATORIO SPESA PUBBLICA ITALIA  ·  GRAFICO VERIFICATO SU DATI UFFICIALI', 48, 58);
+
+    ctx.fillStyle = '#0b1f3a';
+    ctx.font = '700 28px Georgia, "Times New Roman", serif';
+    ctx.fillText(String(spec.title || 'Grafico Analitico').slice(0, 82), 48, 96);
+
+    const subStr = [spec.subtitle || '', unit ? `Unità: ${unit}` : ''].filter(Boolean).join('  ·  ');
+    if (subStr) {
+      ctx.fillStyle = '#475569';
+      ctx.font = '400 17px system-ui, Segoe UI, sans-serif';
+      ctx.fillText(subStr.slice(0, 115), 48, 126);
+    }
+
+    ctx.drawImage(cCan, 50, 152, chartW, chartH);
+
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(48, 742);
+    ctx.lineTo(W - 48, 742);
+    ctx.stroke();
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'italic 14px system-ui, Segoe UI, sans-serif';
+    const footSrc = `Fonte: ${spec.source || 'Osservatorio Spesa Pubblica Italia (Open Data ufficiali)'}`;
+    ctx.fillText(footSrc.slice(0, 125), 48, 770);
+    if (spec.filters_desc) {
+      ctx.fillText(`Filtri: ${String(spec.filters_desc).slice(0, 125)}`, 48, 794);
+    }
+
+    chartInst.destroy();
+    return { imageDataUrl: outCan.toDataURL('image/png'), imgAspect: W / H };
+  }
+
+  // =========================================================================
+  // 1D. LIVE SCREEN CONTEXT, FOIA GENERATOR & LEGAL PRE-PUBLICATION AUDIT
+  // =========================================================================
+  function buildLiveScreenContextForAi() {
+    if (!window.OSS_API || !window.OSS_API.getScreenContext) return '';
+    const sc = window.OSS_API.getScreenContext();
+    if (!sc) return '';
+    const lines = ['\n\n=== STATO LIVE DELLO SCHERMO UTENTE ==='];
+    lines.push(`Vista attiva: ${sc.activeTab}${sc.anacSubView ? ' / ' + sc.anacSubView : ''}${sc.expSubView ? ' / ' + sc.expSubView : ''}`);
+    const flt = [sc.region ? `Regione=${sc.region}` : '', sc.year ? `Anno=${sc.year}` : '', sc.proxy ? `Indicatore=${sc.proxy}` : '', sc.alephQuery ? `Ricerca Aleph="${sc.alephQuery}"` : ''].filter(Boolean);
+    if (flt.length) lines.push(`Filtri attivi: ${flt.join(' · ')}`);
+    if (sc.comparedComuni && sc.comparedComuni.length) lines.push(`Comuni nel Confronto: ${sc.comparedComuni.join(', ')}`);
+    if (sc.drawerOpen && sc.drawerTitle) {
+      lines.push(`>>> SCHEDA APERTA IN PRIMO PIANO (DRAWER): ${sc.drawerTitle}${sc.drawerSub ? ' — ' + sc.drawerSub : ''}`);
+      if (sc.drawerComune) {
+        const dc = sc.drawerComune;
+        lines.push(`Dati Comune aperto: CF=${dc.cf}, Pop=${fmtInt(dc.pop)}, Entrate25=${fmtEur(dc.totE)}, Uscite25=${fmtEur(dc.totU)}, DebitoPCC=${dc.deb25 != null ? fmtEur(dc.deb25) : 'n/d'}, TMR=${dc.tmr25 != null ? dc.tmr25 + 'gg' : 'n/d'}, Recidiva=${dc.recAny}/9`);
+      }
+      lines.push(`Se l'utente dice "questo ente", "questo comune", "questa scheda" o "qui", si riferisce esattamente a "${sc.drawerTitle}".`);
+    }
+    return lines.join('\n');
+  }
+
+  function toolGenerateFoiaDraft(args) {
+    const a = args || {};
+    const sc = (window.OSS_API && window.OSS_API.getScreenContext) ? window.OSS_API.getScreenContext() : null;
+    const rep = (window.OSS_REPORTS_API && window.OSS_REPORTS_API.getFullContext) ? window.OSS_REPORTS_API.getFullContext(null, 15) : null;
+
+    let query = String(a.ente || '').trim();
+    if (!query && sc && sc.drawerOpen && sc.drawerTitle) query = sc.drawerTitle.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    if (!query && rep && rep.title) {
+      const m = rep.title.match(/[—\-:]\s*(.+)$/);
+      query = (m ? m[1] : rep.title).replace(/\([^)]*\)/g, '').trim();
+    }
+    if (!query) return { ok: false, error: 'Indica il nome dell\'ente o apri prima una scheda/report per generare l\'istanza FOIA.' };
+
+    const deep = toolInspectEntityDeep(query);
+    const comMatch = ((window.APP_DATA && window.APP_DATA.comuni) || []).find(c => norm(c.ente) === norm(query) || norm(query).includes(norm(c.ente)));
+    const enteName = (deep && deep.found && deep.nome) || (comMatch && `${comMatch.ente} (${comMatch.sigla || comMatch.prov})`) || query;
+    const cf = (deep && deep.cf) || (comMatch && comMatch.cf) || '';
+    const ipaRec = (cf && window.OSS_API && window.OSS_API.lookupIpaPec) ? window.OSS_API.lookupIpaPec(cf) : null;
+    const pec = (ipaRec && (ipaRec.pec || ipaRec.p)) || 'PEC istituzionale da verificare su indicepa.gov.it';
+    const addr = (ipaRec && (ipaRec.addr || ipaRec.a)) || '';
+
+    // Collect concrete evidence items (RF1 direct awards, CIGs, suppliers) from args, deep audit, or active report
+    const items = [];
+    if (Array.isArray(a.cigs) && a.cigs.length) {
+      items.push(`- Determine di affidamento, verbali di gara, relazioni RUP e atti di liquidazione relativi ai seguenti codici CIG: ${a.cigs.join(', ')}.`);
+    }
+    const rf1Ex = (deep && deep.appaltiAnac && deep.appaltiAnac.esempiDirettiRipetutiRf1) || [];
+    rf1Ex.slice(0, 5).forEach(x => {
+      items.push(`- Determine di affidamento diretto, attestazioni sul rispetto del principio di rotazione (art. 49 D.Lgs. 36/2023) e verifica assenza di frazionamento artificioso per i ${x.nAffidamenti} affidamenti dell'anno ${x.anno} in favore di ${x.fornitore} (P.IVA ${x.piva}, totale ${fmtEur(x.totaleEur)}, oggetto: "${x.oggetto}").`);
+    });
+    if (!items.length && a.focus) {
+      items.push(`- Atti, determine dirigenziali, contratti e prospetti di liquidazione relativi a: ${a.focus}.`);
+    }
+    if (!items.length) {
+      items.push(`- Elenco completo delle determine di affidamento diretto e procedure negoziate senza bando degli ultimi 24 mesi, con relativi codici CIG, importi aggiudicati e motivazioni di scelta del contraente.`);
+      items.push(`- Prospetto aggiornato dello stock di debito commerciale scaduto verso fornitori (PCC MEF) e relative relazioni dell'Organo di Revisione.`);
+    }
+
+    const todayIt = new Date().toLocaleDateString('it-IT');
+    const subject = `Istanza di accesso civico generalizzato (FOIA) ex art. 5, comma 2, D.Lgs. 33/2013 — ${a.focus || 'Trasparenza appalti e affidamenti'} (${enteName})`;
+    const bodyText = [
+      `Spett.le ${enteName}`,
+      `Alla c.a. del Responsabile della Prevenzione della Corruzione e della Trasparenza (RPCT) e dell'Ufficio URP / Protocollo`,
+      `Invio a mezzo PEC: ${pec}`,
+      '',
+      `OGGETTO: ${subject}`,
+      '',
+      `Il/La sottoscritto/a [NOME COGNOME / REDAZIONE], ai sensi dell'art. 5, comma 2, del D.Lgs. 14 marzo 2013, n. 33 (e s.m.i.), in materia di accesso civico generalizzato (FOIA),`,
+      '',
+      `PREMESSO`,
+      `che dall'analisi dei dati pubblici ufficiali ANAC BDNCP, Banca d'Italia SIOPE e MEF-RGS PCC risultano elementi di rilevante interesse pubblico relativi alla gestione degli affidamenti e della spesa presso ${enteName}${cf ? ` (CF ${cf})` : ''};`,
+      '',
+      `CHIEDE`,
+      `di poter accedere ed ottenere copia in formato digitale aperto (PDF/CSV) della seguente documentazione:`,
+      ...items,
+      '',
+      `MODALITÀ DI RISCONTRO`,
+      `Si richiede l'invio gratuito della documentazione in formato elettronico all'indirizzo PEC [PROPRIA_PEC] entro il termine perentorio di 30 giorni dalla ricezione della presente (art. 5, comma 6, D.Lgs. 33/2013).`,
+      '',
+      `Distinti saluti,`,
+      `Luogo e data: __________________, ${todayIt}`,
+      `Firma: __________________________`,
+    ].join('\n');
+
+    lastFoiaDraft = {
+      ente: enteName, cf, pec, addr, subject, bodyText,
+      filename: `Istanza_FOIA_${enteName.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 32)}`,
+    };
+    if (a.auto_download_docx && window.DocxExport && window.DocxExport.downloadFoiaLetter) {
+      window.DocxExport.downloadFoiaLetter(lastFoiaDraft);
+    }
+    return {
+      ok: true,
+      ente: enteName,
+      cf,
+      pecUfficialeIndicePa: pec,
+      nDocumentiRichiesti: items.length,
+      oggetto: subject,
+      anteprimaTesto: bodyText.slice(0, 900),
+      downloadedDocx: Boolean(a.auto_download_docx),
+    };
+  }
+
+  function runDeterministicLegalAudit(rep) {
+    if (!rep) return { ok: false, error: 'Nessun report attivo in Report Studio da revisionare.' };
+    const RISKY_TERMS = [
+      { rx: /\bcorruzion[ei]\b/i, term: 'corruzione', tip: 'Sostituisci con "indicatori statistici di rischio" o "anomalie procedurali da verificare sugli atti"' },
+      { rx: /\btruff[ae]\b/i, term: 'truffa', tip: 'Evita qualificazioni penali: usa "scostamento statistico" o "criticità documentale"' },
+      { rx: /\billecit[oaie]\b/i, term: 'illecito', tip: 'Usa "irregolarità potenziale" solo se preceduto da "da verificare sugli atti" (escluso il disclaimer)' },
+      { rx: /\b(mazzett[ae]|tangent[ei]|bustarell[ae])\b/i, term: 'mazzette/tangenti', tip: 'Termine ad altissimo rischio querela senza sentenza passata in giudicato' },
+      { rx: /\b(frode|frodi|fraudolent[oaie])\b/i, term: 'frode', tip: 'Sostituisci con "anomalia contabile/procedurale rilevata su open data"' },
+      { rx: /\b(collusion[ei]|cartello\s+criminale|mafios[oaie])\b/i, term: 'collusione/mafioso', tip: 'Cita solo provvedimenti ufficiali AGCM o decreti DPR ex art. 143 TUEL con data e numero' },
+      { rx: /\b(illegale|illegali|reato|reati|colpevole|colpevoli|rubat[oaie])\b/i, term: 'reato/illegale', tip: 'Riformula in chiave descrittiva/statistica citando esclusivamente la fonte ufficiale' },
+    ];
+    const CF16_RX = /\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b/;
+    const issues = [];
+    const okChecks = [];
+    let score = 100;
+
+    const scanText = (where, txt) => {
+      const s = String(txt || '');
+      if (!s.trim()) return;
+      if (CF16_RX.test(s)) {
+        issues.push({ sev: 'CRITICO GDPR', where, msg: 'Rilevato possibile Codice Fiscale di persona fisica (16 caratteri): rimuovere subito per conformità GDPR 0-PF.' });
+        score -= 35;
+      }
+      // Ignore standard disclaimer phrase "non accertamenti di illeciti"
+      const cleaned = s.replace(/non\s+(costituiscono\s+)?accertament[io]\s+di\s+illecit[io]/gi, '');
+      for (const r of RISKY_TERMS) {
+        if (r.rx.test(cleaned)) {
+          issues.push({ sev: 'RISCHIO LEGALE', where, msg: `Termine assertivo "${r.term}" — ${r.tip}.` });
+          score -= 12;
+        }
+      }
+    };
+
+    scanText('Titolo', rep.title);
+    scanText('Sottotitolo', rep.subtitle);
+    scanText('Sintesi introduttiva', rep.summary);
+
+    const blocks = rep.blocks || [];
+    let missingSrc = 0;
+    let missingFlt = 0;
+    let hasPrimaryIds = false;
+    blocks.forEach((b, i) => {
+      const loc = `Parte #${i + 1} (${(b.title || '').slice(0, 32)})`;
+      scanText(loc, `${b.title} ${b.note}`);
+      if (!b.source || !b.source.trim()) {
+        missingSrc += 1;
+        issues.push({ sev: 'FONTE MANCANTE', where: loc, msg: 'Manca l\'indicazione esplicita della fonte istituzionale (es. ANAC BDNCP, SIOPE, MEF PCC).' });
+        score -= 8;
+      }
+      if (!b.filtersDesc || !b.filtersDesc.trim()) {
+        missingFlt += 1;
+        issues.push({ sev: 'PERIMETRO', where: loc, msg: 'Mancano i filtri/perimetro di estrazione: aggiungili per massima trasparenza verso l\'ufficio legale.' });
+        score -= 4;
+      }
+      const blob = JSON.stringify({ note: b.note, rows: b.rows, flt: b.filtersDesc });
+      if (/\b(\d{11}|CIG|RF1|CF\s+\d|L\.\s*\d+|TAR|DPR)\b/i.test(blob)) hasPrimaryIds = true;
+    });
+
+    const fullTxt = `${rep.summary || ''} ${rep.footerNote || ''} ${blocks.map(b => b.note || '').join(' ')}`;
+    const hasDisclaimer = /indicatori\s+statistici|natura\s+statistica|non\s+costituiscono\s+accertament|non\s+accertamenti\s+di\s+illecit/i.test(fullTxt);
+    if (!hasDisclaimer) {
+      issues.push({ sev: 'CAUTELA METODOLOGICA', where: 'Nota finale / Sintesi', msg: 'Manca la clausola metodologica esplicita ("indicatori statistici descrittivi su Open Data, non accertamenti di illeciti").' });
+      score -= 10;
+    } else {
+      okChecks.push('Clausola cautelativa metodologica presente nel documento.');
+    }
+    if (missingSrc === 0 && blocks.length > 0) okChecks.push(`Tutte le ${blocks.length} parti riportano una fonte ufficiale esplicita.`);
+    if (missingFlt === 0 && blocks.length > 0) okChecks.push(`Tutte le ${blocks.length} parti riportano filtri e perimetro dati.`);
+    if (hasPrimaryIds) okChecks.push('Presenti identificativi primari verificabili (CF/P.IVA, CIG, norme o sentenze).');
+    if (!issues.some(x => x.sev === 'CRITICO GDPR')) okChecks.push('Controllo GDPR 0-CF16 superato (0 codici fiscali di persone fisiche).');
+
+    return {
+      ok: true,
+      reportTitle: rep.title,
+      totalParts: blocks.length,
+      readinessScore: Math.max(0, Math.min(100, score)),
+      issuesCount: issues.length,
+      issues,
+      okChecks,
     };
   }
 
@@ -491,6 +1386,13 @@ REGOLE FERREE:
         case 'get_giustizia_bandi': return toolGetGiustiziaBandi(a.kind || 'tar', a.query || '');
         case 'get_politica_data': return toolGetPolitica(a.topic || 'manovra', a.query || '');
         case 'get_municipi_data': return toolGetMunicipiData(a.city || '', a.sub || '');
+        case 'get_partecipate_data': return toolGetPartecipate(a.query || '', a.region || '');
+        case 'get_pnrr_eu_data': return toolGetPnrrEu(a.query || '', a.region || '');
+        case 'get_concessioni_demanio_data': return toolGetConcessioniDemanio(a.query || '', a.region || '', a.kind || '');
+        case 'get_sovvenzioni_data': return toolGetSovvenzioni(a.topic || 'all', a.query || '', a.region || '');
+        case 'get_comune_benchmark': return toolGetComuneBenchmark(a.comune || a.query || '');
+        case 'search_cig_6m': return toolSearchCig6m(a.region || '', a.query || '', a.ente_cf || '', a.impresa_piva || '');
+        case 'analyze_external_document': return toolAnalyzeExternalDocument(a.text || '', a.filename || '');
         case 'navigate_ui': {
           const t = String(a.target || '').toLowerCase();
           if (t === 'reports' && repApi) repApi.open();
@@ -548,6 +1450,117 @@ REGOLE FERREE:
           updateReportBar();
           return { ok, index: idx, savedOnDocument: ok, nextStep: ok ? 'Modifica salvata dal vivo sul documento. Rispondi ora brevemente all utente confermando la modifica, senza chiamare altri tool.' : 'Sezione non trovata.' };
         }
+        case 'report_add_chart': {
+          if (!repApi) return { error: 'Report Studio non disponibile' };
+          const rendered = renderEditorialChartDataUrl(a);
+          const cleanSpec = {
+            chart_type: a.chart_type || 'bar',
+            title: a.title || 'Grafico Dati',
+            subtitle: a.subtitle || '',
+            unit: a.unit || '',
+            labels: a.labels || [],
+            values: a.values || [],
+            datasets: a.datasets || [],
+            dataset_label: a.dataset_label || '',
+            color: a.color || '',
+            colors: a.colors || [],
+            source: a.source || 'Osservatorio Spesa Pubblica Italia (Open Data ufficiali)',
+            filters_desc: a.filters_desc || a.filtersDesc || '',
+          };
+          if (a.index != null && Number.isInteger(Number(a.index))) {
+            const idx = Number(a.index);
+            const ok = repApi.updateBlock(null, idx, {
+              title: a.title || undefined,
+              note: a.note != null ? a.note : undefined,
+              source: a.source || undefined,
+              filtersDesc: a.filters_desc || a.filtersDesc || undefined,
+              imageDataUrl: rendered.imageDataUrl,
+              imgAspect: rendered.imgAspect,
+              chartSpec: cleanSpec,
+            });
+            updateReportBar();
+            return { ok, index: idx, updatedChart: true, nextStep: ok ? 'Grafico aggiornato dal vivo sul documento (incluso in Word/PDF). Conferma brevemente all utente.' : 'Sezione non trovata.' };
+          }
+          const res = repApi.addBlock(null, {
+            kind: 'chart',
+            title: a.title || 'Grafico Analitico',
+            badge: a.badge || `Grafico · ${cleanSpec.chart_type}`,
+            imageDataUrl: rendered.imageDataUrl,
+            imgAspect: rendered.imgAspect,
+            chartSpec: cleanSpec,
+            note: a.note || '',
+            filtersDesc: cleanSpec.filters_desc,
+            source: cleanSpec.source,
+          });
+          repApi.open(res.repId);
+          updateReportBar();
+          return { ok: true, ...res, chartAdded: true, nextStep: 'Grafico inserito dal vivo nel Report Studio (incluso in Word/PDF). Conferma brevemente all utente.' };
+        }
+        case 'report_set_style': {
+          if (!repApi || !repApi.setStyle) return { error: 'Report Studio non disponibile' };
+          const COLOR_MAP = {
+            rosso: '#b91c1c', red: '#b91c1c', bordeaux: '#881337', cremisi: '#9f1239',
+            blu: '#1d4ed8', blue: '#1d4ed8', navy: '#0b1f3a', azzurro: '#0284c7',
+            verde: '#047857', green: '#047857', smeraldo: '#059669',
+            viola: '#6d28d9', purple: '#6d28d9',
+            arancione: '#c2410c', orange: '#c2410c', oro: '#b45309', ocra: '#b45309', giallo: '#a16207',
+            nero: '#0f172a', black: '#0f172a', grigio: '#475569', gray: '#475569',
+            giallochiaro: '#fefce8', bluchiaro: '#eff6ff', rossochiaro: '#fef2f2', verdechiaro: '#ecfdf5', grigiochiaro: '#f8fafc',
+          };
+          const normCol = (v) => {
+            if (!v) return undefined;
+            const s = String(v).trim();
+            if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+            const key = s.toLowerCase().replace(/\s+/g, '');
+            return COLOR_MAP[key] || undefined;
+          };
+          const patch = {};
+          if (a.reset) patch.reset = true;
+          if (a.title_color) patch.titleColor = normCol(a.title_color);
+          if (a.heading_color) patch.headingColor = normCol(a.heading_color);
+          if (a.accent_color) patch.accentColor = normCol(a.accent_color);
+          if (a.bg_tint) patch.bgTint = normCol(a.bg_tint);
+          if (a.font_family && ['serif', 'sans', 'mono'].includes(a.font_family)) patch.fontFamily = a.font_family;
+          if (a.font_size && ['compact', 'normal', 'large'].includes(a.font_size)) patch.fontSize = a.font_size;
+          if (a.title_align && ['left', 'center'].includes(a.title_align)) patch.titleAlign = a.title_align;
+          const secIdx = (a.target === 'section' && a.index != null) ? Number(a.index) : undefined;
+          const ok = repApi.setStyle(null, patch, secIdx);
+          return { ok, applied: patch, target: secIdx != null ? `section#${secIdx}` : 'report', nextStep: ok ? 'Stile applicato dal vivo (visibile sul documento e incluso in Word/PDF). Conferma brevemente all utente.' : 'Nessun report attivo.' };
+        }
+        case 'generate_foia_draft': return toolGenerateFoiaDraft(a);
+        case 'review_report_legal': {
+          const rep = repApi && repApi.getFullContext ? repApi.getFullContext(null, 12) : null;
+          return runDeterministicLegalAudit(rep);
+        }
+        case 'watchlist_manage': {
+          const ac = window.ALERTS_CENTER;
+          if (!ac) return { error: 'Centro Alert & Watchlist non disponibile' };
+          const act = String(a.action || 'add').toLowerCase();
+          const terms = Array.isArray(a.terms) ? a.terms.map(t => String(t || '').trim()).filter(Boolean) : [];
+          if (act === 'list') {
+            return { ok: true, watched: terms.map(t => ({ term: t, active: ac.isWatched(t) })) };
+          }
+          const changed = [];
+          for (const t of terms) {
+            const cur = ac.isWatched(t);
+            if (act === 'add' && !cur) { ac.toggleWatch(t, t); changed.push(t); }
+            else if (act === 'remove' && cur) { ac.toggleWatch(t, t); changed.push(t); }
+          }
+          let markedSeen = 0;
+          if (act === 'add' && a.only_new && ac.markMatchesSeen) {
+            markedSeen = ac.markMatchesSeen(terms);
+          }
+          return { ok: true, action: act, changed, totalRequested: terms.length, onlyNew: Boolean(a.only_new), historicalMarkedSeen: markedSeen };
+        }
+        case 'control_platform_view': {
+          const api = window.OSS_API;
+          if (!api) return { error: 'OSS_API non disponibile' };
+          const act = String(a.action || 'open_drawer');
+          const ents = Array.isArray(a.entities) ? a.entities : (a.query ? [a.query] : []);
+          if (act === 'compare_comuni') return api.compareComuniByNames(ents);
+          if (act === 'open_drawer' && ents[0]) return api.openEntityByQuery(ents[0]);
+          return { ok: false, error: 'Azione non riconosciuta o enti mancanti' };
+        }
         case 'report_delete_or_export': {
           if (!repApi) return { error: 'Report Studio non disponibile' };
           if (a.action === 'delete') {
@@ -581,12 +1594,26 @@ REGOLE FERREE:
     { name: 'get_giustizia_bandi', description: 'Interroga sentenze TAR/CdS (kind="tar"), bandi aperti UE TED (kind="ted"), Antitrust AGCM (kind="agcm"), scioglimenti mafia Art. 143 (kind="mafia"), sanzioni/EDES OpenSanctions (kind="opensanctions"), o concorsi universitari MUR & sentenze TAR accademiche (kind="universita").', parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['tar', 'ted', 'agcm', 'mafia', 'opensanctions', 'universita'] }, query: { type: 'string' } }, required: ['kind'] } },
     { name: 'get_politica_data', description: 'Interroga Leggi di Bilancio 2019–26 (topic="manovra"), Donazioni Partiti PG & 2×1000 (topic="donazioni") o Lobbying Camera (topic="lobby").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['manovra', 'donazioni', 'lobby'] }, query: { type: 'string' } }, required: ['topic'] } },
     { name: 'get_municipi_data', description: 'Interroga i 113.311 atti, appalti ANAC, concessioni e delibere dei singoli Municipi, Quartieri, Municipalità e Circoscrizioni delle 10 Città Metropolitane italiane (Roma 15 Municipi, Milano 9, Bologna 6, Napoli 10, Torino 8, Genova 9, Firenze 5, Bari 5, Palermo 8, Venezia 6).', parameters: { type: 'object', properties: { city: { type: 'string', description: 'Città metropolitana (es. Roma, Milano, Bologna, Napoli, Torino, Genova, Firenze, Bari, Palermo, Venezia). Vuoto per panoramica nazionale.' }, sub: { type: 'string', description: 'Singolo Municipio/Quartiere opzionale (es. Municipio I, Municipio X, Municipio 1, Quartiere Navile).' } } } },
+    { name: 'get_partecipate_data', description: 'Interroga il censimento MEF TUSP di 7.979 società partecipate pubbliche: società in perdita per 4+ anni, gusci con 0 dipendenti o più amministratori che dipendenti, partecipate di un Comune/Regione e incroci con appalti ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome Comune, PA socia o società partecipata' }, region: { type: 'string', description: 'Regione opzionale' } } } },
+    { name: 'get_pnrr_eu_data', description: 'Interroga cantieri PNRR/PNC, 334.301 subappalti ANAC, 1,39M progetti Fondi UE OpenCoesione (14–20 e 21–27), progetti bloccati e imprese con doppio flusso UE+ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome ente, impresa o tema opzionale' }, region: { type: 'string', description: 'Regione italiana opzionale' } } } },
+    { name: 'get_concessioni_demanio_data', description: 'Interroga 84.000+ concessioni pubbliche e PPP (impianti sportivi, chioschi, parcheggi, energia, gare dirette/1-offerente), Demanio Marittimo (canoni/mq) e sussidi agricoli UE FEASR/PSR.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Ente, concessionario o parola chiave (es. sport, spiagge, chioschi)' }, region: { type: 'string', description: 'Regione italiana opzionale' }, kind: { type: 'string', enum: ['all', 'concessioni', 'demanio', 'feasr'] } } } },
+    { name: 'get_sovvenzioni_data', description: 'Interroga contributi regionali Art. 26–27 su 20/20 Regioni (parrocchie, sagre/Pro Loco, fondazioni/associazioni/coop), Aiuti di Stato RNA (MiMIT, 192 ad-hoc) e 80.610 enti del 5×1000 con Test di Sproporzione.', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['all', 'regionali', 'rna', 'cinquemille'] }, query: { type: 'string' }, region: { type: 'string' } } } },
+    { name: 'get_comune_benchmark', description: 'Restituisce i Gemelli Statistici (cluster omogenei per popolazione/territorio), i punteggi di qualità servizi SOSE e raccolta differenziata ISPRA, i redditi medi IRPEF e il ciclo elettorale di qualsiasi dei 7.896 Comuni italiani.', parameters: { type: 'object', properties: { comune: { type: 'string', description: 'Nome del Comune italiano (es. Bologna, Roma, Napoli, Trento)' } }, required: ['comune'] } },
+    { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
+    { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
     { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
     { name: 'report_create', description: 'Crea un nuovo Report in Report Studio e lo apre dal vivo sullo schermo.', parameters: { type: 'object', properties: { title: { type: 'string' }, subtitle: { type: 'string' }, summary: { type: 'string' } }, required: ['title'] } },
     { name: 'report_add_section', description: 'Aggiunge una nuova parte al report attivo in Report Studio con KPI reali, tabella dati, commento analitico, fonte ufficiale e filtri applicati.', parameters: { type: 'object', properties: { title: { type: 'string' }, badge: { type: 'string' }, kpis: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } } } }, headers: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } }, note: { type: 'string' }, source: { type: 'string' }, filters_desc: { type: 'string', description: 'Filtri o criteri di estrazione con cui i dati sono stati ricavati' } }, required: ['title'] } },
     { name: 'report_update_section', description: 'Modifica IN PLACE una parte esistente del documento continuo (index parte da 0): titolo, testo/nota analitica, fonte o filtri.', parameters: { type: 'object', properties: { index: { type: 'integer' }, title: { type: 'string' }, note: { type: 'string' }, source: { type: 'string' }, filters_desc: { type: 'string' } }, required: ['index'] } },
+    { name: 'report_add_chart', description: 'Genera un GRAFICO editoriale ad alta risoluzione con Chart.js (barre, barre orizzontali, linee, torta, ciambella) su DATI REALI estratti dai tool e lo inserisce nel Report Studio (incluso automaticamente in Word .DOCX e PDF). Se passi index (0-based), aggiorna/trasforma il grafico nella sezione esistente!', parameters: { type: 'object', properties: { chart_type: { type: 'string', enum: ['bar', 'horizontalBar', 'line', 'pie', 'doughnut'], description: 'Tipo di grafico (horizontalBar consigliato per classifiche ASL/Municipi/Fornitori)' }, title: { type: 'string', description: 'Titolo del grafico' }, subtitle: { type: 'string', description: 'Sottotitolo descrittivo opzionale' }, unit: { type: 'string', description: 'Unità di misura (es. € M, atti, %, punti LEA)' }, labels: { type: 'array', items: { type: 'string' }, description: 'Etichette asse/categorie' }, values: { type: 'array', items: { type: 'number' }, description: 'Valori numerici reali (per grafico a serie singola)' }, dataset_label: { type: 'string' }, datasets: { type: 'array', description: 'Opzionale per confronti multi-serie (es. Lazio vs Lombardia)', items: { type: 'object', properties: { label: { type: 'string' }, values: { type: 'array', items: { type: 'number' } }, color: { type: 'string' } } } }, color: { type: 'string', description: 'Colore principale opzionale (rosso, blu, verde, bordeaux, viola o #RRGGBB)' }, colors: { type: 'array', items: { type: 'string' } }, note: { type: 'string', description: 'Commento analitico sotto il grafico' }, source: { type: 'string', description: 'Fonte ufficiale dei dati' }, filters_desc: { type: 'string', description: 'Filtri/perimetro dei dati' }, index: { type: 'integer', description: 'Opzionale: indice (0-based) di una sezione esistente per aggiungervi o trasformarne il grafico' } }, required: ['chart_type', 'title', 'labels'] } },
+    { name: 'report_set_style', description: 'Modifica lo STILE VISIVO (colori, font, allineamento, dimensione testo, sfondo) del report o di una singola sezione — applicato dal vivo sul documento e mantenuto in Word (.DOCX) e PDF. Usalo SEMPRE quando l utente chiede "titolo in rosso", "titoli in blu", "font sans-serif", "centra il titolo", "evidenzia questa sezione", "ripristina stile".', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['report', 'section'] }, index: { type: 'integer', description: 'Indice sezione (parte da 0) solo se target="section"' }, title_color: { type: 'string', description: 'Colore titolo principale (o titolo sezione): nome italiano (rosso, blu, verde, nero, viola, arancione, bordeaux, navy) o hex #RRGGBB' }, heading_color: { type: 'string', description: 'Colore titoli delle sezioni (nome italiano o #RRGGBB)' }, accent_color: { type: 'string', description: 'Colore accento bordi/KPI/numeri (nome italiano o #RRGGBB)' }, bg_tint: { type: 'string', description: 'Sfondo leggero di evidenziazione per una sezione (es. #fefce8, #eff6ff, #fef2f2, #ecfdf5)' }, font_family: { type: 'string', enum: ['serif', 'sans', 'mono'] }, font_size: { type: 'string', enum: ['compact', 'normal', 'large'] }, title_align: { type: 'string', enum: ['left', 'center'] }, reset: { type: 'boolean', description: 'true per ripristinare lo stile editoriale predefinito' } } } },
     { name: 'report_delete_or_export', description: 'Elimina una parte (action="delete"), aggiorna titolo/sintesi/nota finale (set_title / set_summary / set_footer) oppure scarica Word (docx) o PDF (pdf).', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['delete', 'docx', 'pdf', 'set_title', 'set_summary', 'set_footer'] }, index: { type: 'integer' }, value: { type: 'string' } }, required: ['action'] } },
+    { name: 'ask_user_options', description: 'Mostra all utente una scheda interattiva a scelta multipla (radio/checkbox + campo Altro) per farsi guidare passo-passo su un inchiesta o un report complesso prima di eseguirlo. Usa 1–3 domande chiare con opzione "(Consigliato)" per prima.', parameters: { type: 'object', properties: { intro: { type: 'string', description: 'Breve frase introduttiva (1 riga)' }, questions: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, is_multi_select: { type: 'boolean' }, options: { type: 'array', items: { type: 'string' } } }, required: ['question', 'options'] } } }, required: ['questions'] } },
+    { name: 'generate_foia_draft', description: 'Genera una bozza completa di Istanza di Accesso Civico Generalizzato (FOIA, art. 5 c. 2 D.Lgs. 33/2013) mirata sui CIG RF1, fornitori e anni reali di un ente, con indirizzo PEC ufficiale IndicePA (9.237 PEC) e opzione di download immediato in Word .DOCX.', parameters: { type: 'object', properties: { ente: { type: 'string', description: 'Nome dell ente (Comune, Università, ASL, Ministero). Se omesso usa la scheda aperta o il report attivo.' }, focus: { type: 'string', description: 'Oggetto specifico della richiesta documentale' }, cigs: { type: 'array', items: { type: 'string' }, description: 'Eventuali codici CIG specifici da citare' }, auto_download_docx: { type: 'boolean', description: 'true per scaricare subito il file .DOCX della lettera FOIA' } } } },
+    { name: 'review_report_legal', description: 'Esegue un audit redazionale e legale pre-pubblicazione sull intero report attivo in Report Studio: verifica tono prudente (rischio querela/diffamazione), presenza di fonti e filtri su ogni parte, clausola metodologica e conformità GDPR 0-CF16.', parameters: { type: 'object', properties: {} } },
+    { name: 'watchlist_manage', description: 'Aggiunge o rimuove Comuni, Imprese/P.IVA o parole chiave nella Watchlist del Centro Alert per il monitoraggio automatico. Passa only_new=true se l utente vuole azzerare lo storico e ricevere l allarme solo sui NUOVI bandi/atti da oggi in poi.', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['add', 'remove', 'list'] }, terms: { type: 'array', items: { type: 'string' } }, only_new: { type: 'boolean', description: 'true per segnare subito come letti gli eventi passati e partire da badge 0 solo sui nuovi' } }, required: ['action', 'terms'] } },
+    { name: 'control_platform_view', description: 'Controlla la piattaforma al posto dell utente: apre la scheda dettagliata (drawer) di un Comune/Ente/Impresa (action="open_drawer") oppure mette 2–4 Comuni fianco a fianco nella vista Confronto (action="compare_comuni").', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['open_drawer', 'compare_comuni'] }, entities: { type: 'array', items: { type: 'string' }, description: 'Nomi o CF/P.IVA dei Comuni/Enti' } }, required: ['action', 'entities'] } },
   ];
 
   // =========================================================================
@@ -769,12 +1796,63 @@ REGOLE FERREE:
   // =========================================================================
   // 2. LOCAL FREE INTERACTIVE ENGINE (0 API KEY · MULTI-TURN REPORT CO-AUTHOR)
   // =========================================================================
-  function runLocalEngine(userText) {
+  async function runLocalEngine(userText) {
     const raw = userText.trim();
     const low = norm(raw);
     const toolsUsed = [];
     const actions = [];
     const call = (name, args) => { toolsUsed.push(`${name}(${Object.values(args || {}).filter(Boolean).join(', ').slice(0, 32)})`); return executeTool(name, args); };
+
+    // A00. External Document / PDF / Delibera Cross-Check (uploaded file OR pasted text with P.IVA/CIG)
+    const isDocUpload = /^\[DOCUMENTO ALLEGATO:\s*([^\]]+)\]/i.test(raw);
+    const wantsDocCheck = isDocUpload
+      || (/\b(deliber[ae]|determin[ae]|documento|verbale|atto\s+allegato|questo\s+testo|incrocia\s+quest)\b/.test(low) && (raw.length >= 120 || /\b\d{11}\b|\bCIG\b/i.test(raw)))
+      || (raw.length >= 260 && (/\b\d{11}\b/.test(raw) || /\bCIG[\s.:#\-]*[A-Z0-9]{10}\b/i.test(raw)));
+    if (wantsDocCheck) {
+      const fnM = raw.match(/^\[DOCUMENTO ALLEGATO:\s*([^\]]+)\]/i);
+      const fname = fnM ? fnM[1].trim() : 'Testo / Delibera incollata';
+      const bodyOnly = fnM ? raw.slice(fnM[0].length).trim() : raw;
+      const doc = call('analyze_external_document', { text: bodyOnly, filename: fname });
+      const lines = [
+        `📄 **Verifica Incrociata Documento — \`${doc.filename}\`** (${fmtInt(doc.charsAnalyzed)} caratteri analizzati · 100% locale${doc.cf16RedactedCount ? ` · **${doc.cf16RedactedCount} CF persone fisiche oscurati automaticamente (GDPR)**` : ' · GDPR 0-CF16'}):`,
+        `- **Identificativi estratti:** **${doc.pivas.length}** P.IVA/CF PG${doc.pivas.length ? ` (\`${doc.pivas.slice(0, 5).join('`, `')}\`)` : ''} · **${doc.cigs.length}** CIG${doc.cigs.length ? ` (\`${doc.cigs.slice(0, 5).join('`, `')}\`)` : ''} · **${doc.cups.length}** CUP · **${doc.entities.length}** società/enti nominati`,
+      ];
+      if (doc.findings && doc.findings.length) {
+        lines.push(`\n**Riscontri trovati nelle 30+ banche dati ufficiali (${doc.findings.length}):**`);
+        doc.findings.slice(0, 8).forEach(f => {
+          lines.push(`- **[${f.sev}] ${f.fonte}** — **${f.soggetto}**: ${f.dettaglio}`);
+        });
+      } else {
+        lines.push(`\nNessun riscontro diretto di allerta (EDES, AGCM, RF1, Partecipate in perdita, Donazioni) per gli identificativi estratti. Puoi comunque cercare i codici CIG/P.IVA estratti nei 6 Milioni di CIG ANAC.`);
+      }
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [
+          doc.findings.length ? {
+            label: '✦ Inserisci verifica nel Report Studio',
+            fn: () => {
+              const repApi = window.OSS_REPORTS_API;
+              if (!repApi) return;
+              if (!repApi.getActive()) repApi.create(`Verifica Documento — ${doc.filename}`, 'Incrocio automatico OpenSanctions, AGCM, ANAC RF1, Partecipate e Donazioni', `Analisi client-side su ${doc.filename} (${doc.pivas.length} P.IVA, ${doc.cigs.length} CIG estratti): rilevati ${doc.findings.length} riscontri nelle banche dati ufficiali.`);
+              repApi.addBlock(null, {
+                kind: 'table',
+                badge: 'Audit Documento Esterno',
+                title: `Incrocio Multi-Archivio — ${doc.filename}`,
+                headers: ['Priorità', 'Banca Dati', 'Soggetto / CIG', 'Evidenza Rilevata'],
+                rows: doc.findings.map(f => [f.sev, f.fonte, f.soggetto, f.dettaglio]),
+                note: `Elaborazione 100% locale nel browser su testo allegato/incollato (${doc.cf16RedactedCount} CF persone fisiche oscurati automaticamente per conformità GDPR 0-PF).`,
+                source: 'Osservatorio Spesa Pubblica Italia (EDES, AGCM, ANAC, MEF TUSP, Parlamento)',
+                filtersDesc: `Documento: ${doc.filename} · P.IVA: ${doc.pivas.length} · CIG: ${doc.cigs.length}`,
+              });
+              repApi.open();
+            },
+          } : null,
+          doc.cigs[0] ? { label: `Cerca CIG ${doc.cigs[0]} nei 6M ANAC →`, prompt: `Cerca nei 6 milioni di CIG ${doc.cigs[0]}` } : null,
+          doc.pivas[0] ? { label: `Dossier P.IVA ${doc.pivas[0]}`, prompt: `Analizza ${doc.pivas[0]}` } : null,
+        ].filter(Boolean),
+      };
+    }
 
     // A. Report management commands (interactive editing!)
     if (/(esporta|scarica).*(word|docx)/.test(low)) {
@@ -792,10 +1870,487 @@ REGOLE FERREE:
       return { text: r.ok ? `Ho eliminato la **parte ${idx + 1}** dal report attivo e aggiornato il documento.` : `Non ho trovato la parte ${idx + 1} nel report attivo.`, tools: toolsUsed, actions };
     }
     const titleM = raw.match(/(?:cambia|imposta|aggiorna)\s+(?:il\s+)?titolo(?:\s+in)?\s*[:"]?\s*(.+)$/i);
-    if (titleM) {
+    if (titleM && !/\b(rosso|blu|verde|nero|viola|arancione|bordeaux|azzurro|grigio|oro|ocra|colore|centr[ao]|font|serif|sans|stile)\b/i.test(titleM[1])) {
       const newT = titleM[1].replace(/["']+$/g, '').trim();
       call('report_delete_or_export', { action: 'set_title', value: newT });
       return { text: `Titolo del report aggiornato dal vivo in: **${newT}**.`, tools: toolsUsed, actions };
+    }
+
+    // A0b. Legal Pre-Publication Audit / Check Redazionale
+    if (/\b(check\s+legale|controll[oa]\s+legale|verific[ah]\s+legale|audit\s+legale|pre.?pubblicazion|rischio\s+legale|revisione\s+(critica|legale)|avvocato\s+del\s+diavolo|querel|diffamazion|prontezza\s+legale)\b/.test(low)) {
+      const aud = call('review_report_legal', {});
+      if (!aud || !aud.ok) return { text: aud?.error || 'Apri o crea prima un report in Report Studio per eseguire il Check Legale.', tools: toolsUsed, actions };
+      const lines = [
+        `**⚖ Check Redazionale & Rischio Legale — "${aud.reportTitle}"**`,
+        `- **Indice Prontezza Legale:** **${aud.readinessScore}/100** (${aud.totalParts} parti analizzate · ${aud.issuesCount} segnalazioni)`,
+      ];
+      if (aud.issues && aud.issues.length) {
+        lines.push('\n**Segnalazioni da sistemare prima della pubblicazione:**');
+        aud.issues.slice(0, 8).forEach(it => lines.push(`- **[${it.sev}] ${it.where}:** ${it.msg}`));
+      } else {
+        lines.push('\n✅ **Nessuna criticità legale o terminologica rilevata** nel documento!');
+      }
+      if (aud.okChecks && aud.okChecks.length) {
+        lines.push('\n**Verifiche superate:**');
+        aud.okChecks.forEach(ok => lines.push(`- ✓ ${ok}`));
+      }
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [
+          { label: 'Imposta stato: In Verifica Legale', fn: () => { const s = document.getElementById('rep-ed-status'); if (s) { s.value = 'verifica'; s.dispatchEvent(new Event('change')); } } },
+          { label: '+ Inserisci clausola cautelativa in calce', fn: () => { window.OSS_REPORTS_API?.setMeta(null, { footerNote: 'Nota metodologica e garanzia GDPR 0-PF: tutti gli indicatori di anomalia (RF1–RF6, scostamenti SIOPE/PCC, incroci multi-archivio) hanno natura esclusivamente statistica e descrittiva su Open Data ufficiali e non costituiscono accertamenti di illeciti. Ogni dato va riscontrato sugli atti originali dell\'amministrazione tramite i codici CIG, CF/P.IVA e portali indicati.' }); } },
+          { label: 'Scarica Word con Appendice Legale', prompt: 'Esporta report in Word' },
+        ],
+      };
+    }
+
+    // A0c. Tailored FOIA Draft Generator (D.Lgs. 33/2013 + PEC IndicePA + .DOCX!)
+    if (/\b(foia|accesso\s+civico|istanza\s+di\s+accesso|richiesta\s+atti)\b/.test(low)) {
+      const enteM = raw.match(/(?:per|a|presso|su|verso|di)\s+(?:il\s+comune\s+di\s+|l['’]|la\s+|il\s+)?([A-ZÀ-Ùa-zà-ù0-9'\-\s]{3,48})(?:\s+su|\s+per|$)/i);
+      let enteQ = enteM ? enteM[1].replace(/\b(questo\s+(comune|ente)|questa\s+scheda|il\s+dossier|il\s+report)\b/gi, '').trim() : '';
+      const foia = call('generate_foia_draft', { ente: enteQ, auto_download_docx: /\b(scarica|word|docx)\b/.test(low) });
+      if (!foia || !foia.ok) return { text: foia?.error || 'Indica il nome dell\'ente (es. *"Scrivi istanza FOIA per La Sapienza"*).', tools: toolsUsed, actions };
+      return {
+        text: `**✉ Bozza Istanza FOIA pronta (art. 5 c. 2 D.Lgs. 33/2013) — ${foia.ente}**\n- **PEC Ufficiale IndicePA:** \`${foia.pecUfficialeIndicePa}\`${foia.cf ? ` · CF \`${foia.cf}\`` : ''}\n- **Atti richiesti:** ${foia.nDocumentiRichiesti} richieste mirate (con CIG/fornitori/anni reali rilevati)\n\n> ${foia.anteprimaTesto.slice(0, 460)}…`,
+        tools: toolsUsed,
+        actions: [
+          { label: '⬇ Scarica Istanza FOIA (.DOCX)', fn: () => { if (lastFoiaDraft && window.DocxExport) window.DocxExport.downloadFoiaLetter(lastFoiaDraft); } },
+          { label: '+ Inserisci bozza FOIA nel Report', fn: () => { if (lastFoiaDraft && window.OSS_REPORTS_API) { window.OSS_REPORTS_API.addBlock(null, { kind: 'text', badge: 'Istanza FOIA · D.Lgs. 33/2013', title: `Bozza Istanza FOIA — ${lastFoiaDraft.ente}`, note: lastFoiaDraft.bodyText, source: `IndicePA PEC (${lastFoiaDraft.pec}) · ANAC BDNCP`, filtersDesc: `Destinatario: ${lastFoiaDraft.ente} (CF ${lastFoiaDraft.cf || 'n/d'})` }); window.OSS_REPORTS_API.open(); } } },
+        ],
+      };
+    }
+
+    // A0d. Watchlist / Alert Management by AI (natural phrasing + alias & entity CF resolution!)
+    const wantsAlert = /\b(watchlist|metti\s+sotto\s+monitoraggio|monitora|segui\s+alert|aggiungi\s+agli?\s+alert)\b/.test(low)
+      || (/\b(alert|avvisami|notificami|avviso|notifica)\b/.test(low) && /\b(crea\w*|imposta|attiva|metti|aggiungi|fai|fammi|per|su|quando|se|rimuovi|togli|elimina)\b/.test(low));
+    if (wantsAlert) {
+      const isRemove = /\b(rimuovi|togli|elimina|disattiva)\b/.test(low);
+      // Extract clean target phrase after boilerplate like "creami un alert per i bandi sospetti che escono da unitrento"
+      let cleaned = raw
+        .replace(/.*?\b(?:watchlist|monitoraggio|monitora|alert|avvisami|notificami)\b\s*/i, '')
+        .replace(/^(?:per|su|sui|sulle|sulla|sul|di|del|della|dei|degli|delle|che|quando|se|:)\s+/gi, '')
+        .replace(/\b(?:i\s+|gli\s+|le\s+)?(?:bandi|appalti|concorsi|gare|affidamenti|atti)(\s+(?:sospett[ie]|anomal[ie]|nuov[ie]|apert[ie]))?\b/gi, ' ')
+        .replace(/\b(?:che\s+)?(?:escono|usciranno|pubblicat[ie]|bandit[ie]|emess[ie]|relativ[ie])\b/gi, ' ')
+        .replace(/\b(?:da|dal|dalla|dell['’]|di|su|presso|per|in|a)\b/gi, ' ')
+        .replace(/[?!."']/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const rawTerms = cleaned ? cleaned.split(/,| e /i).map(s => s.trim()).filter(s => s.length >= 2) : [];
+      if (!rawTerms.length) {
+        const sc = window.OSS_API?.getScreenContext?.();
+        if (sc && sc.drawerOpen && sc.drawerTitle) rawTerms.push(sc.drawerTitle.replace(/\s*\([^)]*\)$/, '').trim());
+      }
+
+      if (rawTerms.length) {
+        // Resolve nicknames/aliases (e.g. "unitrento" -> "UNIVERSITA' DEGLI STUDI DI TRENTO" + CF "00340520220")
+        const resolvedTerms = [];
+        const resolvedEntities = [];
+        for (const rt of rawTerms) {
+          const deep = toolInspectEntityDeep(rt);
+          if (deep && deep.found && deep.nome) {
+            const cleanShort = deep.nome.replace(/^UNIVERSITA['’]?\s+DEGLI\s+STUDI\s+DI\s+/i, 'Università di ');
+            resolvedEntities.push({ nome: deep.nome, cf: deep.cf || '', rf1Cnt: deep.appaltiAnac?.direttiRipetutiClusterCnt || 0 });
+            if (!resolvedTerms.includes(deep.nome)) resolvedTerms.push(deep.nome);
+            if (cleanShort !== deep.nome && !resolvedTerms.includes(cleanShort)) resolvedTerms.push(cleanShort);
+            if (deep.cf && !resolvedTerms.includes(deep.cf)) resolvedTerms.push(deep.cf);
+          } else {
+            const exp = expandAliases(rt);
+            if (!resolvedTerms.includes(exp)) resolvedTerms.push(exp);
+          }
+        }
+
+        const wantsOnlyNew = /\b(solo\s+(?:i\s+)?nuov|da\s+oggi|solo\s+futur|ignora\s+(?:lo\s+)?storic|senza\s+(?:lo\s+)?storic|non\s+.*passat)\b/.test(low);
+        const wres = call('watchlist_manage', { action: isRemove ? 'remove' : 'add', terms: resolvedTerms, only_new: wantsOnlyNew });
+        const liveMatches = (window.ALERTS_CENTER && window.ALERTS_CENTER.getMatchesForTerms)
+          ? window.ALERTS_CENTER.getMatchesForTerms(resolvedTerms)
+          : [];
+        const rf1Hits = liveMatches.filter(e => e.src === 'ANAC RF1 Diretti Ripetuti');
+        const tedHits = liveMatches.filter(e => e.src === 'TED Bandi Aperti UE');
+        const murHits = liveMatches.filter(e => e.src === 'MUR Concorsi Università');
+        const otherHits = liveMatches.filter(e => !['ANAC RF1 Diretti Ripetuti', 'TED Bandi Aperti UE', 'MUR Concorsi Università'].includes(e.src));
+
+        const entTitle = resolvedEntities.length ? resolvedEntities.map(e => `**${e.nome}**${e.cf ? ` (\`CF ${e.cf}\`)` : ''}`).join(', ') : `**${resolvedTerms.join(', ')}**`;
+        const lines = isRemove
+          ? [`Ho rimosso ${entTitle} dalla tua **Watchlist Alert**.`]
+          : [
+              `✅ **Alert attivato su ${entTitle}!**${wantsOnlyNew ? ' *(Modalità: **Solo nuovi da oggi** — badge a 0)*' : ''}`,
+              `Monitoraggio attivo su: **ANAC RF1 (bandi/diretti sospetti)**, **Bandi Aperti UE (TED)**, **Concorsi MUR**, **Sentenze TAR/CdS** e **AGCM/Manovre**.`,
+              wantsOnlyNew
+                ? `\n**Storico archiviato come già letto:** ${wres.historicalMarkedSeen || liveMatches.length} segnali pregressi silenziati — il pallino rosso si accenderà **solo** sui nuovi bandi/atti pubblicati da oggi in poi.`
+                : `\n**Segnali già trovati oggi (${liveMatches.length} totali):**`,
+              ...(!wantsOnlyNew ? [
+                `- **ANAC RF1 Diretti Ripetuti (bandi sospetti):** **${rf1Hits.length}** segnalazioni${rf1Hits.length ? ` (es. ${rf1Hits[0].title})` : ''}`,
+                `- **Bandi UE Aperti (TED):** **${tedHits.length}** gare`,
+                `- **Concorsi Universitari MUR Aperti:** **${murHits.length}** bandi`,
+                `- **Altri eventi (TAR, AGCM, RNA, Manovra):** **${otherHits.length}**`,
+              ] : []),
+              `\n*L'alert entra automaticamente nel badge rosso in alto, nel **Digest Mattutino (.HTML)** e nella pipeline Slack/RSS ad ogni aggiornamento CI.*`,
+            ];
+        return {
+          text: lines.join('\n'),
+          tools: toolsUsed,
+          actions: [
+            { label: `Apri Centro Alert (${liveMatches.length} match) →`, fn: () => window.ALERTS_CENTER?.openModal?.('watch') },
+            (!isRemove && !wantsOnlyNew && liveMatches.length > 0) ? { label: '✓ Solo nuovi da oggi (azzera storico)', fn: () => { window.ALERTS_CENTER?.markMatchesSeen?.(resolvedTerms); } } : null,
+            resolvedEntities[0] ? { label: `✦ Crea Dossier su ${resolvedEntities[0].nome.slice(0, 22)}`, prompt: `Crea un dossier investigativo su ${resolvedEntities[0].nome}` } : null,
+            resolvedEntities[0] ? { label: '✉ Prepara Istanza FOIA', prompt: `Prepara bozza FOIA per ${resolvedEntities[0].nome}` } : null,
+          ].filter(Boolean),
+        };
+      }
+    }
+
+    // A0e. Control UI: Compare Comuni side-by-side or Open Drawer
+    const cmpComM = raw.match(/\b(?:confronta|metti\s+a\s+confronto|confronto\s+(?:tra|fra)|compara)\s+(?:i\s+comuni\s+(?:di\s+)?)?([A-ZÀ-Ùa-zà-ù'\-\s]{2,26})\s+(?:e|con|vs)\s+([A-ZÀ-Ùa-zà-ù'\-\s]{2,26})/i);
+    if (cmpComM && !/\b(sanit|lea|asl|gettonist|serviz|sose|irpef|gemell)\b/.test(low)) {
+      const cA = cmpComM[1].trim(), cB = cmpComM[2].replace(/[?!.]+$/, '').trim();
+      const cRes = call('control_platform_view', { action: 'compare_comuni', entities: [cA, cB] });
+      if (cRes && cRes.ok) {
+        return {
+          text: `Ho aperto la vista **Confronto Comuni** fianco a fianco con: **${cRes.compared.join(' vs ')}**.`,
+          tools: toolsUsed,
+          actions: [{ label: 'Apri Report Studio', nav: { target: 'reports' } }],
+        };
+      }
+    }
+    const openDrM = raw.match(/\b(?:apri|mostra)\s+(?:la\s+)?scheda\s+(?:di\s+|del\s+comune\s+di\s+|dell['’])?([A-ZÀ-Ùa-zà-ù0-9'\-\s]{2,36})/i);
+    if (openDrM) {
+      const oRes = call('control_platform_view', { action: 'open_drawer', entities: [openDrM[1].trim()] });
+      if (oRes && oRes.ok) {
+        return {
+          text: `Ho aperto sullo schermo la scheda dettagliata di **${oRes.label}**${oRes.cf ? ` (\`CF ${oRes.cf}\`)` : ''}. Dimmi se vuoi creare un report o una bozza FOIA su questo ente!`,
+          tools: toolsUsed,
+          actions: [{ label: '✉ Prepara Istanza FOIA', prompt: `Prepara bozza FOIA per ${oRes.label}` }],
+        };
+      }
+    }
+
+    // A0f. Screen-aware pronoun resolution ("questo comune / questa scheda / cosa c'è di strano qui")
+    if (/\b(questo\s+(comune|ente)|questa\s+(scheda|asl|impresa)|qui\b|cosa\s+sto\s+guardando|che\s+vedi)\b/.test(low)) {
+      const sc = window.OSS_API?.getScreenContext?.();
+      if (sc && sc.drawerOpen && sc.drawerTitle) {
+        const cleanDr = sc.drawerTitle.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        return await runLocalEngine(raw.replace(/\b(questo\s+(?:comune|ente)|questa\s+(?:scheda|asl|impresa)|qui)\b/gi, cleanDr));
+      }
+    }
+
+    // A0. Interactive Guided Investigation Cascade (Antigravity-style multiple-choice card!)
+    const isChoiceAnswer = /^scelte\s+confermate\s+per\s+procedere\s*:/i.test(raw);
+    if (isChoiceAnswer) {
+      // Execute the tailored investigation based on user's confirmed card choices!
+      const wantsChart = /grafico|barre|torta|chart/i.test(raw);
+      const wantsCompare = /confronto|lombardia|campania/i.test(raw);
+      const wantsRedTitle = /rosso|bordeaux/i.test(raw);
+      if (/municipi.*roma|roma.*municipi/i.test(raw)) {
+        const res = await runLocalEngine('Crea un report sui Municipi di Roma');
+        if (wantsChart) await runLocalEngine('fammi un grafico a barre sui Municipi di Roma');
+        if (wantsRedTitle) call('report_set_style', { target: 'report', title_color: 'bordeaux' });
+        return {
+          text: `Perfetto, ho costruito il **dossier guidato sui 15 Municipi di Roma** secondo le tue scelte${wantsChart ? ' (con grafico Chart.js ad alta risoluzione incluso)' : ''}.\n\n${res.text}`,
+          tools: (res.tools || []).concat(toolsUsed),
+          actions: [
+            { label: 'Trasforma grafico in torta', prompt: 'Trasforma il grafico in torta' },
+            { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            { label: 'Scarica PDF', prompt: 'Esporta report in PDF' },
+          ],
+        };
+      }
+      if (/appalti|sapienza|rf1|diretti/i.test(raw)) {
+        const res = await runLocalEngine('Crea un dossier investigativo sui bandi sospetti presso La Sapienza');
+        if (wantsRedTitle) call('report_set_style', { target: 'report', title_color: 'rosso' });
+        return {
+          text: `Ho generato il **Dossier Investigativo Appalti (RF1–RF6)** su misura secondo le tue scelte.\n\n${res.text}`,
+          tools: (res.tools || []).concat(toolsUsed),
+          actions: [
+            { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            { label: 'Scarica PDF', prompt: 'Esporta report in PDF' },
+          ],
+        };
+      }
+      if (/donazioni|partiti/i.test(raw)) {
+        const res = await runLocalEngine('Crea un report sulle donazioni ai partiti');
+        if (wantsChart) await runLocalEngine('fammi un grafico sulle donazioni ai partiti');
+        return {
+          text: `Ho costruito il **Dossier Finanziamenti Partiti (PG) × Appalti ANAC** secondo le tue scelte${wantsChart ? ' con grafico a ciambella incluso' : ''}.\n\n${res.text}`,
+          tools: (res.tools || []).concat(toolsUsed),
+          actions: [
+            { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            { label: 'Scarica PDF', prompt: 'Esporta report in PDF' },
+          ],
+        };
+      }
+      // Default: Sanità Regionale (Lazio / Campania / confronto)
+      const regTarget = /campania/i.test(raw) ? 'Campania' : (/lombardia/i.test(raw) && !wantsCompare ? 'Lombardia' : 'Lazio');
+      const res = await runLocalEngine(`Crea un report sulla sanità del ${regTarget}`);
+      if (wantsCompare) await runLocalEngine(`Aggiungi al report il confronto sanità ${regTarget} vs ${regTarget === 'Lombardia' ? 'Lazio' : 'Lombardia'}`);
+      if (wantsChart) await runLocalEngine(`Aggiungi un grafico sui gettonisti del ${regTarget}`);
+      if (wantsRedTitle) call('report_set_style', { target: 'report', title_color: 'bordeaux' });
+      return {
+        text: `Ho costruito il **dossier guidato sulla Sanità (${regTarget})** secondo le opzioni scelte${wantsCompare ? ' + confronto interregionale' : ''}${wantsChart ? ' + grafico Chart.js ad alta risoluzione' : ''}.\n\n${res.text}`,
+        tools: (res.tools || []).concat(toolsUsed),
+        actions: [
+          { label: '+ Aggiungi Top ASL', prompt: `Aggiungi al report le top ASL per gettonisti di ${regTarget}` },
+          { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Scarica PDF', prompt: 'Esporta report in PDF' },
+        ],
+      };
+    }
+
+    if (/\b(guidami|inchiesta\s+guidata|progettiamo|impostiamo|passo.?passo|opzioni\s+a\s+cascata|grande\s+inchiesta)\b/.test(low)) {
+      return {
+        text: 'Ottimo! Rispondi a queste **2 scelte rapide** così imposto il dossier, i dati e i grafici esattamente sul taglio che ti serve:',
+        tools: ['ask_user_options(Inchiesta guidata)'],
+        questionCard: {
+          answered: false,
+          questions: [
+            {
+              question: '1. Su quale pista vuoi avviare l\'inchiesta?',
+              is_multi_select: false,
+              options: [
+                '(Consigliato) Sanità Lazio — LEA, gettonisti (3136), privato e debiti ASL',
+                'Sanità Campania — LEA, mobilità sanitaria e debiti fornitori PCC',
+                'Roma — 15 Municipi (appalti, concessioni) + Bilancio SIOPE Roma Capitale',
+                'Appalti a rischio (RF1–RF6) — Audit su grande ente PA (es. La Sapienza)',
+                'Donazioni Partiti (Solo PG, L. 3/2019) × Appalti ANAC',
+              ],
+            },
+            {
+              question: '2. Quali elementi vuoi includere subito nel documento continuo?',
+              is_multi_select: true,
+              options: [
+                '(Consigliato) Grafico editoriale ad alta risoluzione (Chart.js)',
+                'Confronto interregionale (vs Lombardia / media)',
+                'Stile editoriale con titolo in evidenza (bordeaux)',
+              ],
+            },
+          ],
+        },
+        actions: [],
+      };
+    }
+
+    // A1b. Visual styling commands (color, font, alignment, highlight, reset) — live + Word/PDF!
+    const styleKw = /\b(rosso|bordeaux|blu|navy|azzurro|verde|viola|arancione|oro|ocra|giallo|nero|grigio|#[0-9a-f]{6}|serif|sans|mono|centr[ao]|alline[ao]|stile|colore|sfondo|evidenzia|grassetto|carattere|font|testo\s+piu\s+grande|compatto)\b/.test(low);
+    const styleVerb = /\b(metti|colora|imposta|cambia|porta|rendi|centra|ripristina|reset|evidenzia|titolo\s+in|titoli\s+in|font\s+|stile\s+|colore\s+)\b/.test(low) || /^(titolo|titoli|sfondo|font|stile)\b/.test(low);
+    if (styleKw && styleVerb && window.OSS_REPORTS_API && window.OSS_REPORTS_API.getActive()) {
+      const args = { target: (typeof focusedTarget === 'number' && /(questa\s+(sezione|parte)|sfondo|evidenzia)/.test(low)) ? 'section' : 'report' };
+      if (args.target === 'section') args.index = focusedTarget;
+      if (/(ripristina|reset|predefinit|default|togli.*stile)/.test(low)) {
+        args.reset = true;
+      } else {
+        const colMatch = low.match(/\b(bordeaux|rosso|blu|navy|azzurro|verde|viola|arancione|oro|ocra|giallo|nero|grigio)\b/) || raw.match(/(#[0-9a-f]{6})/i);
+        const colVal = colMatch ? colMatch[1] : null;
+        if (colVal) {
+          if (/(sfondo|evidenzia)/.test(low)) {
+            const tintMap = { giallo: '#fefce8', blu: '#eff6ff', azzurro: '#eff6ff', rosso: '#fef2f2', verde: '#ecfdf5', grigio: '#f8fafc' };
+            args.bg_tint = tintMap[colVal.toLowerCase()] || colVal;
+            if (typeof focusedTarget === 'number') { args.target = 'section'; args.index = focusedTarget; }
+          } else if (/\btitoli\b/.test(low)) {
+            args.heading_color = colVal;
+          } else if (/(accento|bord|kpi|tema)/.test(low)) {
+            args.accent_color = colVal;
+          } else {
+            args.title_color = colVal;
+          }
+        }
+        if (/\bsans\b/.test(low)) args.font_family = 'sans';
+        else if (/\bserif\b/.test(low)) args.font_family = 'serif';
+        else if (/\bmono\b/.test(low)) args.font_family = 'mono';
+        if (/(centr[ao])/.test(low)) args.title_align = 'center';
+        else if (/(sinistra)/.test(low)) args.title_align = 'left';
+        if (/(grande|aumenta)/.test(low)) args.font_size = 'large';
+        else if (/(compatt|piccol)/.test(low)) args.font_size = 'compact';
+      }
+      const res = call('report_set_style', args);
+      if (res && res.ok) {
+        return {
+          text: args.reset
+            ? 'Ho ripristinato lo **stile editoriale predefinito** del documento.'
+            : `Ho aggiornato lo **stile visivo** dal vivo sul documento (e sarà mantenuto anche in **Word .DOCX** e **PDF**).`,
+          tools: toolsUsed,
+          actions: [
+            { label: 'Ripristina stile predefinito', prompt: 'Ripristina stile predefinito del report' },
+            { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          ],
+        };
+      }
+    }
+
+    // A1c. Chart creation & transformation (Chart.js editorial PNG -> live in Report Studio + DOCX/PDF!)
+    if (/\b(grafico|grafici|istogramma|torta|ciambella|barre|linee|diagramma)\b/.test(low)) {
+      const wantType = /\b(torta|pie)\b/.test(low) ? 'pie'
+        : (/\b(ciambella|doughnut|donut)\b/.test(low) ? 'doughnut'
+          : (/\b(linee|linea|andamento|trend)\b/.test(low) ? 'line'
+            : (/\b(orizzontal|classifica)\b/.test(low) ? 'horizontalBar' : 'bar')));
+      const colMatch = low.match(/\b(bordeaux|rosso|blu|navy|azzurro|verde|viola|arancione|oro|ocra)\b/);
+      const wantColor = colMatch ? colMatch[1] : '';
+
+      // Case 1: Transform existing chart OR chartify a table in the focused/specified/active report section
+      const repCtx = window.OSS_REPORTS_API && window.OSS_REPORTS_API.getFullContext ? window.OSS_REPORTS_API.getFullContext(null, 20) : null;
+      const secM = low.match(/\b(?:sezione|parte|capitolo|blocco)\s*#?\s*(\d+)\b/);
+      let targetIdx = secM ? (Number(secM[1]) - 1) : (typeof focusedTarget === 'number' ? focusedTarget : null);
+      const isTransformReq = /\b(trasforma|converti|cambia)\b/.test(low);
+      if (targetIdx == null && repCtx && repCtx.blocks && repCtx.blocks.length) {
+        if (isTransformReq) {
+          // Automatically find the most recent chart section in the active report!
+          for (let i = repCtx.blocks.length - 1; i >= 0; i--) {
+            if (repCtx.blocks[i].chartSpec) { targetIdx = i; break; }
+          }
+        } else if (/\b(del\s+report|nel\s+report|sui\s+dati\s+del\s+report|questo\s+report|tabella)\b/.test(low) || (!/\b(municipi|sanit|asl|gettonist|donazion|partit)\b/.test(low))) {
+          // Auto-pick the first section with a numeric table to chartify!
+          for (let i = repCtx.blocks.length - 1; i >= 0; i--) {
+            if (repCtx.blocks[i].rows && repCtx.blocks[i].rows.length >= 2) { targetIdx = i; break; }
+          }
+        }
+      }
+      const targetBlk = (repCtx && targetIdx != null && repCtx.blocks && repCtx.blocks[targetIdx]) ? repCtx.blocks[targetIdx] : null;
+
+      if (targetBlk && (targetBlk.chartSpec || (targetBlk.rows && targetBlk.rows.length >= 2 && (isTransformReq || /\b(quest[oa]|tabella|report|dati)\b/.test(low) || typeof focusedTarget === 'number')))) {
+        let spec;
+        const replaceInPlace = Boolean(targetBlk.chartSpec || isTransformReq || secM || typeof focusedTarget === 'number');
+        if (targetBlk.chartSpec && targetBlk.chartSpec.labels && targetBlk.chartSpec.labels.length) {
+          spec = { ...targetBlk.chartSpec, chart_type: wantType, index: targetIdx };
+          if (wantColor) spec.color = wantColor;
+        } else {
+          // Auto-extract first label column + best numeric column from the section's real table!
+          const hdrs = targetBlk.headers || [];
+          const rows = (targetBlk.rows || []).slice(0, 12);
+          let numCol = -1;
+          for (let ci = 1; ci < hdrs.length; ci++) {
+            const valid = rows.filter(r => Number.isFinite(parseItalianNum(r[ci])) && parseItalianNum(r[ci]) !== 0).length;
+            if (valid >= 2) { numCol = ci; break; }
+          }
+          if (numCol >= 1) {
+            const validRows = rows.filter(r => Number.isFinite(parseItalianNum(r[numCol])) && parseItalianNum(r[numCol]) !== 0);
+            spec = {
+              chart_type: wantType === 'bar' && validRows.length >= 6 ? 'horizontalBar' : wantType,
+              title: `${targetBlk.title} (${hdrs[numCol] || 'Valori'})`,
+              subtitle: `Visualizzazione grafica estratta dalla tabella della Parte #${targetIdx + 1}`,
+              labels: validRows.map(r => String(r[0] || '').slice(0, 32)),
+              values: validRows.map(r => parseItalianNum(r[numCol]) || 0),
+              dataset_label: hdrs[numCol] || 'Valore',
+              color: wantColor,
+              source: targetBlk.source,
+              filters_desc: targetBlk.filtersDesc,
+            };
+            if (replaceInPlace && targetBlk.chartSpec) spec.index = targetIdx;
+          }
+        }
+        if (spec) {
+          call('report_add_chart', spec);
+          return {
+            text: spec.index != null
+              ? `Ho aggiornato/trasformato il **grafico (${spec.chart_type})** direttamente nella **Parte #${spec.index + 1}** usando i dati reali della sezione (incluso automaticamente in Word e PDF).`
+              : `Ho generato e inserito nel **Report Studio** un nuovo **grafico (${spec.chart_type})** estratto dai dati reali della **Parte #${targetIdx + 1}** (incluso in Word e PDF).`,
+            tools: toolsUsed,
+            actions: [
+              { label: 'Trasforma in torta', prompt: 'Trasforma il grafico in torta' },
+              { label: 'Trasforma in barre orizzontali', prompt: 'Trasforma il grafico in barre orizzontali' },
+              { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            ],
+          };
+        }
+      }
+
+      // Case 2: Chart on Municipi of a city (e.g. Roma, Milano, Napoli...)
+      if (/\b(municipi[oa]?|municipalita|quartier[ei]|circoscrizion[ei])\b/.test(low)) {
+        const cityList = ['roma', 'milano', 'bologna', 'napoli', 'torino', 'genova', 'firenze', 'bari', 'palermo', 'venezia'];
+        const foundCity = cityList.find(c => low.includes(c)) || 'roma';
+        const md = call('get_municipi_data', { city: foundCity, sub: '' });
+        if (md && !md.error && md.tuttiMunicipi && md.tuttiMunicipi.length) {
+          const subs = md.tuttiMunicipi.slice(0, 15);
+          const useVol = /\b(euro|import|volum|spes|milion)\b/.test(low);
+          const vals = subs.map(s => useVol ? Number((parseItalianNum(s.volumeFmt) || 0).toFixed(1)) : s.atti);
+          const unit = useVol ? '€ M' : 'atti';
+          const cType = wantType === 'bar' ? 'horizontalBar' : wantType;
+          call('report_add_chart', {
+            chart_type: cType,
+            title: `${md.citta} — ${useVol ? 'Volume (€ M)' : 'Atti e Appalti'} per singolo ${md.tipoSuddivisioni}`,
+            subtitle: `${fmtInt(md.attiAttribuitiSingoliMunicipi)} atti attribuiti su ${md.nSuddivisioni} ${md.tipoSuddivisioni}`,
+            unit,
+            labels: subs.map(s => s.nome),
+            values: vals,
+            dataset_label: useVol ? 'Volume (€ M)' : 'N. Atti',
+            color: wantColor || 'blu',
+            note: `Distribuzione sui ${md.nSuddivisioni} ${md.tipoSuddivisioni} di ${md.citta}. Nota: i bilanci SIOPE/PCC esistono solo a livello comunale unitario (CF ${md.cfComune}).`,
+            source: `ANAC BDNCP (2017–2026) + Open Data ${md.citta}`,
+            filters_desc: `Città: ${md.citta} · ${md.nSuddivisioni} ${md.tipoSuddivisioni} · Metrica: ${useVol ? 'Volume € M' : 'Numero atti'}`,
+          });
+          return {
+            text: `Ho creato e inserito nel **Report Studio** il grafico **${cType}** sui **${md.nSuddivisioni} ${md.tipoSuddivisioni} di ${md.citta}** (${useVol ? 'volume € M' : 'numero atti/appalti'}) con dati ufficiali e fonte in calce.`,
+            tools: toolsUsed,
+            actions: [
+              { label: 'Trasforma in grafico a torta', prompt: 'Trasforma il grafico in torta' },
+              { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            ],
+          };
+        }
+      }
+
+      // Case 3: Chart on Sanità Regionale / Top ASL gettonisti o debiti
+      const cRegs = detectRegions(raw);
+      if (/\b(sanit|asl|gettonist|debit|lea|ospedal)\b/.test(low) || (cRegs.length > 0 && !/\b(donazion|partit)\b/.test(low))) {
+        const regName = cRegs[0] || draftCtx.region || 'LAZIO';
+        const d = call('get_sanita_region', { region: regName });
+        if (d && !d.error && d.topAslGettonisti && d.topAslGettonisti.length) {
+          const useDeb = /debit|pcc/.test(low);
+          const list = useDeb ? d.topAslDebitiPcc : d.topAslGettonisti;
+          const labels = list.map(e => e.nome.replace(/^AZIENDA\s+(SANITA\w*\s+LOCALE|OSPEDALIERA\w*)\s*/i, '').slice(0, 30));
+          const vals = list.map(e => Number((parseItalianNum(useDeb ? e.debitoPcc : e.gettonisti) || 0).toFixed(2)));
+          const cType = wantType === 'bar' ? 'horizontalBar' : wantType;
+          call('report_add_chart', {
+            chart_type: cType,
+            title: `${d.regione} — Top ASL per ${useDeb ? 'Debito Fornitori PCC' : 'Medici Gettonisti (cod. 3136)'}`,
+            subtitle: `SIOPE Sanità 2025 / MEF-RGS PCC · ${d.nAslOspedali} aziende sanitarie regionali`,
+            unit: '€ M',
+            labels,
+            values: vals,
+            dataset_label: useDeb ? 'Debito PCC (€ M)' : 'Gettonisti 2025 (€ M)',
+            color: wantColor || (useDeb ? 'rosso' : 'blu'),
+            note: `Classifica delle prime ${list.length} aziende sanitarie della Regione ${d.regione} per ${useDeb ? 'debito commerciale scaduto verso fornitori (PCC)' : 'spesa in medici gettonisti / personale interinale (codice SIOPE 3136)'}.`,
+            source: 'Banca d\'Italia SIOPE Sanità 2025 · MEF-RGS PCC',
+            filters_desc: `Regione: ${d.regione} · Top ${list.length} ASL per ${useDeb ? 'Debito PCC' : 'Gettonisti 3136'}`,
+          });
+          return {
+            text: `Ho creato e inserito nel **Report Studio** il grafico **${cType}** sulle top ASL di **${d.regione}** (${useDeb ? 'Debito PCC' : 'Medici Gettonisti 2025'}).`,
+            tools: toolsUsed,
+            actions: [
+              { label: 'Trasforma in torta', prompt: 'Trasforma il grafico in torta' },
+              { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            ],
+          };
+        }
+      }
+
+      // Case 4: Chart on Donazioni Partiti PG
+      if (/\b(donazion|partit|finanziat)\b/.test(low)) {
+        const dp = call('get_politica_data', { topic: 'donazioni', query: '' });
+        if (dp && dp.partiti && dp.partiti.length) {
+          const topP = dp.partiti.slice(0, 8);
+          const cType = wantType === 'bar' ? 'doughnut' : wantType;
+          call('report_add_chart', {
+            chart_type: cType,
+            title: 'Erogazioni Liberali ai Partiti (Solo Persone Giuridiche · L. 3/2019)',
+            subtitle: 'Distribuzione per partito / forza politica (importi in € M)',
+            unit: '€ M',
+            labels: topP.map(p => p.partito),
+            values: topP.map(p => Number((parseItalianNum(p.totalePg) || 0).toFixed(2))),
+            dataset_label: 'Totale PG (€ M)',
+            color: wantColor,
+            source: 'Parlamento Italiano — Elenchi Erogazioni Liberali L. 3/2019 (Solo PG)',
+            filters_desc: 'Top 8 partiti per erogazioni da Persone Giuridiche (GDPR 0-PF)',
+          });
+          return {
+            text: `Ho creato e inserito nel **Report Studio** il grafico **${cType}** sulle donazioni di Persone Giuridiche ai partiti politici.`,
+            tools: toolsUsed,
+            actions: [
+              { label: 'Trasforma in barre orizzontali', prompt: 'Trasforma il grafico in barre orizzontali' },
+              { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            ],
+          };
+        }
+      }
     }
 
     // A2. Section-by-section & Executive Summary editing with full report + provenance context
@@ -995,14 +2550,46 @@ REGOLE FERREE:
           filters_desc: `Città: ${md.citta} (CF ${md.cfComune})${sel ? ' · Focus: ' + sel.nome : ''} · Fonti: ${(md.fonti || []).map(f => f.fonte).join(', ')}`,
           source: `ANAC BDNCP (2017–2026) + Open Data ${md.citta}`,
         });
+        if (md.bilancioComuneSiopePcc) {
+          const bc = md.bilancioComuneSiopePcc;
+          call('report_add_section', {
+            title: `Bilancio di Cassa SIOPE 2025 & Debiti PCC — Comune di ${md.citta} (CF ${bc.cf})`,
+            badge: 'SIOPE 2025 · MEF-RGS PCC',
+            kpis: [
+              { label: 'Entrate SIOPE 2025', value: bc.entrateSiope2025 },
+              { label: 'Uscite SIOPE 2025', value: bc.usciteSiope2025 },
+              { label: 'Debito Scaduto PCC', value: bc.debitoScadutoPcc2025 },
+              { label: 'Ritardo Pagamenti (TMR)', value: bc.ritardoMedioPcc2025 },
+            ],
+            headers: ['Indicatore di Bilancio (Livello Comunale)', 'Valore Ufficiale 2025'],
+            rows: [
+              ['Comune / Codice Fiscale', `${bc.ente} · CF ${bc.cf} (${bc.popolazione} ab.)`],
+              ['Entrate totali di cassa (SIOPE 2025)', bc.entrateSiope2025],
+              ['Uscite totali di cassa (SIOPE 2025)', bc.usciteSiope2025],
+              ['Saldo di cassa 2025', bc.saldoCassa2025],
+              ['Debito commerciale scaduto fornitori (PCC)', bc.debitoScadutoPcc2025],
+              ['Tempo medio ritardo pagamenti (TMR PCC)', bc.ritardoMedioPcc2025],
+              ['Opacità contabile U103 n.a.c.', bc.opacitaNacPct],
+              ['Recidiva indicatori 2017–2025', bc.recidiva9Anni],
+            ],
+            note: bc.notaBilancioMunicipi,
+            filters_desc: `Comune: ${bc.ente} (CF ${bc.cf}) · Esercizio SIOPE/PCC 2025 · Nota: i singoli ${md.tipoSuddivisioni} non hanno bilancio SIOPE separato`,
+            source: 'Banca d\'Italia SIOPE 2025 · MEF-RGS Piattaforma Crediti Commerciali (PCC)',
+          });
+        }
       }
+      const selRank = sel ? ((md.tuttiMunicipi || []).findIndex(s => s.nome === sel.nome) + 1) : 0;
+      const bcTxt = md.bilancioComuneSiopePcc
+        ? `\n\n**Bilancio SIOPE/PCC (nota legale obbligatoria):** i singoli ${md.tipoSuddivisioni} **non hanno un CF/bilancio SIOPE separato**; sul bilancio unitario del **Comune di ${md.citta}** (CF \`${md.bilancioComuneSiopePcc.cf}\`, 2025) risultano **Entrate ${md.bilancioComuneSiopePcc.entrateSiope2025}**, **Uscite ${md.bilancioComuneSiopePcc.usciteSiope2025}**, **Debito scaduto PCC ${md.bilancioComuneSiopePcc.debitoScadutoPcc2025}** (Tempo Medio di Ritardo pagamenti TMR: ${md.bilancioComuneSiopePcc.ritardoMedioPcc2025}).`
+        : '';
       return {
         text: (sel
-          ? `**${md.citta} — ${sel.nome}:** **${fmtInt(sel.atti)} atti/appalti** per **${sel.volumeFmt}** (**${fmtInt(sel.concessioni)}** concessioni/affidamenti${sel.delibere ? `, ${fmtInt(sel.delibere)} delibere` : ''}).\n\n`
+          ? `**${md.citta} — ${sel.nome}** (${selRank ? `${selRank}° su ${md.nSuddivisioni} ${md.tipoSuddivisioni} per numero di atti` : md.tipoSuddivisioni}): **${fmtInt(sel.atti)} atti/appalti** per **${sel.volumeFmt}** (**${fmtInt(sel.concessioni)}** concessioni/affidamenti${sel.delibere ? `, ${fmtInt(sel.delibere)} delibere` : ''}).\n\n`
           : `**${md.citta} — ${md.nSuddivisioni} ${md.tipoSuddivisioni}** (**${fmtInt(md.attiAttribuitiSingoliMunicipi)}** atti attribuiti ai singoli ${md.tipoSuddivisioni} su ${fmtInt(md.attiTotaliComune)} totali · ${md.volumeTotaleFmt}):\n\n`) +
           (md.tuttiMunicipi || []).slice(0, 6).map(s => `- **${s.nome}:** ${fmtInt(s.atti)} atti · **${s.volumeFmt}** (${fmtInt(s.concessioni)} concessioni)`).join('\n') +
+          bcTxt +
           `\n\n*Fonti: ${(md.fonti || []).map(f => `${f.fonte} (${fmtInt(f.atti)})`).join(' · ')}.*` +
-          (wantsReport ? '\n\n✅ Sezione inserita nel **Report Studio**!' : ''),
+          (wantsReport ? '\n\n✅ Report creato dal vivo nel **Report Studio** (con tabella Municipi + bilancio SIOPE/PCC comunale)!' : ''),
         tools: toolsUsed,
         actions: [
           !wantsReport ? { label: `✦ Crea Report ${md.citta} Municipi`, prompt: `Crea un report sui Municipi di ${md.citta}${sel ? ' ' + sel.nome : ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
@@ -1035,7 +2622,7 @@ REGOLE FERREE:
       };
     }
 
-    if (/\b(ted\b|bandi aperti|bandi ue|gare aperte|gare ue)/.test(low)) {
+    if (/\b(ted\b|bandi aperti|bandi ue|bandi europei|gare aperte|gare ue|gare europee|sopra soglia ue)/.test(low)) {
       const qTerm = low.includes('sanit') ? 'sanit' : low.includes('rifiut') ? 'rifiut' : low.includes('trasport') ? 'trasport' : '';
       const td = call('get_giustizia_bandi', { kind: 'ted', query: qTerm });
       if (wantsReport) {
@@ -1055,6 +2642,337 @@ REGOLE FERREE:
           !wantsReport ? { label: '+ Aggiungi al Report', prompt: 'Aggiungi al report i bandi UE aperti' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
           { label: 'Apri Bandi UE TED →', nav: { target: 'ted' } },
         ],
+      };
+    }
+
+    // C1b. Leggi di Bilancio & Mancette Parlamentari (2019-2026)
+    if (/\b(leggi?\s+di\s+bilancio|manovr[ae]|mancett[ae]|emendament[oi])\b/.test(low)) {
+      const yrM = low.match(/\b(2019|2020|2021|2022|2023|2024|2025|2026)\b/);
+      const qTerm = yrM ? yrM[1] : (regs[0] || '');
+      const mn = call('get_politica_data', { topic: 'manovra', query: qTerm });
+      if (wantsReport) {
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier Leggi di Bilancio & Stanziamenti Nominali${qTerm ? ' (' + qTerm + ')' : ''}`, subtitle: 'Normattiva 2019–2026 · Emendamenti e Beneficiari', summary: `Analisi su ${mn.meta.manovre} Leggi di Bilancio (${mn.meta.stanziamenti} stanziamenti nominali): ${mn.trovati} voci corrispondenti al filtro${qTerm ? ' "' + qTerm + '"' : ''}.` });
+        call('report_add_section', {
+          title: `Stanziamenti Nominali in Legge di Bilancio${qTerm ? ' — ' + qTerm : ''}`,
+          badge: 'Normattiva 2019–2026',
+          headers: ['Anno', 'Comma', 'Beneficiario', 'Importo', 'Tipo', 'Oggetto'],
+          rows: (mn.top || []).map(a => [String(a.anno), String(a.comma), a.beneficiario, a.importo, a.tipo, a.testo]),
+          filters_desc: `Filtro: ${qTerm || 'Tutte le Manovre 2019–2026'} · Trovati ${mn.trovati} stanziamenti`,
+          source: 'Normattiva — Leggi di Bilancio 2019–2026 & Fascicoli Emendamenti Camera/Senato',
+        });
+      }
+      return {
+        text: `**Leggi di Bilancio & Stanziamenti Nominali${qTerm ? ` (${qTerm})` : ''}:** **${mn.trovati}** voci trovate su ${mn.meta.stanziamenti} stanziamenti (8 manovre 2019–2026).\n\n` +
+          (mn.top || []).slice(0, 6).map(a => `- **${a.beneficiario}** (Manovra ${a.anno}, c.${a.comma} · **${a.importo}**): ${a.testo}`).join('\n') +
+          (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report Manovre', prompt: `Crea un report sulla Legge di Bilancio ${qTerm || '2026'}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri Leggi di Bilancio →', nav: { target: 'manovra' } },
+        ],
+      };
+    }
+
+    // C1c. Registro Lobbying Camera dei Deputati x ANAC
+    if (/\b(lobby|lobbist[aei]|rappresentanti\s+di\s+interessi)\b/.test(low)) {
+      const lb = call('get_politica_data', { topic: 'lobby', query: '' });
+      if (wantsReport) {
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: 'Dossier Registro Lobbying Camera × Appalti ANAC', subtitle: '369 Persone Giuridiche registrate alla Camera incrociate con 6M CIG', summary: `Analisi dei rappresentanti di interessi iscritti al Registro Lobbying della Camera dei Deputati titolari di contratti pubblici ANAC (${lb.trovati} soggetti incrociati).` });
+        call('report_add_section', {
+          title: 'Principali Lobbisti Camera con Appalti Pubblici ANAC',
+          badge: 'Camera dei Deputati × ANAC',
+          headers: ['Soggetto PG (Lobby)', 'Ruolo', 'Categoria', 'Appalti ANAC 10a', 'N. CIG'],
+          rows: (lb.top || []).map(l => [l.nome, l.ruolo, l.categoria, l.appaltiAnac, fmtInt(l.nCig)]),
+          source: 'Registro Rappresentanti di Interessi Camera dei Deputati · ANAC BDNCP',
+        });
+      }
+      return {
+        text: `**Registro Lobbying Camera × Appalti ANAC:** **${lb.trovati}** soggetti iscritti incrociati con contratti pubblici.\n\n` +
+          (lb.top || []).slice(0, 6).map(l => `- **${l.nome}** (${l.categoria}): **${l.appaltiAnac}** su ${fmtInt(l.nCig)} CIG`).join('\n') +
+          (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report Lobby × ANAC', prompt: 'Crea un report sui lobbisti Camera con appalti' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri Lobbying Camera →', nav: { target: 'donazioni' } },
+        ],
+      };
+    }
+
+    // C1d. Antitrust AGCM Cartelli & Gare Truccate
+    if (/\b(agcm|antitrust|cartell[oi]|intesa\s+restrittiv|turbativa)\b/.test(low) && !/\b(ey\s+advisory|chi\s+e|dossier\s+su)\b/.test(low)) {
+      const ag = call('get_giustizia_bandi', { kind: 'agcm', query: '' });
+      if (wantsReport) {
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: 'Dossier Sanzioni Antitrust AGCM × Appalti Pubblici ANAC', subtitle: `${ag.meta.totalCases} provvedimenti AGCM (${ag.meta.totalSanzEur}) incrociati con 6M CIG`, summary: `Analisi delle imprese sanzionate dall'Autorità Garante della Concorrenza e del Mercato (AGCM) per cartelli o intese su gare pubbliche titolari di contratti ANAC.` });
+        call('report_add_section', {
+          title: 'Principali Imprese Sanzionate AGCM con Appalti ANAC',
+          badge: `AGCM · ${ag.meta.totalCases} casi`,
+          headers: ['Impresa (PG)', 'P.IVA', 'Procedimenti AGCM', 'Appalti ANAC 10a'],
+          rows: (ag.topImprese || []).map(e => [e.nome, e.piva, e.casi, e.appaltiAnac]),
+          source: 'Autorità Garante della Concorrenza e del Mercato (AGCM) · ANAC BDNCP',
+        });
+      }
+      return {
+        text: `**Sanzioni Antitrust AGCM × Appalti ANAC:** **${ag.meta.totalCases}** provvedimenti (di cui **${ag.meta.procCases}** su appalti pubblici, **${ag.meta.totalSanzEur}** di multe totali).\n\n` +
+          (ag.topImprese || []).slice(0, 6).map(e => `- **${e.nome}** (P.IVA \`${e.piva}\` · casi ${e.casi}): Appalti ANAC **${e.appaltiAnac}**`).join('\n') +
+          (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report Antitrust AGCM', prompt: 'Crea un report sui cartelli Antitrust AGCM' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri Antitrust AGCM →', nav: { target: 'agcm' } },
+        ],
+      };
+    }
+
+    // C1e. Società Partecipate MEF TUSP (perdite 4+ anni, gusci 0 dipendenti)
+    if (/\b(partecipat[ae]|tusp|gusci|zero\s+dipendenti|0\s+dipendenti|in\s+perdita)\b/.test(low)) {
+      const cityList = ['roma', 'milano', 'napoli', 'torino', 'bologna', 'firenze', 'genova', 'palermo', 'bari', 'venezia', 'trento', 'catania', 'verona'];
+      const qCity = cityList.find(c => low.includes(c)) || '';
+      const mp = call('get_partecipate_data', { query: qCity, region: regs[0] || '' });
+      if (mp && !mp.error) {
+        const lines = [
+          `**Società Partecipate Pubbliche (MEF TUSP · ${fmtInt(mp.meta.totaleSocieta)} società):** **${fmtInt(mp.meta.inPerdita4Anni)}** in perdita per 4+ anni su **${fmtInt(mp.meta.comuniAbbinati)}** Comuni abbinati.`,
+        ];
+        if (mp.enteTrovato) {
+          const e = mp.enteTrovato;
+          lines.push(`\n**Focus Ente — ${e.ente}** (\`CF ${e.cf}\`): **${e.nPartecipate}** partecipate · **${e.inPerdita4Anni}** in perdita 4+ anni · **${e.gusciZeroDipendenti}** gusci 0 dipendenti · **${e.patrimonioNegativo}** con patrimonio negativo · Appalti ANAC: **${e.appaltiAnac}**.`);
+        }
+        if (mp.topInPerdita && mp.topInPerdita.length) {
+          lines.push(`\n**Principali società in perdita pluriennale:**`);
+          mp.topInPerdita.slice(0, 5).forEach(x => lines.push(`- **${x.societa}** (socio: ${x.socioPrincipale}, ${x.regione}): ${x.anniPerdita} anni in perdita · Ris. 2023 **${x.risultato23}** · ${x.dipendenti} dip. / ${x.amministratori} amm.`));
+        }
+        if (mp.topGusciZeroDipendenti && mp.topGusciZeroDipendenti.length) {
+          lines.push(`\n**Gusci senza dipendenti / più amministratori che dipendenti:**`);
+          mp.topGusciZeroDipendenti.slice(0, 4).forEach(x => lines.push(`- **${x.societa}** (${x.socioPrincipale}): **${x.dipendenti} dipendenti** vs **${x.amministratori} amministratori** · Fatturato ${x.fatturato}`));
+        }
+        if (wantsReport) {
+          if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier Società Partecipate MEF TUSP${qCity ? ' — ' + qCity.toUpperCase() : (regs[0] ? ' — ' + regs[0] : '')}`, subtitle: 'Censimento MEF 7.979 Partecipate · Perdite pluriennali & Gusci 0 dipendenti', summary: lines.slice(0, 2).join(' ') });
+          call('report_add_section', {
+            title: `Partecipate in Perdita e Gusci TUSP${qCity ? ' — ' + qCity.toUpperCase() : ''}`,
+            badge: 'MEF TUSP · 7.979 Società',
+            headers: ['Società Partecipata', 'Socio Principale', 'Regione', 'Anni Perdita', 'Ris. 2023', 'Dip. / Amm.'],
+            rows: (mp.topInPerdita || []).map(x => [x.societa, x.socioPrincipale, x.regione, String(x.anniPerdita), x.risultato23, `${x.dipendenti} / ${x.amministratori}`]),
+            source: 'MEF Dipartimento del Tesoro — Censimento Partecipazioni Pubbliche (TUSP)',
+          });
+        }
+        return {
+          text: lines.join('\n') + (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+          tools: toolsUsed,
+          actions: [
+            !wantsReport ? { label: '✦ Crea Report Partecipate', prompt: `Crea un report sulle società partecipate ${qCity || regs[0] || ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+            { label: 'Apri Partecipate MEF →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'partecipate' }) },
+          ],
+        };
+      }
+    }
+
+    // C1f. PNRR, 334k Subappalti & Fondi UE OpenCoesione
+    if (/\b(pnrr|subappalt[oi]|opencoesion|fondi\s+ue|fondi\s+europei|doppio\s+flusso)\b/.test(low)) {
+      const pe = call('get_pnrr_eu_data', { query: '', region: regs[0] || '' });
+      const lines = [
+        `**PNRR, Subappalti ANAC & Fondi UE OpenCoesione${regs[0] ? ` — ${regs[0]}` : ''}:**`,
+        `- **PNRR/PNC:** **${fmtInt(pe.metaPnrr.pnrrCigsTotal || 0)} CIG** · **Subappalti ANAC:** **${fmtInt(pe.metaPnrr.subAuthTotal || 0)}** autorizzazioni`,
+        `- **Fondi UE OpenCoesione:** **${fmtInt(pe.metaEuOpenCoesione.progettiTotali || 0)}** progetti · Ciclo 14–20: **${pe.metaEuOpenCoesione.finanziato14_20}** (pagato **${pe.metaEuOpenCoesione.pagato14_20Pct}**) · Ciclo 21–27: **${pe.metaEuOpenCoesione.finanziato21_27}**`,
+      ];
+      if (pe.regioneOpenCoesione) {
+        const ro = pe.regioneOpenCoesione;
+        lines.push(`\n**Focus ${ro.regione}:** **${fmtInt(ro.progetti14_20)}** progetti 14–20 (${ro.finanziato14_20}, pagato **${ro.pagato14_20Pct}**) · **${fmtInt(ro.progettiBloccati)}** progetti bloccati per **${ro.valoreBloccati}**.`);
+      }
+      if (pe.progettiUeBloccati && pe.progettiUeBloccati.length) {
+        lines.push(`\n**Principali progetti UE bloccati / a basso avanzamento:**`);
+        pe.progettiUeBloccati.slice(0, 4).forEach(x => lines.push(`- **${x.attuatore}** (\`CUP ${x.cup}\`, ${x.finanziato}, pagato ${x.pagatoPct}): ${x.titolo}`));
+      }
+      if (pe.topEntiSubappalti && pe.topEntiSubappalti.length) {
+        lines.push(`\n**Top Enti per Subappalti ANAC:** ${pe.topEntiSubappalti.slice(0, 4).map(x => `**${x.ente}** (${fmtInt(x.nSubappalti)} subappalti · ${x.volume})`).join(' · ')}`);
+      }
+      if (wantsReport) {
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier PNRR, Subappalti & Fondi UE${regs[0] ? ' — ' + regs[0] : ''}`, subtitle: 'ANAC Subappalti (334k) + OpenCoesione 1,39M Progetti UE', summary: lines.slice(1, 3).join(' ') });
+        call('report_add_section', {
+          title: `Progetti UE Bloccati & Subappalti${regs[0] ? ' — ' + regs[0] : ''}`,
+          badge: 'PNRR · OpenCoesione UE',
+          headers: ['CUP', 'Attuatore', 'Regione', 'Finanziato', 'Pagato %', 'Progetto'],
+          rows: (pe.progettiUeBloccati || []).map(x => [x.cup, x.attuatore, x.regione, x.finanziato, x.pagatoPct, x.titolo]),
+          source: 'OpenCoesione (1,39M progetti) · ANAC BDNCP PNRR & Subappalti',
+        });
+      }
+      return {
+        text: lines.join('\n') + (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report PNRR & UE', prompt: `Crea un report PNRR e fondi UE ${regs[0] || ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri PNRR & OpenCoesione →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'pnrr' }) },
+        ],
+      };
+    }
+
+    // C1g. Concessioni & PPP (84k), Demanio Marittimo & Agricoltura FEASR
+    if (/\b(concession[ei]|balnear[ei]|demanio|spiagg[ei]|feasr|\bpsr\b|impianti\s+sportiv|chiosch[io]|project\s+financing|\bppp\b)\b/.test(low)) {
+      const kw = low.includes('sport') ? 'sport' : (low.includes('chiosc') ? 'chiosc' : (low.includes('spiagg') || low.includes('balnear') ? 'spiagg' : ''));
+      const cd = call('get_concessioni_demanio_data', { query: kw, region: regs[0] || '', kind: 'all' });
+      const lines = [
+        `**Concessioni Pubbliche, Demanio Marittimo & FEASR${regs[0] ? ` — ${regs[0]}` : ''}:**`,
+        `- **Concessioni & PPP ANAC:** **${fmtInt(cd.metaConcessioni.totaleConcessioni || 0)}** concessioni per **${cd.metaConcessioni.volumeTotale}** (${fmtInt(cd.metaConcessioni.affidamentiDiretti || 0)} affidamenti diretti)`,
+        `- **Demanio Marittimo:** **${fmtInt(cd.demanioMarittimo.concessioniTotali)}** concessioni censite · Canoni totali **${cd.demanioMarittimo.canoniTotali}** (canone medio **${cd.demanioMarittimo.canoneMedioMq}**)`,
+        `- **Agricoltura UE FEASR/PSR:** **${fmtInt(cd.agricolturaFeasr.progettiTotali)}** progetti (**${cd.agricolturaFeasr.finanziatoTotale}**)`,
+      ];
+      if (cd.topCasiConcessioni && cd.topCasiConcessioni.length) {
+        lines.push(`\n**Principali concessioni rilevate:**`);
+        cd.topCasiConcessioni.slice(0, 5).forEach(c => lines.push(`- **${c.ente}** → **${c.concessionario}** (${c.anno}, **${c.valore}**${c.diretta ? ' · *Diretta*' : ''}): ${c.oggetto}`));
+      }
+      if (wantsReport) {
+        if (!window.OSS_REPORTS_API.getActive()) call('report_create', { title: `Dossier Concessioni Pubbliche & Demanio${regs[0] ? ' — ' + regs[0] : ''}`, subtitle: '84.000+ Concessioni/PPP ANAC + Demanio Marittimo + FEASR', summary: lines.slice(1, 3).join(' ') });
+        call('report_add_section', {
+          title: `Principali Concessioni & PPP${regs[0] ? ' — ' + regs[0] : ''}`,
+          badge: 'Concessioni & Demanio',
+          headers: ['Anno', 'Ente', 'Concessionario', 'Settore', 'Valore', 'Diretta'],
+          rows: (cd.topCasiConcessioni || []).map(c => [String(c.anno), c.ente, c.concessionario, c.settore, c.valore, c.diretta ? 'SÌ' : 'No']),
+          source: 'ANAC BDNCP (84k Concessioni & PPP) · MIT Demanio Marittimo · AGEA FEASR',
+        });
+      }
+      return {
+        text: lines.join('\n') + (wantsReport ? '\n\n✅ Tabella inserita nel **Report Studio**!' : ''),
+        tools: toolsUsed,
+        actions: [
+          !wantsReport ? { label: '✦ Crea Report Concessioni', prompt: `Crea un report su concessioni e demanio ${regs[0] || ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
+          { label: 'Apri Concessioni & PPP →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'concessioni' }) },
+        ],
+      };
+    }
+
+    // C1h. Sovvenzioni 20 Regioni (Parrocchie, Sagre, Associazioni), RNA Aiuti di Stato & 5x1000
+    if (/\b(parrocchi[ae]|sagr[ae]|pro\s*loco|sovvenzion[ei]|contributi\s+regional|5x1000|5\s*per\s*mille|aiuti\s+di\s+stato|\brna\b)\b/.test(low)) {
+      const topic = /\b(5x1000|5\s*per\s*mille)\b/.test(low) && !/\b(parrocchi|sagr|regional)/.test(low) ? 'cinquemille'
+        : (/\b(aiuti\s+di\s+stato|\brna\b)\b/.test(low) ? 'rna' : 'all');
+      const sv = call('get_sovvenzioni_data', { topic, query: '', region: regs[0] || '' });
+      const lines = [`**Sovvenzioni Regionali (Art. 26–27), RNA & 5×1000${regs[0] ? ` — ${regs[0]}` : ''}:**`];
+      if (sv.sovvenzioniRegionali) {
+        const sr = sv.sovvenzioniRegionali;
+        lines.push(`- **Contributi 20/20 Regioni:** **${fmtInt(sr.meta.attiPgTotali || 0)}** atti a Persone Giuridiche (**${sr.meta.valoreTotale}**, di cui **${fmtInt(sr.meta.parrocchieCnt || 0)}** a parrocchie/enti religiosi).`);
+        if (sr.topParrocchie && sr.topParrocchie.length) {
+          lines.push(`- **Parrocchie/Enti religiosi:** ` + sr.topParrocchie.slice(0, 3).map(x => `**${x.beneficiario}** (${x.regione} ${x.anno}, **${x.importo}**)`).join(' · '));
+        }
+        if (sr.topSagreProLoco && sr.topSagreProLoco.length) {
+          lines.push(`- **Sagre & Pro Loco:** ` + sr.topSagreProLoco.slice(0, 3).map(x => `**${x.beneficiario}** (${x.regione} ${x.anno}, **${x.importo}**)`).join(' · '));
+        }
+      }
+      if (sv.cinquePerMille) {
+        const c5 = sv.cinquePerMille;
+        lines.push(`- **5×1000 Nazionale (${c5.meta.anno || ''}):** **${fmtInt(c5.meta.entiTotali || 0)}** enti · **${c5.meta.valoreTotale}** distribuiti.`);
+        if (c5.testSproporzione && c5.testSproporzione.length) {
+          lines.push(`- **Test di Sproporzione (Contributi pubblici / 5×1000):** ` + c5.testSproporzione.slice(0, 3).map(x => `**${x.ente}** (${x.contributoPubblico} vs ${x.importo5x1000} di 5×1000 = **${x.rapportoSproporzione}**)`).join(' · '));
+        }
+      }
+      if (sv.aiutiStatoRna && sv.aiutiStatoRna.topAdHoc && sv.aiutiStatoRna.topAdHoc.length) {
+        lines.push(`- **Aiuti di Stato RNA Ad-Hoc (MiMIT):** **${fmtInt(sv.aiutiStatoRna.meta.adHocTotal || 0)}** aiuti fuori regime (es. **${sv.aiutiStatoRna.topAdHoc[0].beneficiario}** — ${sv.aiutiStatoRna.topAdHoc[0].titolo}).`);
+      }
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [
+          { label: 'Apri Sovvenzioni 20 Regioni →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'politica', ptab: 'regionali' }) },
+          { label: 'Apri 5×1000 & Sproporzione →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'politica', ptab: 'cinquemille' }) },
+        ],
+      };
+    }
+
+    // C1i. Gemelli Statistici, Qualità Servizi SOSE/ISPRA & Redditi IRPEF Comune
+    if (/\b(gemell[oi]|sose|ispra|irpef|raccolta\s+differenziat|addizionale)\b/.test(low)) {
+      const comM = raw.match(/\b(?:di|del\s+comune\s+di|per|su)\s+([A-ZÀ-Ùa-zà-ù'\-]{3,28})(?:\s+e\b|\s+confronta|\s+su|$)/i);
+      const cityQ = comM ? comM[1].trim() : (['roma', 'milano', 'napoli', 'bologna', 'torino', 'firenze', 'genova', 'palermo', 'bari', 'venezia', 'trento'].find(c => low.includes(c)) || 'Bologna');
+      const bm = call('get_comune_benchmark', { comune: cityQ });
+      if (bm && !bm.error) {
+        const lines = [
+          `**Benchmark & Gemelli Statistici — ${bm.comune}** (${bm.regione} · ${bm.popolazione} ab. · \`CF ${bm.cf}\`):`,
+          `- **Bilancio SIOPE 2025:** Entrate **${bm.bilancioSiope2025.entrate}** · Uscite **${bm.bilancioSiope2025.uscite}** · Debito PCC **${bm.bilancioSiope2025.debitoPcc}** (TMR ${bm.bilancioSiope2025.tmrGg})`,
+        ];
+        if (bm.serviziSoseIspra) lines.push(`- **Servizi SOSE & ISPRA:** Raccolta differenziata **${bm.serviziSoseIspra.raccoltaDifferenziataPct}** · Output SOSE: **${bm.serviziSoseIspra.soseOutput}**`);
+        if (bm.fiscoIrpef) lines.push(`- **Fisco & IRPEF:** Reddito medio **${bm.fiscoIrpef.redditoMedioIrpef}** · Addizionale comunale: **${bm.fiscoIrpef.addizionaleIrpef}**`);
+        if (bm.gemelliStatistici && bm.gemelliStatistici.length) {
+          lines.push(`\n**Comuni Gemelli Statistici (stesso cluster demografico/strutturale \`${bm.clusterGemelli}\`):**`);
+          bm.gemelliStatistici.forEach(g => lines.push(`- **${g.comune}** (${g.popolazione} ab.): Spesa **${g.usciteProCapite}** · Debito PCC **${g.debitoPcc}** · TMR ${g.tmrGg}`));
+        }
+        return {
+          text: lines.join('\n'),
+          tools: toolsUsed,
+          actions: [
+            { label: `Apri scheda ${bm.comune} →`, fn: () => window.OSS_API?.openEntityByQuery(cityQ) },
+            { label: 'Apri Gemelli & Servizi SOSE →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'explorer', esv: 'gemelli' }) },
+          ],
+        };
+      }
+    }
+
+    // C1j. Ricerca Integrale Live nei 6 Milioni di CIG ANAC (SQLite FTS5 con lettura diretta risultati!)
+    if (/\b(6\s*milioni|6m\s*cig|nei\s+cig|motore\s+cig|tutti\s+gli\s+appalti\s+di)\b/.test(low)) {
+      const regKw = regs[0] || (['roma', 'milano', 'napoli', 'bologna', 'torino', 'firenze', 'genova', 'palermo', 'bari', 'venezia', 'trento'].find(c => low.includes(c)) || 'nazionale');
+      const cigDirectM = raw.match(/\b([ZB][0-9A-F]{9}|[A-Z0-9]{10})\b/);
+      const kwCleaned = cigDirectM && /\d/.test(cigDirectM[1])
+        ? cigDirectM[1].toUpperCase()
+        : raw
+          .replace(/.*?\b(?:appalti\s+di|cig\s+(?:su|per|di)|cerca\s+(?:nei\s+6\s*milioni\s+di\s+cig)?)\b\s*/i, '')
+          .replace(/\b(?:tutti\s+gli\s+appalti\s+di|a\s+roma|a\s+milano|a\s+napoli|in\s+lazio|in\s+campania|in\s+lombardia|nel\s+lazio|su|di|per|del|della|dei|a)\b/gi, ' ')
+          .replace(/[?!."']/g, ' ').replace(/\s+/g, ' ').trim();
+      const ftsTerms = /^[A-Z0-9]{10}$/.test(kwCleaned)
+        ? kwCleaned
+        : kwCleaned.split(' ').filter(w => w.length >= 4 && !GENERIC_QUERY_WORDS.has(norm(w))).slice(0, 3).map(w => w.slice(0, 6) + '*').join(' OR ');
+      setBusyStatus(`Interrogo SQLite FTS5 (${regKw.toUpperCase()}) via HTTP Range…`);
+      const sr = await call('search_cig_6m', { region: regKw, query: ftsTerms || kwCleaned || 'strad* OR asfalt*', ente_cf: '', impresa_piva: '' });
+      const lines = [
+        `🔍 **Risultati diretti 6 Milioni di CIG ANAC (SQLite FTS5 · shard \`${sr.shard.toUpperCase()}\`)** — query \`${sr.keywords}\`${sr.elapsedMs ? ` in **${sr.elapsedMs} ms**` : ''}:`,
+      ];
+      if (sr.kpi) {
+        lines.push(`- **Trovati:** **${sr.capped ? 'oltre ' : ''}${fmtInt(sr.kpi.totaleCig)} CIG** per **${sr.kpi.valoreTotaleFmt}** · **Diretti:** ${fmtInt(sr.kpi.direttiCnt)} (${sr.kpi.direttiEurFmt}) · **1-Offerente:** ${fmtInt(sr.kpi.offerenteUnicoCnt)} · **Soglia 97–100%:** ${fmtInt(sr.kpi.soglia97_100Cnt)}`);
+        if (sr.topRows && sr.topRows.length) {
+          lines.push(`\n**Principali CIG estratti dal database SQLite:**`);
+          sr.topRows.slice(0, 6).forEach(r => {
+            lines.push(`- **\`${r.cig}\`** (${r.anno} · **${r.importoFmt}**${r.flags ? ` · _${r.flags}_` : ''}): **${r.ente}** → ${r.impresa} · ${r.oggetto.slice(0, 80)}`);
+          });
+        }
+        if (wantsReport && sr.topRows && sr.topRows.length) {
+          if (!window.OSS_REPORTS_API.getActive()) {
+            call('report_create', { title: `Estrazione 6M CIG ANAC — ${sr.shard.toUpperCase()} (${sr.keywords})`, subtitle: `${fmtInt(sr.kpi.totaleCig)} CIG per ${sr.kpi.valoreTotaleFmt}`, summary: `Ricerca integrale SQLite FTS5 sullo shard ${sr.shard.toUpperCase()} per "${sr.keywords}": rilevati ${fmtInt(sr.kpi.totaleCig)} CIG per ${sr.kpi.valoreTotaleFmt}, di cui ${fmtInt(sr.kpi.direttiCnt)} affidamenti diretti e ${fmtInt(sr.kpi.offerenteUnicoCnt)} gare a offerente unico.` });
+          }
+          call('report_add_section', {
+            title: `Top CIG Estratti (6M ANAC · ${sr.shard.toUpperCase()})`,
+            badge: `SQLite FTS5 · ${fmtInt(sr.kpi.totaleCig)} CIG`,
+            kpis: [
+              { label: 'CIG trovati', value: `${sr.capped ? '≥' : ''}${fmtInt(sr.kpi.totaleCig)}` },
+              { label: 'Valore Totale', value: sr.kpi.valoreTotaleFmt },
+              { label: 'Affidamenti Diretti', value: fmtInt(sr.kpi.direttiCnt) },
+              { label: '1-Offerente (RF2)', value: fmtInt(sr.kpi.offerenteUnicoCnt) },
+            ],
+            headers: ['CIG', 'Anno', 'Ente Appaltante', 'Impresa Vincitrice', 'Importo', 'Flag'],
+            rows: sr.topRows.map(r => [r.cig, String(r.anno), r.ente, r.impresa, r.importoFmt, r.flags || '—']),
+            filters_desc: `Shard: ${sr.shard.toUpperCase()} · Query FTS5: ${sr.keywords}`,
+            source: 'ANAC BDNCP — Archivio Integrale 6M CIG (2017–2026)',
+          });
+          lines.push(`\n✅ Tabella CIG inserita nel **Report Studio**!`);
+        }
+      } else {
+        lines.push(`\nHo aperto la ricerca in diretta sullo schermo (puoi filtrare per anno, soglia 97–100%, affidamenti diretti o esportare CSV).`);
+      }
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [
+          (!wantsReport && sr.topRows && sr.topRows.length) ? {
+            label: '✦ Inserisci Top CIG nel Report Studio',
+            fn: () => {
+              const repApi = window.OSS_REPORTS_API;
+              if (!repApi) return;
+              if (!repApi.getActive()) repApi.create(`Estrazione 6M CIG ANAC — ${sr.shard.toUpperCase()}`, `Query: ${sr.keywords} · ${fmtInt(sr.kpi.totaleCig)} CIG (${sr.kpi.valoreTotaleFmt})`, `Ricerca integrale SQLite FTS5 su 6M CIG ANAC.`);
+              repApi.addBlock(null, {
+                kind: 'table',
+                badge: `6M CIG · ${sr.shard.toUpperCase()}`,
+                title: `Top CIG Estratti — ${sr.keywords}`,
+                headers: ['CIG', 'Anno', 'Ente Appaltante', 'Impresa Vincitrice', 'Importo', 'Flag'],
+                rows: sr.topRows.map(r => [r.cig, String(r.anno), r.ente, r.impresa, r.importoFmt, r.flags || '—']),
+                filtersDesc: `Shard: ${sr.shard.toUpperCase()} · Query FTS5: ${sr.keywords}`,
+                source: 'ANAC BDNCP — Archivio Integrale 6M CIG (2017–2026)',
+              });
+              repApi.open();
+            },
+          } : null,
+        ].filter(Boolean),
       };
     }
 
@@ -1093,7 +3011,7 @@ REGOLE FERREE:
       };
     }
 
-    if (/\b(tar\b|sentenz|giurisprudenz|interdittiv|consiglio di stato)/.test(low)) {
+    if (/\b(tar\b|sentenz|giurisprudenz|interdittiv|consiglio di stato)/.test(low) && !/\b(comune\s+di|analizza\s+il\s+comune|dossier\s+su|chi\s+e)\b/.test(low)) {
       const kw = low.includes('interdittiv') ? 'interdittiv' : low.includes('sanit') ? 'sanit' : low.includes('appalt') ? 'appalt' : '';
       const g = call('get_giustizia_bandi', { kind: 'tar', query: kw });
       if (wantsReport) {
@@ -1127,6 +3045,34 @@ REGOLE FERREE:
       .trim();
     const targetQ = cleanedQ.length >= 2 ? cleanedQ : raw;
     const deep = call('inspect_entity_deep', { query: targetQ });
+
+    if (deep && deep.found && deep.isCompany) {
+      const lines = [`**Dossier Impresa (Persona Giuridica) — ${deep.nome}**${deep.cf ? ` (\`P.IVA ${deep.cf}\`)` : ''}:`];
+      if (deep.opensanctionsEdes && deep.opensanctionsEdes.length) {
+        const o = deep.opensanctionsEdes[0];
+        lines.push(`\n- **ALLERTA ESCLUSIONE / SANZIONI (${o.dataset}):** **${o.name}** — ${o.sanctions || 'Elencata in lista internazionale'} · Appalti ANAC Italia: **${fmtEur(o.itEur || 0)}**`);
+      }
+      if (deep.agcmAntitrust && deep.agcmAntitrust.length) {
+        const a = deep.agcmAntitrust[0];
+        lines.push(`- **Antitrust AGCM:** coinvolta nei procedimenti **${(a.casesRif || []).join(', ')}** · Appalti ANAC: **${fmtEur(a.anacEur || 0)}**`);
+      } else {
+        lines.push(`- **Antitrust AGCM:** nessuna sanzione cartello rilevata nei procedimenti indicizzati`);
+      }
+      if (deep.fornitoreAnac) {
+        lines.push(`- **Appalti Pubblici ANAC (2017–2026):** **${deep.fornitoreAnac.volume10aFmt}** su **${fmtInt(deep.fornitoreAnac.nCig)} CIG** presso **${deep.fornitoreAnac.entiServiti}** enti PA`);
+      }
+      if (deep.splitsRf1Archivio && deep.splitsRf1Archivio.length) {
+        lines.push(`- **Cluster RF1 Diretti Ripetuti come fornitore:** **${deep.splitsRf1Archivio.length}** segnalazioni (es. ${deep.splitsRf1Archivio[0].ente}, ${deep.splitsRf1Archivio[0].totaleFmt})`);
+      }
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [
+          deep.cf ? { label: 'Apri Dossier Unificato Impresa →', fn: () => window.OSS_API?.openUnifiedSupplierDossier?.(deep.cf, deep.nome) } : null,
+          { label: `✦ Crea Report su ${deep.nome.slice(0, 22)}`, prompt: `Crea un dossier su ${deep.nome}` },
+        ].filter(Boolean),
+      };
+    }
 
     if (deep && deep.found && deep.appaltiAnac) {
       const a = deep.appaltiAnac;
@@ -1405,7 +3351,7 @@ REGOLE FERREE:
 
     const toolsUsed = [];
     for (let step = 0; step < 6; step++) {
-      const liveSys = SYSTEM_PROMPT + buildFullReportContextForAi(false);
+      const liveSys = SYSTEM_PROMPT + buildLiveScreenContextForAi() + buildFullReportContextForAi(false);
       setBusyStatus(step === 0 ? `Invio richiesta a ${model}…` : `Step ${step + 1}: ragiono sui dati estratti…`);
       const resp = await fetch(url, {
         method: 'POST',
@@ -1443,10 +3389,19 @@ REGOLE FERREE:
       for (const c of calls) {
         const fn = c.functionCall.name;
         const args = c.functionCall.args || {};
+        if (fn === 'ask_user_options' && Array.isArray(args.questions) && args.questions.length) {
+          toolsUsed.push(`ask_user_options(${args.questions.length} domande)`);
+          return {
+            text: args.intro || 'Prima di procedere, confermami le scelte qui sotto così imposto il lavoro esattamente come desideri:',
+            questionCard: { answered: false, questions: args.questions },
+            tools: toolsUsed,
+            actions: [],
+          };
+        }
         const lbl = `${fn}(${Object.values(args).slice(0, 2).join(', ').slice(0, 32)})`;
         toolsUsed.push(lbl);
         setBusyStatus(`Eseguo ${fn}…`, lbl);
-        const out = sanitizeForLlm(executeTool(fn, args));
+        const out = sanitizeForLlm(await executeTool(fn, args));
         frParts.push({ functionResponse: { name: fn, response: { result: out } } });
       }
       contents.push({ role: 'user', parts: frParts });
@@ -1456,13 +3411,76 @@ REGOLE FERREE:
 
   async function runOpenAiAgent() {
     const isOllama = cfg.provider === 'ollama';
+    const isProxy = cfg.provider === 'newsroom_proxy';
+    const proxyEp = (cfg.proxyUrl || (window.OSS_NEWSROOM ? window.OSS_NEWSROOM.getAiProxyUrl() : '')).trim();
     const endpoint = isOllama
       ? `${cfg.ollamaUrl.replace(/\/$/, '')}/v1/chat/completions`
-      : 'https://api.openai.com/v1/chat/completions';
+      : (isProxy ? proxyEp : 'https://api.openai.com/v1/chat/completions');
+    if (isProxy && !endpoint) throw new Error('Proxy AI Redazione non configurato (inserisci l\'URL endpoint in ⚙ Motore AI).');
     const headers = { 'Content-Type': 'application/json' };
-    if (!isOllama) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
-    const sysExtra = isOllama ? '\nNOTA: Sii conciso e diretto (max 150–220 parole per risposta) per mantenere alta velocità in locale.' : '';
-    const repCtx = buildFullReportContextForAi(isOllama);
+    if (!isOllama && !isProxy) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
+    if (isProxy && window.OSS_NEWSROOM && window.OSS_NEWSROOM.getConfig().bearerToken) {
+      headers['Authorization'] = `Bearer ${window.OSS_NEWSROOM.getConfig().bearerToken}`;
+    }
+    const lastUserRaw = (messages.filter(m => m.role === 'user').slice(-1)[0] || {}).text || '';
+    const looksLikePseudoToolDump = (txt) => /\b(report_create|report_add_section|report_update_section|get_municipi_data|inspect_entity_deep)\s*\(\s*\{/i.test(String(txt || ''));
+
+    // HYBRID GROUNDED MODE FOR LOCAL OLLAMA (7B models):
+    // Small local models hallucinate numbers or print pseudo-code `report_create({...})` when given 13 JSON tool schemas.
+    // On general queries/report creation (focusedTarget === null), run deterministic extraction + report creation FIRST
+    // so numbers and Report Studio actions are 100% real and verified, then let Ollama write a concise journalistic commentary!
+    if (isOllama && focusedTarget === null) {
+      setBusyStatus('Estraggo dati reali dai database e aggiorno Report Studio…');
+      const localRes = await runLocalEngine(lastUserRaw);
+      if (localRes && localRes.questionCard) return localRes;
+      const hasGroundedData = localRes && localRes.text && !localRes.text.includes('Non ho trovato corrispondenze dirette');
+      if (hasGroundedData) {
+        setBusyStatus(`Chiamo ${cfg.ollamaModel || 'qwen2.5:7b'} per sintesi giornalistica sui dati verificati…`);
+        const ragSys = [
+          'Sei il Co-Autore Giornalistico dell\'Osservatorio Spesa Pubblica Italia.',
+          'REGOLE ASSOLUTE:',
+          '1. Rispondi in italiano chiaro, giornalistico e sintetico (max 160 parole).',
+          '2. USA ESCLUSIVAMENTE i numeri, le posizioni in classifica, gli enti e le avvertenze presenti nei DATI REALI VERIFICATI qui sotto. NON fare confronti a memoria e NON inventare MAI cifre.',
+          '3. Il Report Studio è GIÀ stato aggiornato automaticamente: NON stampare MAI codice, JSON o chiamate tipo report_create(...) o report_add_section(...).',
+          '4. Se i dati includono una nota legale (es. i Municipi non hanno bilancio SIOPE separato dal Comune) o i dati di bilancio del Comune, riportali ESPLICITAMENTE nella risposta.',
+          '\n=== DATI REALI VERIFICATI ESTRATTI DALLA PIATTAFORMA ===\n' + localRes.text,
+        ].join('\n');
+        let ragResp = await fetch(endpoint, {
+          method: 'POST',
+          signal: activeAbort ? activeAbort.signal : undefined,
+          headers,
+          body: JSON.stringify({
+            model: cfg.ollamaModel || 'qwen2.5:7b',
+            messages: [
+              { role: 'system', content: ragSys },
+              { role: 'user', content: lastUserRaw },
+            ],
+            temperature: 0.15,
+            max_tokens: 700,
+          }),
+        });
+        if (ragResp.ok) {
+          const rj = await ragResp.json();
+          const rtxt = (rj.choices && rj.choices[0] && rj.choices[0].message && rj.choices[0].message.content) || '';
+          if (rtxt.trim() && !looksLikePseudoToolDump(rtxt)) {
+            return {
+              text: rtxt.trim(),
+              tools: localRes.tools || [],
+              actions: localRes.actions && localRes.actions.length ? localRes.actions : buildPostReportActions(),
+            };
+          }
+        }
+        // Guaranteed zero-hallucination fallback if Ollama emitted pseudo-code or failed
+        return {
+          text: localRes.text,
+          tools: localRes.tools || [],
+          actions: localRes.actions && localRes.actions.length ? localRes.actions : buildPostReportActions(),
+        };
+      }
+    }
+
+    const sysExtra = isOllama ? '\nNOTA: Sii conciso e diretto (max 150–220 parole per risposta). NON scrivere MAI chiamate tool come testo semplice (`report_create(...)` ecc.): usa solo il meccanismo nativo tool_calls.' : '';
+    const repCtx = buildLiveScreenContextForAi() + buildFullReportContextForAi(isOllama);
     const hist = buildCleanHistory(false);
     const lastUserLow = norm((hist.slice(-1)[0] && hist.slice(-1)[0].content) || '');
     const needsDbTools = !isOllama || focusedTarget === null || /\b(cerca|controlla|incrocia|database|archivi|confronta|aggiungi.*sezione|aggiungi.*capitolo|nuovi dati)\b/.test(lastUserLow);
@@ -1471,9 +3489,9 @@ REGOLE FERREE:
     const trimHist = (isOllama && focusedTarget !== null) ? hist.slice(-1) : hist;
     const chatMsgs = [{ role: 'system', content: SYSTEM_PROMPT + sysExtra + repCtx }].concat(trimHist);
     const activeSchemas = !needsDbTools
-      ? TOOL_SCHEMAS.filter(t => ['report_update_section', 'report_delete_or_export'].includes(t.name))
+      ? TOOL_SCHEMAS.filter(t => ['report_update_section', 'report_set_style', 'report_add_chart', 'report_delete_or_export'].includes(t.name))
       : ((isOllama && focusedTarget !== null)
-        ? TOOL_SCHEMAS.filter(t => ['report_update_section', 'report_delete_or_export', 'report_add_section', 'inspect_entity_deep', 'search_platform'].includes(t.name))
+        ? TOOL_SCHEMAS.filter(t => ['report_update_section', 'report_set_style', 'report_add_chart', 'report_delete_or_export', 'report_add_section', 'inspect_entity_deep', 'search_platform'].includes(t.name))
         : TOOL_SCHEMAS);
     const oaTools = activeSchemas.map(t => ({ type: 'function', function: t }));
     const toolsUsed = [];
@@ -1489,7 +3507,7 @@ REGOLE FERREE:
           messages: chatMsgs,
           tools: oaTools,
           temperature: 0.2,
-          max_tokens: isOllama ? 850 : 2048,
+          max_tokens: isOllama ? 1100 : 2048,
         }),
       });
       // Auto-heal stale Ollama model name (e.g. 'llama3.1' saved in localStorage) -> pick first installed tag
@@ -1516,7 +3534,7 @@ REGOLE FERREE:
         // If an Ollama model does not support native tool calling, auto-retry with grounded local data in context
         if (isOllama && resp.status === 400 && /tool|function/i.test(String(errDetail))) {
           const lastU = (messages.filter(m => m.role === 'user').slice(-1)[0] || {}).text || '';
-          const localCtx = runLocalEngine(lastU);
+          const localCtx = await runLocalEngine(lastU);
           const ragResp = await fetch(endpoint, {
             method: 'POST', headers, signal: activeAbort ? activeAbort.signal : undefined,
             body: JSON.stringify({
@@ -1543,16 +3561,31 @@ REGOLE FERREE:
       chatMsgs.push(msg);
 
       if (!msg.tool_calls || !msg.tool_calls.length) {
-        return { text: msg.content || 'Completato.', tools: toolsUsed, actions: buildPostReportActions() };
+        const rawOut = msg.content || 'Completato.';
+        // Guardrail: never leak raw pseudo-tool JSON text (e.g. "report_create({...})") to the user!
+        if (looksLikePseudoToolDump(rawOut)) {
+          const safeFb = await runLocalEngine(lastUserRaw);
+          return { text: safeFb.text, tools: toolsUsed.concat(safeFb.tools || []), actions: safeFb.actions || buildPostReportActions() };
+        }
+        return { text: rawOut, tools: toolsUsed, actions: buildPostReportActions() };
       }
       for (const tc of msg.tool_calls) {
         const fn = tc.function.name;
         let args = {};
         try { args = JSON.parse(tc.function.arguments || '{}'); } catch (_) {}
+        if (fn === 'ask_user_options' && Array.isArray(args.questions) && args.questions.length) {
+          toolsUsed.push(`ask_user_options(${args.questions.length} domande)`);
+          return {
+            text: args.intro || 'Prima di procedere, confermami le scelte qui sotto così imposto il lavoro esattamente come desideri:',
+            questionCard: { answered: false, questions: args.questions },
+            tools: toolsUsed,
+            actions: [],
+          };
+        }
         const lbl = `${fn}(${Object.values(args).slice(0, 2).join(', ').slice(0, 32)})`;
         toolsUsed.push(lbl);
         setBusyStatus(`Eseguo ${fn}…`, lbl);
-        const out = sanitizeForLlm(executeTool(fn, args));
+        const out = sanitizeForLlm(await executeTool(fn, args));
         chatMsgs.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(out) });
       }
     }
@@ -1575,6 +3608,7 @@ REGOLE FERREE:
   const SPARKLE_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 C12.6 8.2 15.8 11.4 20.5 12 C15.8 12.6 12.6 15.8 12 20.5 C11.4 15.8 8.2 12.6 3.5 12 C8.2 11.4 11.4 8.2 12 3.5 Z"/></svg>';
 
   function providerLabel() {
+    if (cfg.provider === 'newsroom_proxy') return 'Proxy AI Redazione (Server aziendale)';
     if (cfg.provider === 'gemini' && cfg.apiKey) return `Gemini (${cfg.model || 'gemini-3.5-flash-lite'})`;
     if (cfg.provider === 'openai' && cfg.apiKey) return `OpenAI (${cfg.model || 'gpt-4o-mini'})`;
     if (cfg.provider === 'ollama') return `Ollama (${cfg.ollamaModel || 'qwen2.5:7b'})`;
@@ -1609,7 +3643,11 @@ REGOLE FERREE:
       <div id="oss-ag-msgs" class="oss-ag-msgs"></div>
 
       <div class="oss-ag-input-wrap">
-        <textarea id="oss-ag-input" rows="2" placeholder="Chiedi un'indagine o costruisci un report passo-passo (es. 'Crea un report sulla sanità del Lazio')..."></textarea>
+        <button type="button" id="oss-ag-attach-btn" class="oss-ag-attach-btn" title="Allega un PDF, delibera, determina o testo (.pdf, .txt, .csv) per incrociare subito P.IVA, CIG e società con le 30+ banche dati (100% locale, GDPR 0-CF16)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1 L12.2 20.3 C10 22.5 6.4 22.5 4.2 20.3 C2 18.1 2 14.5 4.2 12.3 L13.4 3.1 C14.9 1.6 17.3 1.6 18.8 3.1 C20.3 4.6 20.3 7 18.8 8.5 L9.6 17.7 C8.8 18.5 7.6 18.5 6.8 17.7 C6 16.9 6 15.7 6.8 14.9 L15.2 6.5"/></svg>
+        </button>
+        <input type="file" id="oss-ag-file-input" accept=".pdf,.txt,.csv,.json,.md,.xml,.html" style="display:none;" />
+        <textarea id="oss-ag-input" rows="2" placeholder="Chiedi un'indagine, incolla una delibera o allega un PDF (📎)..."></textarea>
         <button type="button" id="oss-ag-send" class="oss-ag-send-btn">Invia →</button>
       </div>
     `;
@@ -1655,6 +3693,28 @@ REGOLE FERREE:
     };
     const inp = panel.querySelector('#oss-ag-input');
     const sendBtn = panel.querySelector('#oss-ag-send');
+    const attachBtn = panel.querySelector('#oss-ag-attach-btn');
+    const fileInp = panel.querySelector('#oss-ag-file-input');
+    if (attachBtn && fileInp) {
+      attachBtn.onclick = () => fileInp.click();
+      fileInp.onchange = async () => {
+        const f = fileInp.files && fileInp.files[0];
+        fileInp.value = '';
+        if (!f) return;
+        try {
+          const extracted = await extractTextFromUploadedFile(f);
+          if (!extracted || extracted.length < 10) {
+            messages.push({ role: 'assistant', text: `⚠️ Non sono riuscito a estrarre testo leggibile da \`${f.name}\` (potrebbe essere un PDF scansionato come immagine: copia/incolla il testo qui in chat e lo incrocio subito!).` });
+            renderMessages();
+            return;
+          }
+          await submitPrompt(`[DOCUMENTO ALLEGATO: ${f.name}]\n${extracted}`);
+        } catch (err) {
+          messages.push({ role: 'assistant', text: `⚠️ Errore lettura file \`${f.name}\`: ${err.message || err}` });
+          renderMessages();
+        }
+      };
+    }
     sendBtn.onclick = () => submitPrompt(inp.value);
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -1679,7 +3739,12 @@ REGOLE FERREE:
           <option value="gemini" ${cfg.provider === 'gemini' ? 'selected' : ''}>2. Google Gemini 3.5 Flash-Lite (BYOK · Piano gratis Google AI Studio)</option>
           <option value="openai" ${cfg.provider === 'openai' ? 'selected' : ''}>3. OpenAI GPT-4o-mini / 4.1-mini (BYOK)</option>
           <option value="ollama" ${cfg.provider === 'ollama' ? 'selected' : ''}>4. Ollama Locale sul tuo PC (100% offline)</option>
+          <option value="newsroom_proxy" ${cfg.provider === 'newsroom_proxy' ? 'selected' : ''}>5. Proxy AI Redazione (Newsroom Pro · 0 API key nei browser)</option>
         </select>
+        ${cfg.provider === 'newsroom_proxy' ? `
+          <input id="ag-px-url" type="text" value="${esc(cfg.proxyUrl || (window.OSS_NEWSROOM ? window.OSS_NEWSROOM.getAiProxyUrl() : ''))}" placeholder="https://api.redazione.it/osservatorio/v1/chat/completions" style="padding:6px 8px; border:1px solid var(--ed-border-strong); border-radius:7px; font-size:12px;" />
+          <input id="ag-mod" type="text" value="${esc(cfg.model)}" placeholder="Modello server (es. gpt-4o-mini / gemini / qwen)" style="padding:6px 8px; border:1px solid var(--ed-border-strong); border-radius:7px; font-size:12px;" />
+        ` : ''}
         ${(cfg.provider === 'gemini' || cfg.provider === 'openai') ? `
           <input id="ag-key" type="password" value="${esc(cfg.apiKey)}" placeholder="${cfg.provider === 'gemini' ? 'Incolla Gemini API Key (aistudio.google.com)...' : 'Incolla OpenAI API Key (sk-...)...'}" style="padding:6px 8px; border:1px solid var(--ed-border-strong); border-radius:7px; font-size:12px;" />
           <input id="ag-mod" type="text" list="ag-mod-list" value="${esc(cfg.model)}" placeholder="Modello (es. gemini-3.5-flash-lite o gpt-4o-mini)" style="padding:6px 8px; border:1px solid var(--ed-border-strong); border-radius:7px; font-size:12px;" />
@@ -1719,6 +3784,7 @@ REGOLE FERREE:
       const m = box.querySelector('#ag-mod'); if (m) cfg.model = m.value.trim() || cfg.model;
       const ou = box.querySelector('#ag-ol-url'); if (ou) cfg.ollamaUrl = ou.value.trim() || cfg.ollamaUrl;
       const om = box.querySelector('#ag-ol-mod'); if (om) cfg.ollamaModel = om.value.trim() || cfg.ollamaModel;
+      const px = box.querySelector('#ag-px-url'); if (px) cfg.proxyUrl = px.value.trim();
       saveCfg();
     };
     const listBtn = box.querySelector('#ag-list-mods');
@@ -1935,10 +4001,10 @@ REGOLE FERREE:
           </div>
           <div style="font-size:11px; font-weight:700; color:var(--ed-muted); text-transform:uppercase; margin-bottom:6px;">Prova subito in 1 clic:</div>
           <div class="oss-ag-starters">
+            <button type="button" class="oss-try-chip" data-agp="Avvia un'inchiesta guidata passo-passo con scelte multiple">✦ Avvia un'inchiesta guidata (scelte a cascata)</button>
             <button type="button" class="oss-try-chip" data-agp="Crea un report sulla sanità del Lazio">✦ Crea un report sulla Sanità del Lazio</button>
             <button type="button" class="oss-try-chip" data-agp="Crea un dossier su EY Advisory">✦ Dossier investigativo su EY Advisory (EDES)</button>
-            <button type="button" class="oss-try-chip" data-agp="Controlla Università di Trento">✦ Controlla Università di Trento (Appalti &amp; Bilancio)</button>
-            <button type="button" class="oss-try-chip" data-agp="Crea un report su scioglimenti mafia Art. 143">✦ Report Scioglimenti Mafia (Art. 143) &amp; Dissesti</button>
+            <button type="button" class="oss-try-chip" data-agp="Crea un report sui Municipi di Roma">✦ Report 15 Municipi di Roma + Bilancio SIOPE</button>
             <button type="button" class="oss-try-chip" data-agp="Crea un report sulle donazioni ai partiti">✦ Report Donazioni Partiti (PG) × Appalti ANAC</button>
           </div>
         </div>
@@ -1947,11 +4013,43 @@ REGOLE FERREE:
       return;
     }
 
+    const renderQuestionCard = (qc, mi) => {
+      if (!qc || !Array.isArray(qc.questions) || !qc.questions.length) return '';
+      if (qc.answered) {
+        return `<div class="oss-ag-qcard answered"><div class="oss-ag-qsum"><strong>✓ Scelte confermate:</strong><br/>${esc(qc.summary || '').replace(/\n/g, '<br/>')}</div></div>`;
+      }
+      return `
+        <div class="oss-ag-qcard" data-qcard="${mi}">
+          ${qc.questions.map((q, qi) => {
+            const isMulti = Boolean(q.is_multi_select);
+            const inpType = isMulti ? 'checkbox' : 'radio';
+            const grpName = `oss_qc_${mi}_${qi}`;
+            return `
+              <div class="oss-ag-qblock" data-qblk="${mi}:${qi}">
+                <div class="oss-ag-qtitle">${esc(q.question || `Domanda ${qi + 1}`)}${isMulti ? '<span class="oss-ag-qhint">(più scelte)</span>' : ''}</div>
+                <div class="oss-ag-qopts">
+                  ${(q.options || []).map((opt, oi) => `
+                    <label class="oss-ag-qopt ${oi === 0 ? 'selected' : ''}">
+                      <input type="${inpType}" name="${grpName}" value="${esc(opt)}" ${oi === 0 ? 'checked' : ''} />
+                      <span>${esc(opt)}</span>
+                    </label>`).join('')}
+                  <input type="text" class="oss-ag-qother" data-qother="${mi}:${qi}" placeholder="Altro (opzionale)..." />
+                </div>
+              </div>`;
+          }).join('')}
+          <div class="oss-ag-qfoot">
+            <button type="button" class="btn btn-outline btn-sm" data-qrec="${mi}" style="font-size:11px;">Usa consigliati</button>
+            <button type="button" class="oss-ag-send-btn" data-qsub="${mi}" style="padding:6px 12px; font-size:12px;">Conferma e procedi →</button>
+          </div>
+        </div>`;
+    };
+
     const elapsed = busyStart ? Math.max(0, Math.round((Date.now() - busyStart) / 1000)) : 0;
     box.innerHTML = messages.map((m, mi) => `
       <div class="oss-ag-msg role-${m.role}">
         ${m.tools && m.tools.length ? `<div class="oss-ag-tools">${m.tools.map(t => `<span class="oss-ag-tool-pill">⚙ ${esc(t)}</span>`).join('')}</div>` : ''}
         <div class="oss-ag-bubble">${renderMdLite(m.text)}</div>
+        ${m.questionCard ? renderQuestionCard(m.questionCard, mi) : ''}
         ${m.actions && m.actions.length ? `
           <div class="oss-ag-acts">
             ${m.actions.map((a, ai) => `<button type="button" class="oss-try-chip" data-ag-act="${mi}:${ai}">${esc(a.label)}</button>`).join('')}
@@ -1970,12 +4068,51 @@ REGOLE FERREE:
     const abBtn = box.querySelector('#oss-ag-abort');
     if (abBtn) abBtn.onclick = () => { if (activeAbort) activeAbort.abort(); };
 
+    // Interactive Question Card listeners
+    box.querySelectorAll('.oss-ag-qopt input').forEach(inp => {
+      inp.onchange = () => {
+        const blk = inp.closest('.oss-ag-qblock');
+        if (!blk) return;
+        blk.querySelectorAll('.oss-ag-qopt').forEach(lbl => {
+          const cb = lbl.querySelector('input');
+          lbl.classList.toggle('selected', Boolean(cb && cb.checked));
+        });
+      };
+    });
+    const submitQCard = (mi, useDefaults) => {
+      const m = messages[mi];
+      if (!m || !m.questionCard || m.questionCard.answered) return;
+      const cardEl = box.querySelector(`[data-qcard="${mi}"]`);
+      const sumLines = [];
+      m.questionCard.questions.forEach((q, qi) => {
+        const picks = [];
+        if (useDefaults) {
+          if (q.options && q.options[0]) picks.push(q.options[0]);
+        } else if (cardEl) {
+          const blk = cardEl.querySelector(`[data-qblk="${mi}:${qi}"]`);
+          if (blk) {
+            blk.querySelectorAll('input:checked').forEach(el => picks.push(el.value));
+            const oth = (blk.querySelector(`[data-qother="${mi}:${qi}"]`)?.value || '').trim();
+            if (oth) picks.push(oth);
+          }
+          if (!picks.length && q.options && q.options[0]) picks.push(q.options[0]);
+        }
+        sumLines.push(`• ${q.question}: ${picks.join(' + ')}`);
+      });
+      m.questionCard.answered = true;
+      m.questionCard.summary = sumLines.join('\n');
+      submitPrompt(`Scelte confermate per procedere:\n${sumLines.join('\n')}`);
+    };
+    box.querySelectorAll('[data-qsub]').forEach(b => { b.onclick = () => submitQCard(Number(b.dataset.qsub), false); });
+    box.querySelectorAll('[data-qrec]').forEach(b => { b.onclick = () => submitQCard(Number(b.dataset.qrec), true); });
+
     box.querySelectorAll('[data-ag-act]').forEach(b => {
       b.onclick = () => {
         const [mi, ai] = b.dataset.agAct.split(':').map(Number);
         const act = messages[mi] && messages[mi].actions && messages[mi].actions[ai];
         if (!act) return;
-        if (act.prompt) submitPrompt(act.prompt);
+        if (act.fn && typeof act.fn === 'function') act.fn();
+        else if (act.prompt) submitPrompt(act.prompt);
         else if (act.nav) executeTool('navigate_ui', act.nav);
       };
     });
@@ -2004,18 +4141,18 @@ REGOLE FERREE:
       let out;
       if (cfg.provider === 'gemini' && cfg.apiKey) {
         out = await runGeminiAgent();
-      } else if ((cfg.provider === 'openai' && cfg.apiKey) || cfg.provider === 'ollama') {
+      } else if ((cfg.provider === 'openai' && cfg.apiKey) || cfg.provider === 'ollama' || cfg.provider === 'newsroom_proxy') {
         out = await runOpenAiAgent();
       } else {
-        out = runLocalEngine(txt);
+        out = await runLocalEngine(txt);
       }
-      messages.push({ role: 'assistant', text: out.text, tools: out.tools || [], actions: out.actions || [] });
+      messages.push({ role: 'assistant', text: out.text, tools: out.tools || [], actions: out.actions || [], questionCard: out.questionCard || null });
     } catch (err) {
       if (err && err.name === 'AbortError') {
         messages.push({ role: 'assistant', text: 'Generazione interrotta. Puoi riformulare la domanda oppure passare al **Motore Locale** o **Gemini 3.5 Flash-Lite** (molto più veloce di Ollama locale).' });
       } else {
         // Clear diagnostic when BYOK LLM fails (e.g. Ollama CORS or missing key) + graceful fallback
-        const fb = runLocalEngine(txt);
+        const fb = await runLocalEngine(txt);
         let diag = err.message || String(err);
         if (diag.includes('Failed to fetch') && cfg.provider === 'ollama') {
           diag = `Ollama locale non raggiungibile su ${cfg.ollamaUrl} (verifica che sia acceso e avviato con OLLAMA_ORIGINS=* per consentire l'accesso dal browser)`;
@@ -2089,6 +4226,24 @@ REGOLE FERREE:
         }
       });
     }
+    // 3. Drawer 1-click "✦ Analizza con AI" contextual trigger
+    const drAiBtn = document.getElementById('dr-btn-ai');
+    if (drAiBtn && !drAiBtn.dataset.ossWired) {
+      drAiBtn.dataset.ossWired = '1';
+      drAiBtn.onclick = () => {
+        const sc = window.OSS_API && window.OSS_API.getScreenContext ? window.OSS_API.getScreenContext() : null;
+        const target = (sc && sc.drawerTitle) ? sc.drawerTitle.replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
+        toggle(true);
+        if (target) {
+          submitPrompt(`Analizza in profondità ${target} incrociando appalti ANAC, bilanci, debiti PCC, sentenze TAR e sanzioni`);
+        }
+      };
+    }
+  }
+
+  function runLegalReview() {
+    toggle(true);
+    submitPrompt('Fai un check redazionale e rischio legale completo di questo report');
   }
 
   function init() {
@@ -2096,7 +4251,7 @@ REGOLE FERREE:
     injectTriggers();
   }
 
-  window.OSS_AGENT = { init, toggle, submitPrompt, executeTool, focusReportSection, refreshReportContext, buildFullReportContextForAi };
+  window.OSS_AGENT = { init, toggle, submitPrompt, executeTool, focusReportSection, refreshReportContext, buildFullReportContextForAi, buildLiveScreenContextForAi, runLegalReview };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

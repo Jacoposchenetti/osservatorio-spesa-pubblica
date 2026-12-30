@@ -11829,6 +11829,13 @@
     }
   }
 
+  function hexToRgbTuple(hex, fallback) {
+    const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
+    if (!m) return fallback;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
   function exportCustomReportPdf(rep) {
     if (!rep) return;
     const { jsPDF } = window.jspdf;
@@ -11838,9 +11845,12 @@
     const pageH = doc.internal.pageSize.getHeight();
     const margin = 38;
     const usableW = pageW - margin * 2;
+    const st = rep.style || {};
+    const bannerRgb = hexToRgbTuple(st.titleColor || st.accentColor, [11, 31, 58]);
+    const h2Rgb = hexToRgbTuple(st.headingColor || st.accentColor, [15, 41, 66]);
 
     // Header banner
-    doc.setFillColor(11, 31, 58);
+    doc.setFillColor(...bannerRgb);
     doc.rect(0, 0, pageW, 64, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
@@ -11887,7 +11897,8 @@
     for (let bi = 0; bi < (rep.blocks || []).length; bi++) {
       const b = rep.blocks[bi];
       ensureSpace(64);
-      doc.setTextColor(15, 41, 66);
+      const secRgb = hexToRgbTuple((b.style && b.style.titleColor) || st.headingColor || st.accentColor, h2Rgb);
+      doc.setTextColor(...secRgb);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       const tLines = doc.splitTextToSize(`${bi + 1}. ${b.title || 'Sezione'}`, usableW);
@@ -12153,14 +12164,27 @@
     }
 
     const rep = getActiveReport();
-    listEl.innerHTML = customReports.map(r => `
+    const STATUS_LABELS = {
+      bozza: { label: 'Bozza', bg: '#f1f5f9', fg: '#334155' },
+      verifica: { label: 'In Verifica Legale', bg: '#fef3c7', fg: '#92400e' },
+      pronto: { label: 'Pronto Pubblicazione', bg: '#dcfce7', fg: '#166534' },
+    };
+    const repStatusKey = STATUS_LABELS[rep.status] ? rep.status : 'bozza';
+
+    listEl.innerHTML = customReports.map(r => {
+      const stInfo = STATUS_LABELS[r.status] || STATUS_LABELS.bozza;
+      return `
       <div class="rep-list-item ${r.id === rep.id ? 'active' : ''}" data-open-rep="${escHtml(r.id)}">
         <div style="min-width:0;">
           <div class="rep-list-title">${escHtml(r.title)}</div>
-          <div class="rep-list-meta">${r.blocks.length} ${r.blocks.length === 1 ? 'parte' : 'parti'} · ${escHtml(r.dateStr || '')}</div>
+          <div class="rep-list-meta">
+            <span style="display:inline-block;padding:0 5px;border-radius:4px;font-size:9.5px;font-weight:700;background:${stInfo.bg};color:${stInfo.fg};margin-right:4px;">${stInfo.label}</span>
+            ${r.blocks.length} ${r.blocks.length === 1 ? 'parte' : 'parti'} · ${escHtml(r.dateStr || '')}
+          </div>
         </div>
         <button type="button" class="rep-row-del" data-del-rep="${escHtml(r.id)}" title="Elimina report">&times;</button>
-      </div>`).join('');
+      </div>`;
+    }).join('');
 
     listEl.querySelectorAll('[data-open-rep]').forEach(el => {
       el.onclick = (e) => {
@@ -12223,12 +12247,19 @@
         if (ps) provBits.push(`<span class="rep-prov-chip rep-prov-filters"><strong>Contesto:</strong> ${escHtml(ps)}</span>`);
       }
 
+      const bSt = b.style || {};
+      const secInlineStyle = [
+        bSt.bgTint ? `background:${escHtml(bSt.bgTint)};` : '',
+        bSt.accentColor ? `--ed-accent:${escHtml(bSt.accentColor)};` : '',
+      ].filter(Boolean).join('');
+      const h2InlineStyle = bSt.titleColor ? ` style="color:${escHtml(bSt.titleColor)};"` : '';
+
       return `
-        <section class="rep-doc-section ${aiFocusedReportTarget === idx ? 'rep-ai-focused' : ''}" data-blk-idx="${idx}">
+        <section class="rep-doc-section ${aiFocusedReportTarget === idx ? 'rep-ai-focused' : ''}" data-blk-idx="${idx}"${secInlineStyle ? ` style="${secInlineStyle}"` : ''}>
           <div class="rep-sec-head">
             <div class="rep-sec-title-row">
               <span class="rep-sec-num">${numStr}</span>
-              <textarea rows="1" class="rep-doc-h2" data-blk-title="${idx}" placeholder="Titolo della parte..." aria-label="Titolo parte ${idx + 1}">${escHtml(b.title || '')}</textarea>
+              <textarea rows="1" class="rep-doc-h2" data-blk-title="${idx}"${h2InlineStyle} placeholder="Titolo della parte..." aria-label="Titolo parte ${idx + 1}">${escHtml(b.title || '')}</textarea>
             </div>
             <div class="rep-sec-tools" role="toolbar" aria-label="Azioni parte ${idx + 1}">
               <button type="button" class="rep-sec-ai-btn" data-ai-focus="${idx}" title="Modifica questa parte con l'AI (ha il contesto di tutto il report, fonte e filtri)">${AI_SPARK} <span>Modifica con AI</span></button>
@@ -12252,37 +12283,67 @@
         <p>Questo documento è pronto per essere scritto. Aggiungi dati con <strong>+ Report</strong> da qualsiasi vista dell'Osservatorio, chiedi all'<strong>Assistente AI</strong> di costruire i capitoli, oppure inizia a scrivere un paragrafo qui sotto.</p>
       </div>`;
 
+    const rSt = rep.style || {};
+    const fontCssMap = {
+      serif: 'Georgia, "Times New Roman", serif',
+      sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+      mono: 'ui-monospace, Consolas, monospace',
+    };
+    const fsScaleMap = { compact: '13.5px', normal: '14.5px', large: '16px' };
+    const sheetStyle = [
+      rSt.accentColor ? `--ed-accent:${escHtml(rSt.accentColor)};` : '',
+      rSt.fontFamily && fontCssMap[rSt.fontFamily] ? `--rep-doc-font:${fontCssMap[rSt.fontFamily]};` : '',
+      rSt.fontSize && fsScaleMap[rSt.fontSize] ? `--rep-prose-fs:${fsScaleMap[rSt.fontSize]};` : '',
+      rSt.headingColor ? `--rep-h2-col:${escHtml(rSt.headingColor)};` : '',
+    ].filter(Boolean).join('');
+    const titleInlineStyle = [
+      rSt.titleColor ? `color:${escHtml(rSt.titleColor)};` : '',
+      rSt.titleAlign ? `text-align:${escHtml(rSt.titleAlign)};` : '',
+      rSt.fontFamily && fontCssMap[rSt.fontFamily] ? `font-family:${fontCssMap[rSt.fontFamily]};` : '',
+    ].filter(Boolean).join('');
+    const subInlineStyle = rSt.titleAlign ? ` style="text-align:${escHtml(rSt.titleAlign)};"` : '';
+    const mastInlineStyle = rSt.accentColor ? ` style="border-bottom-color:${escHtml(rSt.accentColor)};"` : '';
+
     mainEl.innerHTML = `
       <div class="rep-doc-toolbar">
         <div class="rep-doc-tb-left">
           <span class="rep-doc-status-dot"></span>
-          <span>Documento continuo · <strong>${rep.blocks.length}</strong> ${rep.blocks.length === 1 ? 'parte' : 'parti'} · Clicca su qualsiasi riga per modificare</span>
+          <span><strong>${rep.blocks.length}</strong> ${rep.blocks.length === 1 ? 'parte' : 'parti'} · clicca per modificare</span>
         </div>
         <div class="rep-export-bar">
-          <button type="button" class="btn btn-sm rep-tb-ai-btn" id="btn-rep-ai-doc" title="Apri Assistente AI con il contesto completo di questo documento">${AI_SPARK} Chiedi all'AI sul report</button>
+          <button type="button" class="btn btn-sm rep-tb-ai-btn" id="btn-rep-ai-doc" title="Apri Assistente AI con il contesto completo di questo documento">${AI_SPARK} Chiedi all'AI</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-legal-check" style="border-color:#b45309;color:#92400e;font-weight:700;" title="Revisione critica pre-pubblicazione: verifica tono prudente, fonti, filtri e rischi legali">&#9878; Check Legale</button>
           <button type="button" class="btn btn-docx btn-sm" id="btn-rep-dl-docx">Word .DOCX</button>
           <button type="button" class="btn btn-pdf btn-sm" id="btn-rep-dl-pdf">PDF</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-share-one" title="Esporta solo questo dossier in .json modificabile da inviare a un collega o caporedattore">Passa a collega (.JSON)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-rep-share-one" title="Esporta solo questo dossier in .json modificabile da inviare a un collega o caporedattore">Passa .JSON</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-rep-print">Stampa</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-rep-dup-doc">Duplica</button>
         </div>
       </div>
 
-      <article class="rep-doc-sheet" id="rep-doc-sheet">
-        <header class="rep-doc-masthead">
+      <article class="rep-doc-sheet" id="rep-doc-sheet"${sheetStyle ? ` style="${sheetStyle}"` : ''}>
+        <header class="rep-doc-masthead"${mastInlineStyle}>
           <div class="rep-doc-kicker-row">
             <span class="rep-doc-kicker">OSSERVATORIO SPESA PUBBLICA ITALIA · DOSSIER INVESTIGATIVO</span>
             <span class="rep-doc-date">${escHtml(rep.dateStr || new Date().toLocaleDateString('it-IT'))}</span>
           </div>
-          <input type="text" id="rep-ed-title" class="rep-doc-title" value="${escHtml(rep.title)}" placeholder="Titolo del documento..." aria-label="Titolo del Report" />
-          <input type="text" id="rep-ed-sub" class="rep-doc-sub" value="${escHtml(rep.subtitle || '')}" placeholder="Clicca per inserire sottotitolo o oggetto dell'inchiesta..." aria-label="Sottotitolo del Report" />
+          <textarea rows="1" id="rep-ed-title" class="rep-doc-title"${titleInlineStyle ? ` style="${titleInlineStyle}"` : ''} placeholder="Titolo del documento..." aria-label="Titolo del Report">${escHtml(rep.title)}</textarea>
+          <textarea rows="1" id="rep-ed-sub" class="rep-doc-sub"${subInlineStyle} placeholder="Clicca per inserire sottotitolo o oggetto dell'inchiesta..." aria-label="Sottotitolo del Report">${escHtml(rep.subtitle || '')}</textarea>
           <div class="rep-doc-meta-line">
             <label class="rep-meta-inline">
+              <span>Stato</span>
+              <select id="rep-ed-status" style="background:${STATUS_LABELS[repStatusKey].bg}; color:${STATUS_LABELS[repStatusKey].fg}; border-radius:999px; padding:3px 9px;">
+                <option value="bozza" ${repStatusKey === 'bozza' ? 'selected' : ''}>Bozza</option>
+                <option value="verifica" ${repStatusKey === 'verifica' ? 'selected' : ''}>In Verifica Legale</option>
+                <option value="pronto" ${repStatusKey === 'pronto' ? 'selected' : ''}>Pronto Pubblicazione</option>
+              </select>
+            </label>
+            <label class="rep-meta-inline rep-meta-author">
               <span>Autore</span>
               <input type="text" id="rep-ed-author" value="${escHtml(rep.author || '')}" placeholder="Redazione / Gruppo di ricerca" />
             </label>
             <label class="rep-meta-inline">
-              <span>Formato export</span>
+              <span>Export</span>
               <select id="rep-ed-orient">
                 <option value="portrait" ${rep.orientation !== 'landscape' ? 'selected' : ''}>A4 Verticale</option>
                 <option value="landscape" ${rep.orientation === 'landscape' ? 'selected' : ''}>A4 Orizzontale</option>
@@ -12321,9 +12382,12 @@
     const bindMeta = (id, prop) => {
       const el = document.getElementById(id);
       if (!el) return;
+      if (prop === 'title' || prop === 'subtitle') {
+        el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } };
+      }
       el.oninput = el.onchange = () => {
         if (el.tagName === 'TEXTAREA') autoSizeRepTextarea(el);
-        rep[prop] = el.value;
+        rep[prop] = (prop === 'title' || prop === 'subtitle') ? el.value.replace(/\r?\n/g, ' ') : el.value;
         rep.updatedAt = new Date().toISOString();
         saveCustomReports();
         if (prop === 'title') {
@@ -12339,6 +12403,18 @@
     bindMeta('rep-ed-orient', 'orientation');
     bindMeta('rep-ed-summary', 'summary');
     bindMeta('rep-ed-footer', 'footerNote');
+    const stSel = document.getElementById('rep-ed-status');
+    if (stSel) {
+      stSel.onchange = () => {
+        rep.status = stSel.value;
+        rep.updatedAt = new Date().toISOString();
+        saveCustomReports();
+        if (window.OSS_NEWSROOM && window.OSS_NEWSROOM.isEnabled()) {
+          window.OSS_NEWSROOM.pushDossier(rep).catch(() => {});
+        }
+        renderReportsStudio();
+      };
+    }
 
     const aiDocBtn = document.getElementById('btn-rep-ai-doc');
     if (aiDocBtn) {
@@ -12347,6 +12423,15 @@
         applyAiFocusVisual();
         if (window.OSS_AGENT && window.OSS_AGENT.focusReportSection) window.OSS_AGENT.focusReportSection(null);
         else if (window.OSS_AGENT && window.OSS_AGENT.toggle) window.OSS_AGENT.toggle(true);
+      };
+    }
+    const legalChkBtn = document.getElementById('btn-rep-legal-check');
+    if (legalChkBtn) {
+      legalChkBtn.onclick = () => {
+        aiFocusedReportTarget = null;
+        applyAiFocusVisual();
+        if (window.OSS_AGENT && window.OSS_AGENT.runLegalReview) window.OSS_AGENT.runLegalReview();
+        else if (window.OSS_AGENT && window.OSS_AGENT.toggle) { window.OSS_AGENT.toggle(true); window.OSS_AGENT.submitPrompt('Fai un check redazionale e rischio legale completo di questo report'); }
       };
     }
 
@@ -13118,6 +13203,99 @@
     openAnacEntityDrawer,
     openMacroEntityDrawer,
     getState: () => state,
+    getScreenContext: () => {
+      const dr = document.getElementById('drawer-backdrop');
+      const drOpen = Boolean(dr && (dr.classList.contains('open') || getComputedStyle(dr).display !== 'none'));
+      const drTitle = drOpen ? ((document.getElementById('dr-title') || {}).textContent || '').trim() : '';
+      const drSub = drOpen ? ((document.getElementById('dr-meta') || {}).textContent || '').trim() : '';
+      const curM = drOpen && state.drawerId ? COMUNI.find(x => x.id === state.drawerId) : null;
+      const alephQ = ((document.getElementById('oss-aleph-input') || {}).value || '').trim();
+      const compared = (state.compareIds || []).map(id => COMUNI.find(x => x.id === id)).filter(Boolean).map(c => `${c.ente} (${c.sigla})`);
+      return {
+        activeTab: state.activeTab || 'home',
+        anacSubView: state.anacSubView || '',
+        expSubView: state.expSubView || '',
+        year: state.year || '',
+        region: state.region || '',
+        proxy: state.proxy || '',
+        search: (state.search || '').trim(),
+        alephQuery: alephQ,
+        comparedComuni: compared,
+        drawerOpen: drOpen,
+        drawerTitle: drTitle,
+        drawerSub: drSub,
+        drawerComune: curM ? {
+          id: curM.id, ente: curM.ente, prov: curM.sigla || curM.prov, reg: curM.reg, cf: curM.cf,
+          pop: curM.pop, totE: curM.totE, totU: curM.totU, deb25: curM.deb25, tmr25: curM.tmr25, recAny: curM.recAny,
+        } : null,
+      };
+    },
+    lookupIpaPec: (cf) => {
+      const clean = String(cf || '').trim();
+      if (!clean) return null;
+      const raw = (IPA_PEC && IPA_PEC.byCf && IPA_PEC.byCf[clean]) || null;
+      if (Array.isArray(raw)) return { pec: raw[0] || '', prov: raw[1] || '', addr: raw[2] || '' };
+      if (raw && typeof raw === 'object') return raw;
+      return null;
+    },
+    openEntityByQuery: (qStr) => {
+      const ql = String(qStr || '').trim().toLowerCase();
+      if (!ql) return { ok: false };
+      const bestComune = (term) => {
+        const cands = COMUNI.filter(c => {
+          const en = c.ente.toLowerCase();
+          return en === term || (c.cf && c.cf === term) || en.startsWith(term + ' ') || en.includes(term);
+        });
+        if (!cands.length) return null;
+        cands.sort((a, b) => {
+          const ae = a.ente.toLowerCase(), be = b.ente.toLowerCase();
+          const sa = (ae === term ? 3 : ae.startsWith(term + ' ') ? 2 : 1);
+          const sb = (be === term ? 3 : be.startsWith(term + ' ') ? 2 : 1);
+          if (sb !== sa) return sb - sa;
+          return (b.pop || 0) - (a.pop || 0);
+        });
+        return cands[0];
+      };
+      const cExact = bestComune(ql);
+      if (cExact) { openDrawerById(cExact.id); return { ok: true, kind: 'comune', label: `${cExact.ente} (${cExact.sigla})`, cf: cExact.cf }; }
+      const anEnt = ((window.ANAC_RADAR && window.ANAC_RADAR.entities) || []).find(e => (e.cf && e.cf === ql) || (e.n && e.n.toLowerCase().includes(ql)));
+      if (anEnt && typeof openAnacEntityDrawer === 'function') { openAnacEntityDrawer(anEnt); return { ok: true, kind: 'ente_anac', label: anEnt.n, cf: anEnt.cf }; }
+      const sup = ((window.ANAC_RADAR && window.ANAC_RADAR.suppliers) || []).find(s => (s.cf && s.cf === ql) || (s.n && s.n.toLowerCase().includes(ql)));
+      if (sup && typeof openUnifiedSupplierDossier === 'function') { openUnifiedSupplierDossier(sup.cf); return { ok: true, kind: 'impresa', label: sup.n, cf: sup.cf }; }
+      return { ok: false };
+    },
+    compareComuniByNames: (names) => {
+      const list = Array.isArray(names) ? names : [];
+      const found = [];
+      for (const nm of list) {
+        const ql = String(nm || '').trim().toLowerCase();
+        if (!ql) continue;
+        const cands = COMUNI.filter(c => {
+          const en = c.ente.toLowerCase();
+          return en === ql || en.startsWith(ql + ' ') || en.includes(ql);
+        });
+        cands.sort((a, b) => {
+          const ae = a.ente.toLowerCase(), be = b.ente.toLowerCase();
+          const sa = (ae === ql ? 3 : ae.startsWith(ql + ' ') ? 2 : 1);
+          const sb = (be === ql ? 3 : be.startsWith(ql + ' ') ? 2 : 1);
+          if (sb !== sa) return sb - sa;
+          return (b.pop || 0) - (a.pop || 0);
+        });
+        const m = cands[0];
+        if (m && !found.some(x => x.id === m.id)) found.push(m);
+        if (found.length >= 4) break;
+      }
+      if (found.length < 2) return { ok: false, matched: found.map(x => x.ente) };
+      const dr = document.getElementById('drawer-backdrop');
+      if (dr) dr.classList.remove('open');
+      state.compareIds = found.map(x => x.id);
+      saveLocalJson('obc_compare_v1', state.compareIds);
+      if (typeof updateWorkspaceBadge === 'function') updateWorkspaceBadge();
+      switchTab('workspace');
+      if (typeof renderWorkspaceTab === 'function') renderWorkspaceTab();
+      if (window.OSS_SHELL && window.OSS_SHELL.sync) window.OSS_SHELL.sync();
+      return { ok: true, compared: found.map(x => `${x.ente} (${x.sigla})`) };
+    },
     setAnacSubView: (sv) => {
       state.anacSubView = sv;
       if (typeof window.syncAnacMacroGroup === 'function') window.syncAnacMacroGroup();
@@ -13188,6 +13366,7 @@
           rowsTotal: (b.rows || []).length,
           note: b.note || '',
           hasImage: Boolean(b.imageDataUrl),
+          chartSpec: b.chartSpec || null,
         })),
       };
     },
@@ -13206,6 +13385,28 @@
       saveCustomReports();
       if (state.activeTab === 'reports') renderReportsStudio();
       return r.id;
+    },
+    setStyle: (repId, stylePatch, secIdx) => {
+      const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
+      if (!r) return false;
+      if (stylePatch && stylePatch.reset) {
+        if (typeof secIdx === 'number' && r.blocks && r.blocks[secIdx]) {
+          delete r.blocks[secIdx].style;
+        } else {
+          r.style = {};
+        }
+      } else if (typeof secIdx === 'number' && r.blocks && r.blocks[secIdx]) {
+        r.blocks[secIdx].style = { ...(r.blocks[secIdx].style || {}), ...(stylePatch || {}) };
+      } else {
+        r.style = { ...(r.style || {}), ...(stylePatch || {}) };
+      }
+      r.updatedAt = new Date().toISOString();
+      saveCustomReports();
+      if (state.activeTab === 'reports') {
+        renderReportsStudio();
+        if (typeof secIdx === 'number') highlightReportPart(secIdx);
+      }
+      return true;
     },
     setMeta: (repId, patch) => {
       const r = (repId ? customReports.find(x => x.id === repId) : null) || getActiveReport();
@@ -13238,6 +13439,7 @@
         note: blk.note || '',
         imageDataUrl: blk.imageDataUrl || null,
         imgAspect: blk.imgAspect || null,
+        chartSpec: blk.chartSpec || null,
         kpis: Array.isArray(blk.kpis) ? blk.kpis : [],
         headers: Array.isArray(blk.headers) ? blk.headers : [],
         rows: Array.isArray(blk.rows) ? blk.rows : [],
@@ -13263,6 +13465,9 @@
       if (patch.source != null) b.source = String(patch.source);
       if (patch.filtersDesc != null) b.filtersDesc = String(patch.filtersDesc);
       if (patch.provenance && typeof patch.provenance === 'object') b.provenance = patch.provenance;
+      if (patch.imageDataUrl !== undefined) b.imageDataUrl = patch.imageDataUrl;
+      if (patch.imgAspect !== undefined) b.imgAspect = patch.imgAspect;
+      if (patch.chartSpec !== undefined) b.chartSpec = patch.chartSpec;
       if (Array.isArray(patch.kpis)) b.kpis = patch.kpis;
       if (Array.isArray(patch.headers)) b.headers = patch.headers;
       if (Array.isArray(patch.rows)) b.rows = patch.rows;
@@ -13294,6 +13499,8 @@
       return true;
     },
     open: (repId) => {
+      const dr = document.getElementById('drawer-backdrop');
+      if (dr) dr.classList.remove('open');
       if (repId && customReports.some(x => x.id === repId)) activeReportId = repId;
       switchTab('reports');
       renderReportsStudio();
@@ -13323,9 +13530,10 @@
   if (window.ALERTS_CENTER && window.ALERTS_CENTER.init) {
     window.ALERTS_CENTER.init({
       openDrawerById: (cid) => openDrawerById(cid),
-      jumpToCigSearch: (qStr) => {
-        if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(qStr || '', 'cig');
-        else { switchTab('cerca'); if (window.CIG_SEARCH) window.CIG_SEARCH.init({ sq: qStr }); }
+      jumpToCigSearch: (qArg) => {
+        const isObj = qArg && typeof qArg === 'object';
+        if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(isObj ? qArg : (qArg || ''), 'cig');
+        else { switchTab('cerca'); if (window.CIG_SEARCH) window.CIG_SEARCH.init(isObj ? qArg : { sq: qArg }); }
       },
       jumpToPoliticaSubtab: (ptab, qStr) => {
         state.anacSubView = 'politica';
