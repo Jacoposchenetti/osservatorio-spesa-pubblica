@@ -478,6 +478,30 @@ def main():
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js)
 
+    # Export ALL unique PG donors (2,656+) in compact gzipped JSON for lazy full-archive browser/Aleph/AI search
+    import gzip as _gzip
+    _d_rows = []
+    for r in all_pg_top:
+        fams = ", ".join(f[0] for f in (r.get("families") or []) if f and f[0])
+        yrs = ",".join(str(y) for y in (r.get("years") or []))
+        _d_rows.append([
+            r.get("nome", ""),
+            1 if r.get("isCorp") else 0,
+            round(r.get("donEur", 0)),
+            r.get("donCnt", 0),
+            yrs,
+            fams,
+            r.get("anacCf", "") or "",
+            round(r.get("anacEur", 0)),
+            r.get("anacCnt", 0),
+        ])
+    _d_raw = json.dumps({"n": len(_d_rows), "rows": _d_rows}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(_d_raw), "GDPR CF16 LEAK IN donazioni_3k.json.gz!"
+    _d_gz = os.path.join(os.path.dirname(OUT_JS), "donazioni_3k.json.gz")
+    with _gzip.open(_d_gz, "wb", compresslevel=9) as _gz:
+        _gz.write(_d_raw.encode("utf-8"))
+    print(f"  Full PG donors archive: {_d_gz} ({len(_d_rows):,} donors, {os.path.getsize(_d_gz)/1024:.1f} KB, GDPR=0)", flush=True)
+
     m = payload["meta"]
     print(f"\n=== DONAZIONI PARTITI (PG ONLY) × 6M ANAC COMPLETE in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
     print(f"  PG Donations: {m['pgDonationsCnt']:,} (EUR {m['pgDonationsEur']/1e6:.2f}M) | Unique PG Donors: {m['pgUniqueDonors']:,} | Multi-party: {m['multiPartyDonors']} | Lobby overlap: {m['lobbyOverlapDonors']}", flush=True)

@@ -1030,6 +1030,45 @@ REGOLE FERREE:
     };
   }
 
+  async function toolSearchFullArchives(archive, query, region) {
+    const FA = window.FULL_ARCHIVES;
+    if (!FA) return { ok: false, error: 'Motore archivi integrali non caricato.' };
+    const a = String(archive || 'all').toLowerCase();
+    try {
+      if (a === 'partecipate') {
+        const r = await FA.searchPartecipate(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'partecipate_8k', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(p => ({ cf: p.cf, nome: p.nome, reg: p.reg, topSocio: p.topS, soci: p.soci, dip: p.add, amm: p.amm, ris23: p.r23 != null ? fmtEur(p.r23) : '—', anniPerdita: p.lYrs, anacEur: fmtEur(p.anacEur) })) };
+      }
+      if (a === 'donazioni') {
+        const r = await FA.searchDonazioni(query, { limit: 15 });
+        return { ok: true, archive: 'donazioni_3k', indexedTotal: r.indexedTotal, trovati: r.total, totaleDonato: fmtEur(r.totalEur), top: r.rows.map(d => ({ nome: d.nome, cf: d.anacCf, partiti: d.families, donato: fmtEur(d.donEur), anni: d.years, appaltiAnac: fmtEur(d.anacEur) })) };
+      }
+      if (a === 'sovvenzioni') {
+        const r = await FA.searchSovvenzioni(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'sovvenzioni_60k', indexedTotal: r.indexedTotal, trovati: r.total, totaleEur: fmtEur(r.totalEur), top: r.rows.map(s => ({ reg: s.reg, anno: s.yr, beneficiario: s.ben, cf: s.cf, cat: s.cat, importo: fmtEur(s.eur), ente: s.ente, oggetto: s.obj })) };
+      }
+      if (a === 'eu_stalled') {
+        const r = await FA.searchEuStalled(query, { reg: region || '', limit: 12 });
+        return { ok: true, archive: 'eu_stalled_3k', indexedStalled: r.indexedStalled, trovatiBloccati: r.totalStalled, trovatiDoppioFlusso: r.totalDouble, bloccati: r.stalled.slice(0, 10), doppioFlusso: r.doubleFlow.slice(0, 8) };
+      }
+      if (a === 'ted') {
+        const r = await FA.searchTed(query, { limit: 15 });
+        return { ok: true, archive: 'ted_all', indexedTotal: r.indexedTotal, trovati: r.total, totaleValore: fmtEur(r.totalEur), top: r.rows.slice(0, 12).map(t => ({ id: t.id, scadenza: t.deadDt, ente: t.buyer, citta: t.city, settore: t.sec, valore: fmtEur(t.eur), titolo: t.title })) };
+      }
+      // 'all' or CF11 lookup across all full archives
+      const c11 = String(query || '').match(/\b(\d{11})\b/);
+      if (c11) return { ok: true, archive: 'all_by_cf', ...(await FA.queryCode11All(c11[1])) };
+      const [p, d, s] = await Promise.all([
+        FA.searchPartecipate(query, { limit: 5 }).catch(() => null),
+        FA.searchDonazioni(query, { limit: 5 }).catch(() => null),
+        FA.searchSovvenzioni(query, { limit: 6 }).catch(() => null),
+      ]);
+      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [] };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+
   async function toolSearchTar10k(query, cat, region) {
     if (!window.GIURISPRUDENZA_SEARCH || typeof window.GIURISPRUDENZA_SEARCH.search !== 'function') {
       return toolGetGiustiziaBandi('tar', query);
@@ -1698,6 +1737,7 @@ REGOLE FERREE:
         case 'search_cig_6m': return toolSearchCig6m(a.region || '', a.query || '', a.ente_cf || '', a.impresa_piva || '');
         case 'search_5x1000_80k': return toolSearch5x1000(a.query || '', a.region || '');
         case 'search_tar_10k': return toolSearchTar10k(a.query || '', a.cat || '', a.region || '');
+        case 'search_full_archives': return toolSearchFullArchives(a.archive || 'all', a.query || '', a.region || '');
         case 'analyze_external_document': return toolAnalyzeExternalDocument(a.text || '', a.filename || '');
         case 'navigate_ui': {
           const t = String(a.target || '').toLowerCase();
@@ -1909,6 +1949,7 @@ REGOLE FERREE:
     { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
     { name: 'search_5x1000_80k', description: 'Interroga l archivio INTEGRALE di TUTTI gli 80.610 enti italiani del 5×1000 (Agenzia delle Entrate AF 2023) per nome, Codice Fiscale 11 cifre, Comune o Regione — supera il limite dei Top 320 e trova anche piccole associazioni, ETS, APS, ODV, parrocchie e fondazioni locali.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome associazione/fondazione, CF 11 cifre o Comune (es. "Cuori Blu", "96038950018", "Beth El")' }, region: { type: 'string', description: 'Regione italiana opzionale (es. LAZIO, PIEMONTE, LOMBARDIA)' } }, required: ['query'] } },
     { name: 'search_tar_10k', description: 'Interroga l archivio INTEGRALE di TUTTE le 10.286 sentenze amministrative 2025–2026 su spesa pubblica da tutti i 31 TAR e Consiglio di Stato (OpenGA) per parola chiave, Comune, CIG, materia o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Parola chiave nell oggetto ricorso, Comune, CIG o tribunale (es. "interdittiva", "balneari", "payback", "Consip")' }, region: { type: 'string', description: 'Regione italiana o NAZIONALE (CDS) opzionale' } }, required: ['query'] } },
+    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli (oltre i Top N in RAM): tutte le 7.979 partecipate MEF TUSP (archive="partecipate"), tutti i 2.656+ donatori PG ai partiti (archive="donazioni"), tutti i 59.646 contributi PG delle 20 Regioni (archive="sovvenzioni"), tutti i 2.905 progetti UE bloccati (archive="eu_stalled"), tutti i bandi UE TED aperti (archive="ted") oppure tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
     { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
     { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
@@ -3584,7 +3625,16 @@ REGOLE FERREE:
             } catch (_) {}
           }
           let live5x = null;
-          if (window.CINQUEMILLE_SEARCH && typeof window.CINQUEMILLE_SEARCH.queryByCf === 'function') {
+          let fullByCf = null;
+          if (window.FULL_ARCHIVES && typeof window.FULL_ARCHIVES.queryCode11All === 'function') {
+            try {
+              setBusyStatus(`Verifico ${pv.code} su TUTTI gli archivi integrali (80k 5×1000 · 60k Regioni · 8k Partecipate · 3k Partiti)…`);
+              const tAll = new Promise(r => setTimeout(() => r(null), 5000));
+              fullByCf = await Promise.race([window.FULL_ARCHIVES.queryCode11All(pv.code), tAll]);
+              if (fullByCf && fullByCf.cinquePerMille) { live5x = [fullByCf.cinquePerMille]; toolsUsed.push(`search_5x1000_80k(${pv.code})`); }
+              if (fullByCf && (fullByCf.partecipata || fullByCf.donazione || fullByCf.sovvenzioni)) toolsUsed.push(`search_full_archives(all, ${pv.code})`);
+            } catch (_) {}
+          } else if (window.CINQUEMILLE_SEARCH && typeof window.CINQUEMILLE_SEARCH.queryByCf === 'function') {
             try {
               setBusyStatus(`Verifico ${pv.code} nell'archivio integrale 5×1000 (80.610 enti)…`);
               const t5 = new Promise(r => setTimeout(() => r(null), 4500));
@@ -3594,6 +3644,18 @@ REGOLE FERREE:
           }
 
           const extraLines = [];
+          if (fullByCf && fullByCf.partecipata) {
+            const fp = fullByCf.partecipata;
+            extraLines.push(`\n- **✅ Trovato nelle 7.979 Società Partecipate MEF TUSP:** **${fp.nome}** (${fp.reg}) — Socio principale: **${fp.topS || 'PA'}** (${fp.soci} soci · ${fp.add ?? '—'} dip. / ${fp.amm ?? '—'} amm.${fp.lYrs ? ` · ${fp.lYrs} anni perdita` : ''}${fp.anacEur ? ` · ANAC: ${fmtEur(fp.anacEur)}` : ''})`);
+          }
+          if (fullByCf && fullByCf.donazione) {
+            const fd = fullByCf.donazione;
+            extraLines.push(`\n- **✅ Trovato nei 2.656+ Finanziatori PG ai Partiti (L. 3/2019):** **${fd.nome}** — **${fmtEur(fd.donEur)}** a **${fd.families}** (${fd.years})${fd.anacEur ? ` · Appalti ANAC: ${fmtEur(fd.anacEur)}` : ''}`);
+          }
+          if (fullByCf && fullByCf.sovvenzioni) {
+            const fs = fullByCf.sovvenzioni;
+            extraLines.push(`\n- **✅ Trovato nei 59.646 Contributi Regionali Art. 26–27:** **${fmtInt(fs.total)} atti** per **${fmtEur(fs.totalEur)}** (es. ${fs.rows[0].reg} ${fs.rows[0].yr}: ${fs.rows[0].ben} · ${fmtEur(fs.rows[0].eur)})`);
+          }
           if (live5x && live5x.length) {
             const e5 = live5x[0];
             extraLines.push(`\n- **✅ Trovato nell'Archivio Integrale 5×1000 AdE (80.610 enti):** **${e5.nome}** (${e5.comune}, ${e5.reg}) — **${fmtEur(e5.eur)}** (${fmtInt(e5.scelte)} scelte · ${e5.cat})`);

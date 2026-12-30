@@ -55,6 +55,10 @@
   let curQuery = '';
   let activeSources = new Set(SOURCE_DEFS.map(s => s.id));
   let allResults = [];
+  let asyncEnrichSeq = 0;
+  let asyncQueryKey = '';
+  let asyncExtraHits = [];
+  let asyncStatus = ''; // '' | 'loading' | 'done'
   let mounted = false;
 
   function esc(s) {
@@ -667,11 +671,129 @@
     }
   }
 
-  function renderAlephPanel() {
+  async function enrichAlephFullArchives(q, seq) {
+    const safe = (p) => p.catch(() => null);
+    const FA = window.FULL_ARCHIVES;
+    const [c5, tar, part, don, sov, eu, ted] = await Promise.all([
+      window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
+      window.GIURISPRUDENZA_SEARCH ? safe(window.GIURISPRUDENZA_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
+      FA ? safe(FA.searchPartecipate(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchDonazioni(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchSovvenzioni(q, { limit: 10 })) : Promise.resolve(null),
+      FA ? safe(FA.searchEuStalled(q, { limit: 6 })) : Promise.resolve(null),
+      FA ? safe(FA.searchTed(q, { limit: 8 })) : Promise.resolve(null),
+    ]);
+    if (seq !== asyncEnrichSeq || curTab !== 'aleph' || curQuery.trim() !== q) return;
+
+    const extra = [];
+    if (c5 && c5.rows) {
+      for (const r of c5.rows) {
+        extra.push({
+          src: 'reg5x', badge: '5×1000 INTEGRALE (80.610 ENTI AdE)', sev: 'info', prio: 57,
+          title: `${r.nome} (${r.comune ? r.comune + ', ' : ''}${r.reg || ''})`,
+          sub: `CF ${r.cf} · ${r.cat || 'ETS'} · ${r.scelte ? r.scelte.toLocaleString('it-IT') + ' scelte' : ''}`,
+          meta: fmtEur(r.eur), metaLbl: '5×1000 AdE',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', r.cf || r.nome.slice(0, 24), 'all80k'),
+        });
+      }
+    }
+    if (tar && tar.rows) {
+      for (const r of tar.rows) {
+        extra.push({
+          src: 'giur', badge: `TAR/CdS INTEGRALE (10.286) · ${r.cat || 'PA'}`, sev: String(r.cat || '').includes('Antimafia') ? 'high' : 'med', prio: 82,
+          title: `${r.court} n. ${r.num}/${r.yr} — Esito: ${r.esito || 'Provvedimento'}`,
+          sub: `${(r.ogg || '').slice(0, 145)}${r.cig ? ' · CIG ' + r.cig : ''}`,
+          meta: r.dt || String(r.yr || ''), metaLbl: 'OpenGA 10k',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('giurisprudenza', q.slice(0, 28)),
+        });
+      }
+    }
+    if (part && part.rows) {
+      for (const p of part.rows) {
+        extra.push({
+          src: 'part_conc', badge: 'PARTECIPATA MEF TUSP (7.979 INTEGRALE)', sev: p.lYrs >= 4 || p.isLiq ? 'med' : 'info', prio: 70,
+          title: `${p.nome} · CF ${p.cf}`,
+          sub: `${p.reg} · Socio: ${p.topS || 'PA'} (${p.soci} soci) · Dip. ${p.add ?? '—'} / Amm. ${p.amm ?? '—'}${p.lYrs ? ` · ${p.lYrs} anni perdita` : ''}`,
+          meta: p.anacEur ? fmtEur(p.anacEur) : (p.r23 != null ? fmtEur(p.r23) : 'TUSP'), metaLbl: p.anacEur ? 'ANAC 10a' : 'Risultato 2023',
+          action: () => p.cf && window.OSS_API && window.OSS_API.openUnifiedSupplierDossier ? window.OSS_API.openUnifiedSupplierDossier(p.cf, p.nome) : (window.OSS_SHELL && window.OSS_SHELL.navigateTo({ tab: 'appalti', sv: 'partecipate' })),
+        });
+      }
+    }
+    if (don && don.rows) {
+      for (const d of don.rows) {
+        extra.push({
+          src: 'donazioni', badge: 'DONATORE PARTITI PG (2.656 INTEGRALE)', sev: d.anacEur ? 'high' : 'med', prio: 65,
+          title: `${d.nome}${d.anacCf ? ' · P.IVA ' + d.anacCf : ''}`,
+          sub: `Erogazioni ${d.years || '2021–26'} a: ${d.families || 'Partiti'}${d.anacEur ? ' · Appalti ANAC: ' + fmtEur(d.anacEur) : ''}`,
+          meta: fmtEur(d.donEur), metaLbl: 'Donazioni PG',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('donazioni', d.nome.slice(0, 24), 'all3k'),
+        });
+      }
+    }
+    if (sov && sov.rows) {
+      for (const r of sov.rows) {
+        extra.push({
+          src: 'reg5x', badge: `SOVVENZIONE REGIONALE (59.646 INTEGRALE) · ${r.reg}`, sev: 'info', prio: 58,
+          title: `${r.ben}${r.cf ? ' · CF ' + r.cf : ''}`,
+          sub: `${r.ente || r.reg} (${r.yr || ''}) · ${r.cat}${r.obj ? ' — ' + r.obj.slice(0, 95) : ''}`,
+          meta: fmtEur(r.eur), metaLbl: 'Art. 26–27 Reg.',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('regionali', (r.cf || r.ben).slice(0, 24), 'all60k'),
+        });
+      }
+    }
+    if (eu && eu.stalled) {
+      for (const p of eu.stalled) {
+        extra.push({
+          src: 'eu_rna', badge: `PROGETTO UE BLOCCATO (2.905 INTEGRALE) · ${p.r || ''}`, sev: 'med', prio: 61,
+          title: `${p.tit || p.cup} (${p.cyc || ''})`,
+          sub: `CUP ${p.cup || '—'} · Tema: ${p.tema || '—'} · Pagato: ${p.pagP != null ? p.pagP + '%' : '—'}`,
+          meta: fmtEur(p.fin || 0), metaLbl: 'Finanziamento UE',
+          action: () => window.OSS_SHELL && window.OSS_SHELL.navigateTo({ tab: 'appalti', sv: 'eurna' }),
+        });
+      }
+    }
+    if (ted && ted.rows) {
+      for (const t of ted.rows) {
+        extra.push({
+          src: 'ted', badge: `BANDO UE TED APERTO (${ted.indexedTotal} INTEGRALE) · ${t.sec || 'UE'}`, sev: 'info', prio: 79,
+          title: `${t.buyer} (${t.city || 'Italia'}) — ${t.title}`,
+          sub: `Scadenza: ${t.deadDt || '—'} · Avviso TED ${t.id}`,
+          meta: fmtEur(t.eur), metaLbl: 'Valore gara UE',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('tedsanctions', t.id, 'tenders'),
+        });
+      }
+    }
+
+    asyncQueryKey = q;
+    asyncExtraHits = extra;
+    asyncStatus = 'done';
+    renderAlephPanel(true);
+  }
+
+  function renderAlephPanel(fromAsync) {
     const panel = document.getElementById('oss-aleph-panel');
     if (!panel) return;
 
-    allResults = queryAllSources(curQuery);
+    const qTrim = curQuery.trim();
+    const syncHits = queryAllSources(curQuery);
+    if (qTrim !== asyncQueryKey) {
+      asyncExtraHits = [];
+      asyncStatus = qTrim.length >= 3 ? 'loading' : '';
+    }
+    // Merge sync + async full-archive hits cleanly without duplicates
+    const seenTitle = new Set(syncHits.map(r => `${r.src}|${normSearch(r.title).slice(0, 48)}`));
+    const merged = syncHits.slice();
+    for (const r of asyncExtraHits) {
+      const k = `${r.src}|${normSearch(r.title).slice(0, 48)}`;
+      if (!seenTitle.has(k)) { seenTitle.add(k); merged.push(r); }
+    }
+    merged.sort((a, b) => (b.prio - a.prio));
+    allResults = merged;
+    if (!fromAsync && qTrim.length >= 3 && qTrim !== asyncQueryKey) {
+      const mySeq = ++asyncEnrichSeq;
+      enrichAlephFullArchives(qTrim, mySeq);
+    }
+
     const counts = {};
     for (const r of allResults) counts[r.src] = (counts[r.src] || 0) + 1;
     const visible = allResults.filter(r => activeSources.has(r.src));
@@ -722,9 +844,9 @@
           </aside>
 
           <div class="oss-aleph-results">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:12.5px; color:var(--ed-muted);">
-              <span><strong>${visible.length}</strong> risultati per <strong>"${esc(curQuery)}"</strong> (su ${allResults.length} totali nelle banche dati istantanee)</span>
-              <span>Ordinati per priorità di rischio &amp; rilevanza</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px; font-size:12.5px; color:var(--ed-muted);">
+              <span><strong>${visible.length}</strong> risultati per <strong>"${esc(curQuery)}"</strong> (su ${allResults.length} totali)</span>
+              <span>${asyncStatus === 'loading' ? '⏳ Interrogazione archivi integrali (80k 5×1000 · 60k Regioni · 10k TAR · 8k Partecipate)…' : (asyncStatus === 'done' ? '✓ Inclusi archivi integrali 100% (80k 5×1000 · 60k Regioni · 10k TAR · 8k TUSP · 3k Partiti · 3k UE · TED)' : 'Ordinati per priorità di rischio &amp; rilevanza')}</span>
             </div>
             ${visible.length ? visible.slice(0, 80).map((r, idx) => `
               <div class="oss-aleph-hit sev-${esc(r.sev)}" data-ahit="${idx}">

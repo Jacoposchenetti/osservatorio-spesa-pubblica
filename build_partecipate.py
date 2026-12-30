@@ -485,6 +485,32 @@ out_path = os.path.join(APP_DIR, "partecipate.js")
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(js_text)
 
+# Export ALL unique participated firms (~7,979) in compact gzipped JSON for lazy full-archive browser/Aleph/AI search
+import gzip as _gzip
+_p_regs, _p_reg_i = [], {}
+_p_rows = []
+for p_cf, c in comps.items():
+    r_nm = c["r"] or "NAZIONALE"
+    if r_nm not in _p_reg_i:
+        _p_reg_i[r_nm] = len(_p_regs); _p_regs.append(r_nm)
+    fl = comp_flags.get(p_cf)
+    # fl = (loss_yrs, is_loss4, is_neg_eq, is_shell, is_liq, anac_sc, anac_eur, r23, add, amm, pn)
+    ly = fl[0] if fl else 0
+    is_liq = 1 if c["isLiq"] else 0
+    a_eur = round(fl[6]) if (fl and fl[6]) else 0
+    r23v = round(fl[7]) if (fl and fl[7] is not None) else None
+    addv = fl[8] if fl else None
+    ammv = fl[9] if fl else None
+    pnv = round(fl[10]) if (fl and fl[10] is not None) else None
+    _p_rows.append([p_cf, c["n"][:80], _p_reg_i[r_nm], (c["topSocio"] or "")[:48], c["nSoci"], addv, ammv, r23v, pnv, ly, is_liq, a_eur])
+_p_rows.sort(key=lambda x: (-(x[11] or 0), -(x[4] or 0), x[1]))
+_p_raw = json.dumps({"n": len(_p_rows), "regs": _p_regs, "rows": _p_rows}, ensure_ascii=False, separators=(",", ":"))
+assert len(CF16_RE.findall(_p_raw)) == 0, "GDPR CF16 LEAK IN partecipate_8k.json.gz!"
+_p_gz = os.path.join(APP_DIR, "partecipate_8k.json.gz")
+with _gzip.open(_p_gz, "wb", compresslevel=9) as _gz:
+    _gz.write(_p_raw.encode("utf-8"))
+print(f"[OK] Wrote {_p_gz} ({len(_p_rows):,} firms, {os.path.getsize(_p_gz)/1024:.1f} KB, GDPR=0)")
+
 print(f"\n[OK] Wrote {out_path} ({os.path.getsize(out_path)/1024:.1f} KB) in {time.time()-t0:.1f}s — GDPR 0 CF verified!")
 print(f"Summary:")
 print(f"  PA-company links:            {tot_links:,} across {len(pa_map):,} PAs ({len(by_comune):,} Comuni matched!)")

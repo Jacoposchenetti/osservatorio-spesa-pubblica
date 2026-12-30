@@ -381,6 +381,20 @@ out_path = os.path.join(APP_DIR, "eu_cohesion.js")
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(js_text)
 
+# Export ALL stalled EU projects (2,905+) and ALL double-flow companies in compact gzipped JSON
+import gzip as _gzip
+_eu_raw = json.dumps({
+    "nStalled": len(stalled_proj),
+    "nDouble": len(double_flow),
+    "stalled": stalled_proj,
+    "doubleFlow": double_flow,
+}, ensure_ascii=False, separators=(",", ":"))
+assert len(CF16_RE.findall(_eu_raw)) == 0, "GDPR CF16 LEAK IN eu_stalled_3k.json.gz!"
+_eu_gz = os.path.join(APP_DIR, "eu_stalled_3k.json.gz")
+with _gzip.open(_eu_gz, "wb", compresslevel=9) as _gz:
+    _gz.write(_eu_raw.encode("utf-8"))
+print(f"[OK] Wrote {_eu_gz} ({len(stalled_proj):,} stalled + {len(double_flow):,} doubleFlow, {os.path.getsize(_eu_gz)/1024:.1f} KB, GDPR=0)")
+
 print(f"\n[OK] Wrote {out_path} ({os.path.getsize(out_path)/1024:.1f} KB) in {time.time()-t0:.1f}s — GDPR 0 CF verified!")
 print(f"Summary:")
 print(f"  EU Cohesion Projects (2014-2027): {tot_proj:,}")

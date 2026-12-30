@@ -1294,12 +1294,20 @@
         url: 'https://dait.interno.gov.it/',
       },
       {
-        name: 'Società Partecipate PA (MEF TUSP)',
+        name: 'Società Partecipate PA (MEF TUSP — Archivio Integrale)',
         period: 'Censimento 2023',
-        scope: `${(partM.totCompanies || 7979).toLocaleString('it-IT')} partecipate da ${(partM.totPAs || 8360).toLocaleString('it-IT')} PA`,
+        scope: `Tutte le ${(partM.totCompanies || 7979).toLocaleString('it-IT')} partecipate da ${(partM.totPAs || 8360).toLocaleString('it-IT')} PA ricercabili integralmente`,
         updated: fmtD(bm.updatedAtIso),
         license: 'MEF Dipartimento del Tesoro (IODL 2.0)',
         url: 'https://portaletesoro.mef.gov.it/',
+      },
+      {
+        name: 'Sovvenzioni 20 Regioni (Art. 26–27) & Donazioni Partiti PG (Archivi Integrali)',
+        period: '2018–2026 (Regioni) · 2021–2026 (Partiti)',
+        scope: `Tutti i ${((window.MANCETTE_REGIONALI_DATA && window.MANCETTE_REGIONALI_DATA.meta && window.MANCETTE_REGIONALI_DATA.meta.pgGrantsRetained) || 59646).toLocaleString('it-IT')} atti PG regionali · tutti i ${(donM.pgUniqueDonors || 2656).toLocaleString('it-IT')} donatori PG L. 3/2019`,
+        updated: fmtD(donM.generatedAt || bm.updatedAtIso),
+        license: 'Open Data 20/20 Regioni & Parlamento Italiano (Solo PG)',
+        url: 'https://parlamento18.camera.it/199',
       },
       {
         name: 'Concorsi Universitari (MUR) & Sentenze TAR Accademiche',

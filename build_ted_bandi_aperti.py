@@ -144,7 +144,7 @@ def main():
 
     notices = []
     tot_open = 0
-    for pg in range(1, 7):  # Up to 600 open tenders
+    for pg in range(1, 21):  # Up to 2,000 open tenders (100% of active IT EU notices)
         try:
             d = fetch_ted_page(query, pg, limit=100)
             if pg == 1:
@@ -247,6 +247,15 @@ def main():
     assert not CF16_RE.search(js), "GDPR CF16 LEAK IN ted_bandi_aperti.js!"
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js)
+
+    # Export ALL open EU tenders (up to ~1,770+) in compact gzipped JSON
+    import gzip as _gzip
+    _t_raw = json.dumps({"n": len(rows), "generatedAt": today_iso, "rows": rows}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(_t_raw), "GDPR CF16 LEAK IN ted_all.json.gz!"
+    _t_gz = os.path.join(APP_DIR, "ted_all.json.gz")
+    with _gzip.open(_t_gz, "wb", compresslevel=9) as _gz:
+        _gz.write(_t_raw.encode("utf-8"))
+    print(f"  Full TED open archive: {_t_gz} ({len(rows):,} tenders, {os.path.getsize(_t_gz)/1024:.1f} KB, GDPR=0)", flush=True)
 
     m = payload["meta"]
     print(f"\n=== TED EU OPEN TENDERS BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)

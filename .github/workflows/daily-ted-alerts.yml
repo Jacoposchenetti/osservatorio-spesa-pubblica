@@ -70,7 +70,7 @@ jobs:
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/ted_bandi_aperti.js app/universita_concorsi.js app/opensanctions.js app/changelog_alerts.js app/alerts.xml
+          git add app/build_meta.js app/ted_bandi_aperti.js app/ted_all.json.gz app/universita_concorsi.js app/opensanctions.js app/changelog_alerts.js app/alerts.xml
           if git diff --cached --quiet; then
             echo "No daily changes detected."
             exit 0

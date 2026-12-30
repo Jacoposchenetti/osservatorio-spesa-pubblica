@@ -724,6 +724,35 @@ def main():
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js)
 
+    # Export ALL retained PG regional grants (~59,646) in compact gzipped JSON
+    import gzip as _gzip
+    _r_regs, _r_reg_i = [], {}
+    _r_cats, _r_cat_i = [], {}
+    _r_rows = []
+    for r in sorted(records, key=lambda x: (-x["eur"], -x["yr"])):
+        rg = r.get("reg") or ""
+        if rg not in _r_reg_i:
+            _r_reg_i[rg] = len(_r_regs); _r_regs.append(rg)
+        ct = r.get("cat") or ""
+        if ct not in _r_cat_i:
+            _r_cat_i[ct] = len(_r_cats); _r_cats.append(ct)
+        _r_rows.append([
+            _r_reg_i[rg],
+            _r_cat_i[ct],
+            r.get("yr") or 0,
+            (r.get("ben") or "")[:110],
+            r.get("cf") or "",
+            round(r.get("eur") or 0, 2),
+            (r.get("ente") or "")[:60],
+            (r.get("obj") or "")[:120],
+        ])
+    _r_raw = json.dumps({"n": len(_r_rows), "regs": _r_regs, "cats": _r_cats, "rows": _r_rows}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(_r_raw), "GDPR CF16 LEAK IN sovvenzioni_60k.json.gz!"
+    _r_gz = os.path.join(os.path.dirname(OUT_JS), "sovvenzioni_60k.json.gz")
+    with _gzip.open(_r_gz, "wb", compresslevel=9) as _gz:
+        _gz.write(_r_raw.encode("utf-8"))
+    print(f"  Full regional grants archive: {_r_gz} ({len(_r_rows):,} grants, {os.path.getsize(_r_gz)/1024:.1f} KB, GDPR=0)", flush=True)
+
     m = payload["meta"]
     print(f"\n=== MANCETTE & SOVVENZIONI REGIONALI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
     print(f"  Raw rows scanned: {m['rawRowsScanned']:,} -> PG/Civic grants retained: {m['pgGrantsRetained']:,} (EUR {m['pgGrantsEur']/1e6:.2f}M) across {m['regionsCovered']} regions", flush=True)

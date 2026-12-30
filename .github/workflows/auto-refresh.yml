@@ -78,7 +78,7 @@ jobs:
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
+          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/ted_all.json.gz app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
           if git diff --cached --quiet; then
             echo "No open-data changes detected."
             exit 0
