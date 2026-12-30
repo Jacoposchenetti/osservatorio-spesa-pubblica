@@ -593,9 +593,50 @@ ${mediaRelsXml}
         }
       }
 
-      if (b.source) {
-        parts.push(pPara(pRun(`Fonte: ${b.source}`, { italic: true, size: 15, color: '64748B' }), { spaceBefore: 40, spaceAfter: 140 }));
+      if (b.source || b.filtersDesc) {
+        const provTxt = [
+          b.source ? `Fonte ufficiale: ${b.source}` : '',
+          b.filtersDesc ? `Perimetro / Filtri: ${b.filtersDesc}` : ''
+        ].filter(Boolean).join('  |  ');
+        parts.push(pPara(pRun(provTxt, { italic: true, size: 15, color: '64748B' }), { spaceBefore: 40, spaceAfter: 140 }));
       }
+    }
+
+    // Legal & Editorial Verification Appendix (for newsroom / legal desk fact-checking)
+    const inferPrimaryPortal = (srcStr) => {
+      const s = String(srcStr || '').toLowerCase();
+      const urls = [];
+      if (s.includes('anac') || s.includes('bdncp')) urls.push('https://dati.anticorruzione.it/opendata');
+      if (s.includes('siope')) urls.push('https://www.siope.it/');
+      if (s.includes('pcc') || s.includes('mef') || s.includes('tusp')) urls.push('https://www.rgs.mef.gov.it/');
+      if (s.includes('lea') || s.includes('salute')) urls.push('https://www.salute.gov.it/');
+      if (s.includes('tar') || s.includes('openga') || s.includes('giustizia')) urls.push('https://openga.giustizia-amministrativa.it/');
+      if (s.includes('ted')) urls.push('https://ted.europa.eu/');
+      if (s.includes('normattiva') || s.includes('manovr') || s.includes('bilancio')) urls.push('https://www.normattiva.it/');
+      if (s.includes('partiti') || s.includes('3/2019') || s.includes('parlamento')) urls.push('https://parlamento19.camera.it/');
+      if (s.includes('agcm')) urls.push('https://www.agcm.it/');
+      if (s.includes('opensanctions') || s.includes('edes')) urls.push('https://www.opensanctions.org/');
+      if (s.includes('mur') || s.includes('universit')) urls.push('https://bandi.mur.gov.it/');
+      if (s.includes('interno') || s.includes('dait') || s.includes('143')) urls.push('https://dait.interno.gov.it/');
+      return urls.length ? urls.join(' · ') : 'https://www.dati.gov.it/';
+    };
+
+    if (report.blocks && report.blocks.length) {
+      parts.push(heading('Appendice di Verifica Redazionale & Legale (Fonti Primarie)', 2));
+      const vRows = report.blocks.map((b, i) => [
+        `Parte ${i + 1}`,
+        b.title || 'Sezione',
+        b.source || 'Open Data ufficiali PA',
+        b.filtersDesc || '—',
+        inferPrimaryPortal(b.source)
+      ]);
+      const vw = isLandscape ? [1200, 3100, 3200, 3900, 3600] : [900, 2100, 2200, 2600, 2300];
+      parts.push(makeTable(['Parte', 'Sezione', 'Fonte Ufficiale', 'Filtri / Perimetro', 'Portale Verifica Atti'], vRows, vw));
+      parts.push(callout(
+        'Garanzia GDPR 0-PF & Clausola di Verifica Giornalistica',
+        'I dati elaborati derivano esclusivamente da banche dati pubbliche istituzionali (persone giuridiche / P.IVA e amministrazioni pubbliche; 0 codici fiscali di persone fisiche). Gli indicatori di rischio (RF1–RF6, punteggi statistici, incroci) hanno natura descrittiva e non costituiscono accertamenti di illeciti: prima della pubblicazione verificare sempre gli atti originali tramite CIG, CF/P.IVA, numero di sentenza o comma di legge.',
+        '0F766E', 'F0FDFA'
+      ));
     }
 
     if (report.footerNote && report.footerNote.trim()) {
