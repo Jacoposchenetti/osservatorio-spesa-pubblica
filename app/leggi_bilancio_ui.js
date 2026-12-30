@@ -71,6 +71,14 @@
     indAdHocQ: '',
     indAdHocGov: '',
     indLobbyOnlyHigh: false,
+    tesQ: '',
+    tesCat: '',
+    tesLaw: '',
+    tesOnlyZ5: false,
+    tesOnlyHighRatio: false,
+    tesSortCol: 'tot',
+    tesSortDir: 'desc',
+    tesPage: 1,
     charts: {},
   };
 
@@ -1861,10 +1869,283 @@
     `;
   }
 
+  function renderTesorettoTab(body, D, hooks) {
+    const T = window.TESORETTO_ODG_DATA;
+    if (!T || !T.rows) {
+      body.innerHTML = `<div class="card" style="padding:18px;">Dataset Tesoretto &amp; OdG non disponibile.</div>`;
+      return;
+    }
+    const sm = T.summary || {};
+    const qLow = (st.tesQ || '').trim().toLowerCase();
+    let rows = T.rows.filter(r => {
+      if (st.tesCat && r.cat !== st.tesCat) return false;
+      if (st.tesLaw && !(r.law || '').includes(st.tesLaw)) return false;
+      if (st.tesOnlyZ5 && !r.z5) return false;
+      if (st.tesOnlyHighRatio && !(r.ratio5 != null && r.ratio5 >= 5)) return false;
+      if (qLow) {
+        const hay = `${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.act || ''}`.toLowerCase();
+        if (!hay.includes(qLow)) return false;
+      }
+      return true;
+    });
+
+    const dir = st.tesSortDir === 'asc' ? 1 : -1;
+    rows = rows.slice().sort((a, b) => {
+      if (st.tesSortCol === 'ben') return dir * (a.ben || '').localeCompare(b.ben || '');
+      if (st.tesSortCol === 'cat') return dir * (a.cat || '').localeCompare(b.cat || '');
+      if (st.tesSortCol === 'ratio5') return dir * ((a.ratio5 ?? -1) - (b.ratio5 ?? -1));
+      if (st.tesSortCol === 'eur5') return dir * ((a.eur5 ?? -1) - (b.eur5 ?? -1));
+      return dir * ((a.tot || 0) - (b.tot || 0));
+    });
+
+    const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (st.tesPage > totalPages) st.tesPage = totalPages;
+    const start = (st.tesPage - 1) * PAGE_SIZE;
+    const pageRows = rows.slice(start, start + PAGE_SIZE);
+    const filteredEur = rows.reduce((s, r) => s + (r.tot || 0), 0);
+    const filteredZ5 = rows.filter(r => r.z5).length;
+
+    const cats = (sm.by_cat || []).map(c => c.cat);
+    const CAT_BADGE = {
+      'Comune / Ente Pubblico': 'background:#eff6ff;color:#1e40af;border-color:#bfdbfe;',
+      'Associazione / ETS / Terzo Settore': 'background:#fef3c7;color:#92400e;border-color:#fde68a;',
+      'Fondazione': 'background:#f3e8ff;color:#6b21a8;border-color:#e9d5ff;',
+      'Parrocchia / Ente Religioso': 'background:#ecfdf5;color:#065f46;border-color:#a7f3d0;',
+      'Scuola / Università / Sanità': 'background:#f1f5f9;color:#334155;border-color:#cbd5e1;',
+      'Altro Ente': 'background:#f8fafc;color:#475569;border-color:#cbd5e1;',
+    };
+
+    body.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Beneficiari ufficiali estratti dai decreti attuativi DAIT Ministero dell\'Interno per il Fondo Mancette / Tesoretto Parlamentare (L. 199/2025 c.772 e L. 207/2024 c.898).', 'Tesoretto & OdG (DAIT)')}>
+          <div class="kpi-lbl">BENEFICIARI TESORETTO (DAIT)</div>
+          <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(sm.total_rows)} · ${fmtEur(sm.total_eur)}</div>
+          <div class="kpi-sub">L. 199/2025 c.772: ${fmtInt(sm.l199_2025_rows)} (${fmtEur(sm.l199_2025_eur)}) · L. 207/2024 c.898: ${fmtInt(sm.l207_2024_rows)}</div>
+        </div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Enti privati, Associazioni, ETS, Fondazioni e Parrocchie con Codice Fiscale pubblicato nei decreti DAIT e incrociati con tutti gli 80.610 enti del 5×1000 Agenzia Entrate.', 'Enti Privati / ETS / Fondazioni')}>
+          <div class="kpi-lbl">PRIVATI / ETS / FONDAZIONI / PARROCCHIE</div>
+          <div class="kpi-val" style="font-size:21px; color:#7c3aed;">${fmtInt(sm.non_comuni_with_cf)} con CF</div>
+          <div class="kpi-sub">${fmtInt(sm.matched_5x1000_count)} presenti nel 5×1000 · ${fmtInt(sm.zero_5x1000_count)} assenti</div>
+        </div>
+        <div class="kpi-card" style="padding:11px 13px; border-left:4px solid #dc2626;" ${tip('Enti privati/ETS/Fondazioni/Parrocchie che hanno ricevuto fondi dal Tesoretto con CF pubblicato, ma risultano ASSENTI dall\'intero elenco nazionale del 5×1000 (80.610 enti AdE 2023): possibili enti neonati, non iscritti o privi di base fiscale diffusa.', 'Segnale € 0 nel 5×1000')}>
+          <div class="kpi-lbl">ASSENTI DAL 5×1000 (€ 0 su 80.610 enti)</div>
+          <div class="kpi-val" style="font-size:21px; color:#dc2626;">${fmtInt(sm.zero_5x1000_count)} enti · ${fmtEur(sm.zero_5x1000_eur)}</div>
+          <div class="kpi-sub">Esclusi Comuni/Regioni/Enti pubblici</div>
+        </div>
+        <div class="kpi-card" style="padding:11px 13px; border-left:4px solid #d97706;" ${tip('Enti presenti nel 5×1000 che ricevono dal Tesoretto un contributo pari ad almeno 5 volte il proprio 5×1000 annuo (fino a 235× per associazioni e 200× per fondazioni).', 'Sproporzione Tesoretto / 5×1000')}>
+          <div class="kpi-lbl">SPROPORZIONE &ge; 5× SUL 5×1000</div>
+          <div class="kpi-val" style="font-size:21px; color:#b45309;">${fmtInt(sm.high_ratio_5x_count)} enti</div>
+          <div class="kpi-sub">Rapporto Contributo OdG / 5×1000 AdE</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px 14px; margin-bottom:12px; background:#f8fafc; border-left:4px solid #0284c7; font-size:12.5px; line-height:1.5;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+          <div style="flex:1; min-width:260px;">
+            <strong style="color:var(--navy-900);">Cos'è il Fondo "Tesoretto / Mancette" (Comma 772 L. 199/2025 &amp; Comma 898 L. 207/2024) e perimetro di copertura:</strong><br>
+            I contributi a singoli beneficiari non compaiono più direttamente nel testo di Normattiva ma vengono smistati tramite <strong>Ordini del Giorno parlamentari</strong> (es. Senato <code>G/1689/137-140/5</code> e <code>G/1718/2/8</code>) e decreti interministeriali MEF.
+            Qui sono indicizzati tutti i <strong>${fmtInt(sm.total_rows)} beneficiari ufficiali (${fmtEur(sm.total_eur)})</strong> dei decreti open-access del <strong>Ministero dell'Interno (DAIT)</strong> — pari al <strong>52,1%</strong> dell'intero Fondo Comma 772 (€ 136,45M nel 2026–27).
+            <span style="color:#475569;">Le quote residue gestite da altri Ministeri (<strong>MUR Università/Ricerca, MiC Cultura, MIT Infrastrutture, Sport, Lavoro</strong>) sono pubblicate separatamente dai rispettivi dicasteri e possono essere verificate o richieste con Istanza FOIA PEC.</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            ${(T.sources || []).map((s, i) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11px;">PDF Ufficiale ${i + 1} (${s.n}) ↗</a>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:9px;">
+          <input type="text" id="tes-q" value="${esc(st.tesQ)}" placeholder="Cerca beneficiario, CF/P.IVA 11 cifre, finalità, provincia (es. Fondazione, Parrocchia, Napoli, Pianificazione strategica)..." style="flex:1; min-width:240px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
+          <select id="tes-cat" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
+            <option value="">Tutte le categorie (${fmtInt(sm.total_rows)})</option>
+            ${cats.map(c => `<option value="${esc(c)}" ${st.tesCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select>
+          <select id="tes-law" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
+            <option value="">Tutte le Manovre</option>
+            <option value="199/2025" ${st.tesLaw === '199/2025' ? 'selected' : ''}>L. 199/2025 c.772 (Manovra 2026)</option>
+            <option value="207/2024" ${st.tesLaw === '207/2024' ? 'selected' : ''}>L. 207/2024 c.898 (Manovra 2025)</option>
+          </select>
+          <button type="button" id="tes-csv" class="btn btn-outline btn-sm" style="font-size:11.5px;">Esporta CSV</button>
+          <button type="button" id="tes-add-rep" class="btn btn-docx btn-sm" style="font-size:11.5px;">+ Aggiungi al Report</button>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; font-size:12px;">
+          <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#b91c1c;">
+              <input type="checkbox" id="tes-z5" ${st.tesOnlyZ5 ? 'checked' : ''}> Solo enti privati con € 0 nel 5×1000 (${fmtInt(sm.zero_5x1000_count)})
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#92400e;">
+              <input type="checkbox" id="tes-hr" ${st.tesOnlyHighRatio ? 'checked' : ''}> Solo sproporzione &ge; 5× sul 5×1000 (${fmtInt(sm.high_ratio_5x_count)})
+            </label>
+          </div>
+          <div style="color:var(--slate-600);">
+            Risultati: <strong>${fmtInt(rows.length)}</strong> · Totale filtrato: <strong>${fmtEur(filteredEur)}</strong>${filteredZ5 ? ` · <span style="color:#b91c1c;font-weight:700;">${filteredZ5} con € 0 nel 5×1000</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:0; overflow-x:auto;">
+        <table class="data-table" style="width:100%; font-size:12px; border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th data-tsort="ben" style="cursor:pointer; text-align:left; padding:9px 10px;">Beneficiario &amp; CF/P.IVA</th>
+              <th data-tsort="cat" style="cursor:pointer; text-align:left; padding:9px 10px;">Categoria</th>
+              <th data-tsort="tot" style="cursor:pointer; text-align:right; padding:9px 10px;">Contributo Totale</th>
+              <th data-tsort="ratio5" style="cursor:pointer; text-align:left; padding:9px 10px;">Incrocio 5×1000 (80.610 enti)</th>
+              <th style="text-align:left; padding:9px 10px;">Finalità Ufficiale &amp; Decreto</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pageRows.length === 0 ? `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--slate-500);">Nessun beneficiario trovato con i filtri selezionati.</td></tr>` : pageRows.map(r => {
+              const catStyle = CAT_BADGE[r.cat] || CAT_BADGE['Altro Ente'];
+              const cfBadges = (r.cfs || []).map(cf => `<button type="button" class="tes-cf-btn" data-cf="${esc(cf)}" style="font-family:monospace; font-size:10.5px; padding:1px 5px; border-radius:4px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; cursor:pointer;" title="Cerca questo CF/P.IVA in tutte le banche dati (Vista Aleph)">${esc(cf)}</button>`).join(' ');
+              const yrDetail = [
+                r.y25 ? `2025: ${fmtEur(r.y25)}` : '',
+                r.y26 ? `2026: ${fmtEur(r.y26)}` : '',
+                r.y27 ? `2027: ${fmtEur(r.y27)}` : '',
+              ].filter(Boolean).join(' · ');
+              let x5Html = '<span style="color:#64748b;">Ente pubblico</span>';
+              if (r.z5) {
+                x5Html = `<span style="display:inline-block; padding:2px 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">⚠ € 0 nel 5×1000</span><div style="font-size:10.5px; color:#64748b; margin-top:2px;">Assente tra gli 80.610 enti AdE</div>`;
+              } else if (r.eur5 != null) {
+                const high = r.ratio5 != null && r.ratio5 >= 5;
+                x5Html = `<div><strong>${fmtEur(r.eur5)}</strong> <span style="color:#64748b;">(${fmtInt(r.sc5)} scelte)</span></div>` +
+                  (r.ratio5 != null ? `<span style="display:inline-block; margin-top:2px; padding:1px 6px; border-radius:99px; font-size:10.5px; font-weight:700; background:${high ? '#fef3c7;color:#92400e;border:1px solid #fde68a' : '#f1f5f9;color:#475569;border:1px solid #cbd5e1'};">Rapporto ${r.ratio5}×</span>` : '');
+              } else if (r.cat !== 'Comune / Ente Pubblico' && r.cat !== 'Scuola / Università / Sanità') {
+                x5Html = '<span style="color:#94a3b8;">CF non indicato in PDF</span>';
+              }
+              const anacTag = r.anac ? `<div style="margin-top:3px; font-size:10.5px; color:#0f766e; font-weight:600;">ANAC 10a: ${fmtEur(r.anac)}</div>` : '';
+              return `
+                <tr style="border-top:1px solid #e2e8f0;">
+                  <td style="padding:8px 10px; vertical-align:top; max-width:300px;">
+                    <div style="font-weight:700; color:var(--navy-900); line-height:1.3;">${esc(r.ben)}</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:4px;">
+                      ${r.pr ? `<span style="font-size:10.5px; font-weight:700; padding:1px 5px; border-radius:4px; background:#e2e8f0; color:#334155;">${esc(r.pr)}</span>` : ''}
+                      ${cfBadges}
+                    </div>
+                  </td>
+                  <td style="padding:8px 10px; vertical-align:top;">
+                    <span style="display:inline-block; padding:2px 7px; border-radius:6px; font-size:10.5px; font-weight:700; border:1px solid; ${catStyle}">${esc(r.cat)}</span>
+                  </td>
+                  <td style="padding:8px 10px; vertical-align:top; text-align:right; white-space:nowrap;">
+                    <div style="font-weight:800; color:#0284c7; font-size:13px;">${fmtEur(r.tot)}</div>
+                    <div style="font-size:10.5px; color:var(--slate-500); margin-top:2px;">${esc(yrDetail)}</div>
+                  </td>
+                  <td style="padding:8px 10px; vertical-align:top; min-width:160px;">
+                    ${x5Html}${anacTag}
+                  </td>
+                  <td style="padding:8px 10px; vertical-align:top; max-width:310px;">
+                    <div style="color:#1e293b; line-height:1.35;">${esc(r.fin || '—')}</div>
+                    <div style="font-size:10.5px; color:var(--slate-500); margin-top:3px;">
+                      ${esc(r.law)} · <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#0284c7; font-weight:600;">PDF DAIT ↗</a>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:12px;">
+        <span style="color:var(--slate-500);">Pagina <strong>${st.tesPage}</strong> di <strong>${totalPages}</strong> (${fmtInt(rows.length)} righe)</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="tes-prev" class="btn btn-outline btn-sm" ${st.tesPage <= 1 ? 'disabled' : ''}>← Prec.</button>
+          <button type="button" id="tes-next" class="btn btn-outline btn-sm" ${st.tesPage >= totalPages ? 'disabled' : ''}>Succ. →</button>
+        </div>
+      </div>
+    `;
+
+    const fq = body.querySelector('#tes-q');
+    let tmr;
+    if (fq) fq.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { st.tesQ = fq.value; st.tesPage = 1; renderTabBody(body, D, hooks); }, 200); };
+    body.querySelector('#tes-cat').onchange = (e) => { st.tesCat = e.target.value; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    body.querySelector('#tes-law').onchange = (e) => { st.tesLaw = e.target.value; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    body.querySelector('#tes-z5').onchange = (e) => { st.tesOnlyZ5 = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    body.querySelector('#tes-hr').onchange = (e) => { st.tesOnlyHighRatio = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    body.querySelectorAll('[data-tsort]').forEach(th => {
+      th.onclick = () => {
+        const col = th.dataset.tsort;
+        if (st.tesSortCol === col) st.tesSortDir = st.tesSortDir === 'desc' ? 'asc' : 'desc';
+        else { st.tesSortCol = col; st.tesSortDir = 'desc'; }
+        renderTabBody(body, D, hooks);
+      };
+    });
+    const bp = body.querySelector('#tes-prev');
+    const bn = body.querySelector('#tes-next');
+    if (bp) bp.onclick = () => { st.tesPage--; renderTabBody(body, D, hooks); };
+    if (bn) bn.onclick = () => { st.tesPage++; renderTabBody(body, D, hooks); };
+    body.querySelectorAll('.tes-cf-btn').forEach(btn => {
+      btn.onclick = () => {
+        const cf = btn.dataset.cf;
+        if (window.ALEPH_SEARCH && window.ALEPH_SEARCH.open) window.ALEPH_SEARCH.open(cf);
+      };
+    });
+    const csvBtn = body.querySelector('#tes-csv');
+    if (csvBtn) {
+      csvBtn.onclick = () => {
+        const hdr = ['Beneficiario', 'Provincia', 'Categoria', 'CF_PIVA', 'Anno2025', 'Anno2026', 'Anno2027', 'Totale_EUR', 'CinquePerMille_EUR', 'Rapporto_5x1000', 'Zero_5x1000', 'Finalita', 'Norma', 'URL_PDF'];
+        const escC = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = [hdr.join(';')].concat(rows.map(r => [
+          r.ben, r.pr, r.cat, (r.cfs || []).join(' '), r.y25 || 0, r.y26 || 0, r.y27 || 0, r.tot || 0,
+          r.eur5 != null ? r.eur5 : '', r.ratio5 != null ? r.ratio5 : '', r.z5 ? 'SI' : 'NO',
+          r.fin || '', r.law || '', r.url || '',
+        ].map(escC).join(';')));
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'tesoretto_odg_comma772_898_dait.csv';
+        a.click();
+      };
+    }
+    const repBtn = body.querySelector('#tes-add-rep');
+    if (repBtn && window.OSS_REPORTS_API) {
+      repBtn.onclick = () => {
+        const filterDesc = [
+          st.tesCat || 'Tutte le categorie',
+          st.tesLaw || 'L. 199/2025 c.772 + L. 207/2024 c.898',
+          st.tesOnlyZ5 ? 'Solo € 0 nel 5×1000' : '',
+          st.tesOnlyHighRatio ? 'Solo sproporzione ≥ 5×' : '',
+          st.tesQ ? `Filtro "${st.tesQ}"` : '',
+        ].filter(Boolean).join(' · ');
+        const sec = {
+          title: `Fondo Tesoretto / Mancette OdG (DAIT Interno) — ${rows.length} beneficiari`,
+          source: 'Ministero dell\'Interno DAIT (DM 21/07/2026 All. 1–2, DM 08/10/2025 All. A) × Agenzia Entrate 5×1000 (80.610 enti)',
+          filters_desc: filterDesc,
+          badge: 'TESORETTO OdG',
+          kpis: [
+            { label: 'Beneficiari filtrati', value: fmtInt(rows.length) },
+            { label: 'Totale assegnato', value: fmtEur(filteredEur) },
+            { label: 'Privati con € 0 nel 5×1000', value: fmtInt(filteredZ5) },
+          ],
+          headers: ['Beneficiario', 'Categoria', 'CF/P.IVA', 'Contributo Tot.', '5×1000 AdE', 'Finalità'],
+          rows: rows.slice(0, 25).map(r => [
+            r.ben,
+            r.cat,
+            (r.cfs || []).join(', ') || '—',
+            fmtEur(r.tot),
+            r.z5 ? '€ 0 (assente su 80.610)' : (r.eur5 != null ? `${fmtEur(r.eur5)} (${r.ratio5}×)` : 'Ente pubblico'),
+            (r.fin || '').slice(0, 110),
+          ]),
+          note: T.coverage_note,
+        };
+        if (window.OSS_REPORTS_API.addSection) {
+          const list = window.OSS_REPORTS_API.list ? window.OSS_REPORTS_API.list() : [];
+          if (!list.length && window.OSS_REPORTS_API.create) {
+            window.OSS_REPORTS_API.create('Dossier Tesoretto & Fondo Mancette Parlamentari', 'Analisi dei decreti attuativi DAIT (L. 199/2025 c.772 e L. 207/2024 c.898) incrociati con il 5×1000.');
+          }
+          window.OSS_REPORTS_API.addSection(sec);
+          repBtn.textContent = '✓ Aggiunto al Report';
+          setTimeout(() => { repBtn.textContent = '+ Aggiungi al Report'; }, 2200);
+        }
+      };
+    }
+  }
+
   function renderTabBody(body, D, hooks) {
     destroyCharts();
     if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.destroyCharts) window.POLITICA_EXTRA_UI.destroyCharts();
     if (st.tab === 'allocs') renderAllocsTab(body, D, hooks);
+    else if (st.tab === 'tesoretto') renderTesorettoTab(body, D, hooks);
     else if (st.tab === 'alignment') renderAlignmentTab(body, D, hooks);
     else if (st.tab === 'lobby') renderLobbyTab(body, D, hooks);
     else if (st.tab === 'donazioni' && window.POLITICA_EXTRA_UI) window.POLITICA_EXTRA_UI.renderDonazioniTab(body, hooks);
@@ -1891,7 +2172,7 @@
       _didCheckUrlPtab = true;
       try {
         const pt = new URLSearchParams(window.location.search).get('ptab');
-        if (pt && ['allocs', 'alignment', 'lobby', 'donazioni', 'regionali', 'rna', 'cinquemille', 'mafiaamm', 'agcm', 'pacdemanio', 'giurisprudenza', 'tedsanctions', 'indagine', 'method'].includes(pt)) st.tab = pt;
+        if (pt && ['allocs', 'tesoretto', 'alignment', 'lobby', 'donazioni', 'regionali', 'rna', 'cinquemille', 'mafiaamm', 'agcm', 'pacdemanio', 'giurisprudenza', 'tedsanctions', 'indagine', 'method'].includes(pt)) st.tab = pt;
       } catch (_) {}
     }
     const m = D.meta;
@@ -1925,6 +2206,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
         <div class="seg-control" id="pol-inner-tabs" style="flex-wrap:wrap;">
           <button type="button" class="seg-btn ${st.tab === 'allocs' ? 'active' : ''}" data-ptab="allocs" ${tip('Esplora tutti gli stanziamenti nominali 2019–2026. Clicca qualsiasi riga per la scheda integrale!')}>1. Leggi di Bilancio (${m.totalNamedAllocs})</button>
+          ${window.TESORETTO_ODG_DATA ? `<button type="button" class="seg-btn ${st.tab === 'tesoretto' ? 'active' : ''}" data-ptab="tesoretto" ${tip('Decreti attuativi del Fondo Mancette / Tesoretto Parlamentare (L. 199/2025 c.772 e L. 207/2024 c.898, DAIT Interno) incrociati con tutti gli 80.610 enti del 5×1000.')}>1b. Tesoretto &amp; OdG (${fmtInt(window.TESORETTO_ODG_DATA.summary?.total_rows || 0)})</button>` : ''}
           <button type="button" class="seg-btn ${st.tab === 'alignment' ? 'active' : ''}" data-ptab="alignment" ${tip('Confronto statistico (Parallel Trends + Difference-in-Differences) tra coalizioni.')}>2. Sindaci &amp; DiD (7.771)</button>
           <button type="button" class="seg-btn ${st.tab === 'lobby' ? 'active' : ''}" data-ptab="lobby" ${tip('Registro Ufficiale Lobbying Camera (369 PG) incrociato con 6M appalti ANAC.')}>3. Lobbying × ANAC (${m.lobbyCrossMatched})</button>
           ${window.DONAZIONI_PARTITI_DATA ? `<button type="button" class="seg-btn ${st.tab === 'donazioni' ? 'active' : ''}" data-ptab="donazioni" ${tip('Erogazioni liberali ai partiti da Persone Giuridiche (L. 3/2019, 2021–2026) + 2×1000 MEF (2015–2025) incrociate con 6M appalti ANAC.')}>4. Donazioni Partiti &amp; 2×1000 (${fmtInt(window.DONAZIONI_PARTITI_DATA.meta?.anacMatchedDonors || 0)})</button>` : ''}
@@ -1968,6 +2250,7 @@
     if (ptab) st.tab = ptab;
     _didCheckUrlPtab = true;
     if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; }
+    else if (ptab === 'tesoretto' && q != null) { st.tesQ = q; st.tesPage = 1; st.tesCat = ''; st.tesOnlyZ5 = false; st.tesOnlyHighRatio = false; }
     else if (ptab === 'lobby' && q != null) { st.lobbyQ = q; st.lobbyPage = 1; }
     else if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.setTabSearch) {
       window.POLITICA_EXTRA_UI.setTabSearch(ptab, q, sec);

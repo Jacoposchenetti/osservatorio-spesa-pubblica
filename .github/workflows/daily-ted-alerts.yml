@@ -26,15 +26,17 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Refresh daily TED EU open tenders, OpenSanctions PG/EDES & Alert Feed
+      - name: Refresh daily TED EU open tenders, MUR University calls, OpenSanctions PG/EDES & Alert Feed
         run: |
           python build_ted_bandi_aperti.py || echo "WARN: TED refresh skipped"
+          python build_universita_concorsi.py || echo "WARN: MUR University calls refresh skipped"
           python build_opensanctions.py || echo "WARN: OpenSanctions refresh skipped"
           python build_changelog_alerts.py
 
       - name: Blocking JS Syntax & GDPR 0-CF16 Gate
         run: |
           node --check app/ted_bandi_aperti.js
+          node --check app/universita_concorsi.js
           node --check app/opensanctions.js
           node --check app/changelog_alerts.js
           python -c "
@@ -68,7 +70,7 @@ jobs:
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/ted_bandi_aperti.js app/opensanctions.js app/changelog_alerts.js app/alerts.xml
+          git add app/build_meta.js app/ted_bandi_aperti.js app/universita_concorsi.js app/opensanctions.js app/changelog_alerts.js app/alerts.xml
           if git diff --cached --quiet; then
             echo "No daily changes detected."
             exit 0

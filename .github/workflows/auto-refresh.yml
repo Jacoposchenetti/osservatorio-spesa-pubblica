@@ -28,12 +28,16 @@ jobs:
 
       - name: Refresh live institutional open-data layers (zero-auth, GDPR 0-PF/0-CF16)
         run: |
+          pip install --quiet pymupdf || echo "WARN: pymupdf optional"
           python build_2x1000_partiti.py || echo "WARN: 2x1000 refresh skipped"
           python build_rna_misure.py || echo "WARN: RNA refresh skipped"
           python build_5x1000_terzo_settore.py || echo "WARN: 5x1000 refresh skipped"
+          python build_cinquemille_index.py || echo "WARN: 5x1000 80k index skipped"
+          python build_tesoretto_odg.py || echo "WARN: Tesoretto OdG DAIT refresh skipped"
           python build_mafia_tuel_amministratori.py || echo "WARN: Art143/DAIT refresh skipped"
           python build_agcm_cdc.py || echo "WARN: AGCM refresh skipped"
           python build_giurisprudenza.py || echo "WARN: Giurisprudenza OpenGA refresh skipped"
+          python build_universita_concorsi.py || echo "WARN: MUR University calls refresh skipped"
           python build_ted_bandi_aperti.py || echo "WARN: TED EU open tenders refresh skipped"
           python build_opensanctions.py || echo "WARN: OpenSanctions PG refresh skipped"
           python build_changelog_alerts.py
@@ -46,12 +50,16 @@ jobs:
           node --check app/alerts_ui.js
           node --check app/changelog_alerts.js
           node --check app/giurisprudenza.js
+          node --check app/giurisprudenza_search.js
           node --check app/ted_bandi_aperti.js
           node --check app/opensanctions.js
           node --check app/agcm_cdc.js
           node --check app/due_per_mille_partiti.js
           node --check app/mafia_tuel_amm.js
           node --check app/cinque_per_mille.js
+          node --check app/cinquemille_search.js
+          node --check app/tesoretto_odg.js
+          node --check app/universita_concorsi.js
           node --check app/rna_misure_adhoc.js
           python -c "
           import glob, re, sys
@@ -70,7 +78,7 @@ jobs:
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/ted_bandi_aperti.js app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/rna_misure_adhoc.js
+          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
           if git diff --cached --quiet; then
             echo "No open-data changes detected."
             exit 0

@@ -169,6 +169,23 @@
       });
     }
 
+    // 4. Live Tesoretto / Fondo Mancette OdG (L. 199/2025 c.772 & L. 207/2024 c.898 — DAIT)
+    for (const r of ((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.rows) || [])) {
+      const cfStr = (r.cfs || []).join(' ');
+      extra.push({
+        id: `tes_${r.src_id || ''}_${r.n || ''}`,
+        src: 'Tesoretto OdG (c.772/898)',
+        sev: (r.z5 || (r.ratio5 != null && r.ratio5 >= 20)) ? 'high' : 'med',
+        dt: r.y27 ? '2026–27' : (r.y25 ? '2025' : '2026'),
+        reg: r.pr || '',
+        title: `Tesoretto ${r.law.split(' ')[1] || 'c.772'}: ${r.ben} (€ ${Math.round(Number(r.tot || 0)).toLocaleString('it-IT')})`,
+        detail: `${r.cat}${cfStr ? ' · CF ' + cfStr : ''}${r.z5 ? ' · ⚠ € 0 nel 5×1000 AdE (su 80.610 enti)' : (r.eur5 != null ? ' · 5×1000 € ' + Math.round(r.eur5).toLocaleString('it-IT') + (r.ratio5 != null ? ' (' + r.ratio5 + '×)' : '') : '')} · ${String(r.fin || '').slice(0, 120)}`,
+        ptab: 'tesoretto',
+        q: (r.cfs && r.cfs[0]) || String(r.ben || '').slice(0, 26),
+        tags: ['tesoretto', 'mancette', 'comma 772', 'odg', r.cat || '', ...(r.cfs || [])],
+      });
+    }
+
     cachedExtendedEvents = base.concat(extra);
     return cachedExtendedEvents;
   }

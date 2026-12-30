@@ -14,6 +14,7 @@ Output:
 """
 import concurrent.futures
 import csv
+import gzip
 import io
 import json
 import os
@@ -27,6 +28,7 @@ APP_DIR = os.path.join(BASE, "app")
 CACHE_DIR = os.path.join(BASE, "data", "giurisprudenza")
 os.makedirs(CACHE_DIR, exist_ok=True)
 OUT_JS = os.path.join(APP_DIR, "giurisprudenza.js")
+OUT_GZ = os.path.join(APP_DIR, "giurisprudenza_10k.json.gz")
 
 CF16_RE = re.compile(r"\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b")
 CIG_RE = re.compile(r"\bCIG[:\s\-]*([A-Z0-9]{10})\b", re.I)
@@ -354,8 +356,45 @@ def main():
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js)
 
+    # Also export ALL public-interest rulings (10k+) in compact gzipped JSON for lazy full-archive browser/AI search
+    courts_l, courts_i = [], {}
+    regs_l, regs_i = [], {}
+    cats_l, cats_i = [], {}
+    esiti_l, esiti_i = [], {}
+    compact_rows = []
+    for r in matched_recs:
+        c_k = r["court"]
+        if c_k not in courts_i:
+            courts_i[c_k] = len(courts_l); courts_l.append(c_k)
+        r_k = r["reg"]
+        if r_k not in regs_i:
+            regs_i[r_k] = len(regs_l); regs_l.append(r_k)
+        cat_k = r["cat"]
+        if cat_k not in cats_i:
+            cats_i[cat_k] = len(cats_l); cats_l.append(cat_k)
+        e_k = r["esito"]
+        if e_k not in esiti_i:
+            esiti_i[e_k] = len(esiti_l); esiti_l.append(e_k)
+        compact_rows.append([
+            courts_i[c_k], regs_i[r_k], cats_i[cat_k], esiti_i[e_k],
+            r["yr"], r["dt"], r["num"], r["ric"], r["ogg"],
+            r["cid"], r["comune"], r["cig"],
+        ])
+    full_payload = {
+        "n": len(compact_rows),
+        "courts": courts_l,
+        "regs": regs_l,
+        "cats": cats_l,
+        "esiti": esiti_l,
+        "rows": compact_rows,
+    }
+    raw_full = json.dumps(full_payload, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(raw_full), "GDPR CF16 LEAK IN giurisprudenza_10k.json.gz!"
+    with gzip.open(OUT_GZ, "wb", compresslevel=9) as gz:
+        gz.write(raw_full.encode("utf-8"))
+
     m = payload["meta"]
-    print(f"\n=== GIURISPRUDENZA AMMINISTRATIVA & CORTE CONTI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
+    print(f"\n=== GIURISPRUDENZA AMMINISTRATIVA & CORTE CONTI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB JS + {os.path.getsize(OUT_GZ)/1024:.1f} KB GZ [{len(compact_rows):,} rulings], GDPR=0) ===", flush=True)
     print(f"  Courts: {m['courtsCovered']}/31 | Scanned: {m['totalScanned']:,} sentenze (2025–2026) -> Public-Interest: {m['publicInterestTotal']:,} (indexed {m['indexedSample']:,})", flush=True)
     print(f"  Comuni matched in rulings: {m['comuniMatched']:,} | Explicit CIG codes extracted: {m['cigsExtracted']:,}", flush=True)
     for bc in payload["byCategory"]:

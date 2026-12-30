@@ -5,7 +5,7 @@
     <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/</link>
     <description>Feed automatico (AGCM Antitrust, 31 TAR/CdS, Art. 143 TUEL, Bandi Aperti UE TED, OpenSanctions/EDES, RNA Ad Hoc, Legge di Bilancio) — GDPR 0-PF/0-CF16.</description>
     <language>it</language>
-    <lastBuildDate>2026-12-28T13:05:25Z</lastBuildDate>
+    <lastBuildDate>2026-12-30T21:03:08Z</lastBuildDate>
     <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (35825) — COMUNE DI BELSITO</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
@@ -55,6 +55,22 @@
       <description>FVG - LR 5/2026, art. 129 - Contributo per la realizzazione di un Bike hotel nel comune di Rigolato (NAZIONALE)</description>
     </item>
     <item>
+      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">osanc_NK-PAdF3tBrfVkDX9tF2QfQYW</guid>
+      <pubDate>2026-12-30</pubDate>
+      <category>OpenSanctions / EDES</category>
+      <description>EU Early Detection and Exclusion System (EDES) · Exclusion Art. 138(1)(c) FR - grave professional misconduct - 2026-06-22 - 2027-06-22 · Incrocio ANAC Appalti: € 443.294.488 (IT)</description>
+    </item>
+    <item>
+      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — Construcciones y Auxiliar de Ferrocarriles S.A. (CAF)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">osanc_ohchr-14851c68383cfb2743a5511df08bfc03d447418b</guid>
+      <pubDate>2026-12-30</pubDate>
+      <category>OpenSanctions / EDES</category>
+      <description>OHCHR List of Companies Linked to Illegal Settlement in the West Bank · &quot;&quot; · Incrocio ANAC Appalti: € 855.655.879 (ES)</description>
+    </item>
+    <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37305) — Regione Autonoma Friuli-Venezia Giulia - Direzione cent</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
       <guid isPermaLink="false">rna_37305</guid>
@@ -69,22 +85,6 @@
       <pubDate>2026-12-30</pubDate>
       <category>RNA Aiuti Ad Hoc</category>
       <description>FVG - CONTRIBUTO ALL&#x27;INTERPORTO CENTRO INGROSSO DI PORDENONE S.P.A. PER LA REALIZZAZIONE DI UN INTERVENTO DI AMMODERNAMENTO E DI ADEGUAMENTO (NAZIONALE)</description>
-    </item>
-    <item>
-      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">osanc_NK-PAdF3tBrfVkDX9tF2QfQYW</guid>
-      <pubDate>2026-12-28</pubDate>
-      <category>OpenSanctions / EDES</category>
-      <description>EU Early Detection and Exclusion System (EDES) · Exclusion Art. 138(1)(c) FR - grave professional misconduct - 2026-06-22 - 2027-06-22 · Incrocio ANAC Appalti: € 443.294.488 (IT)</description>
-    </item>
-    <item>
-      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — Construcciones y Auxiliar de Ferrocarriles S.A. (CAF)</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">osanc_ohchr-14851c68383cfb2743a5511df08bfc03d447418b</guid>
-      <pubDate>2026-12-28</pubDate>
-      <category>OpenSanctions / EDES</category>
-      <description>OHCHR List of Companies Linked to Illegal Settlement in the West Bank · &quot;&quot; · Incrocio ANAC Appalti: € 855.655.879 (ES)</description>
     </item>
     <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37362) — Regione Puglia - Dipartimento Agricoltura e sviluppo ru</title>
