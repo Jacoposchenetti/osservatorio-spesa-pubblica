@@ -28,16 +28,21 @@ jobs:
 
       - name: Refresh live institutional open-data layers (zero-auth, GDPR 0-PF/0-CF16)
         run: |
-          pip install --quiet pymupdf || echo "WARN: pymupdf optional"
+          pip install --quiet pymupdf openpyxl || echo "WARN: optional libs"
           python build_2x1000_partiti.py || echo "WARN: 2x1000 refresh skipped"
+          python build_partiti_bilanci_parlamento.py || echo "WARN: Partiti/Parlamento refresh skipped"
           python build_rna_misure.py || echo "WARN: RNA refresh skipped"
           python build_5x1000_terzo_settore.py || echo "WARN: 5x1000 refresh skipped"
           python build_cinquemille_index.py || echo "WARN: 5x1000 80k index skipped"
           python build_tesoretto_odg.py || echo "WARN: Tesoretto OdG DAIT refresh skipped"
           python build_mafia_tuel_amministratori.py || echo "WARN: Art143/DAIT refresh skipped"
           python build_agcm_cdc.py || echo "WARN: AGCM refresh skipped"
+          python build_anac_delibere.py || echo "WARN: ANAC Delibere refresh skipped"
+          python build_rating_legalita.py || echo "WARN: AGCM Rating Legalita refresh skipped"
+          python build_perlapa_consulenti.py || echo "WARN: PerlaPA PG refresh skipped"
           python build_giurisprudenza.py || echo "WARN: Giurisprudenza OpenGA refresh skipped"
           python build_universita_concorsi.py || echo "WARN: MUR University calls refresh skipped"
+          python build_inpa_concorsi.py || echo "WARN: inPA open PA concorsi refresh skipped"
           python build_ted_bandi_aperti.py || echo "WARN: TED EU open tenders refresh skipped"
           python build_opensanctions.py || echo "WARN: OpenSanctions PG refresh skipped"
           python build_changelog_alerts.py
@@ -78,7 +83,7 @@ jobs:
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/ted_all.json.gz app/opensanctions.js app/agcm_cdc.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
+          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/ted_all.json.gz app/opensanctions.js app/agcm_cdc.js app/agcm_all.json.gz app/corte_conti_all.json.gz app/anac_delibere.js app/anac_delibere_all.json.gz app/rating_legalita.js app/rating_legalita_all.json.gz app/perlapa_consulenze.js app/perlapa_pg_all.json.gz app/inpa_concorsi.js app/inpa_concorsi_all.json.gz app/partiti_bilanci_parlamento.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
           if git diff --cached --quiet; then
             echo "No open-data changes detected."
             exit 0

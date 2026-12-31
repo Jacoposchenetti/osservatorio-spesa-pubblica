@@ -105,7 +105,7 @@ def load_cross_maps():
         if m:
             try:
                 d = json.loads(m.group(1))
-                for k in ("topFirms", "top_firms", "firms"):
+                for k in ("suppliers", "entities", "topFirms", "top_firms", "firms"):
                     for f in d.get(k, []) or []:
                         cf = str(f.get("cf") or f.get("piva") or "").strip()
                         if CF11_RE.match(cf):
@@ -114,20 +114,20 @@ def load_cross_maps():
                 pass
 
     # 2. Party donations PG full archive (app/donazioni_3k.json.gz)
+    # Row schema: [nome, isCorp, donEur, donCnt, years, families, anacCf, anacEur, anacCnt]
     dz_p = os.path.join(APP_DIR, "donazioni_3k.json.gz")
     if os.path.exists(dz_p):
         try:
             d = json.loads(gzip.open(dz_p, "rt", encoding="utf-8").read())
             for r in d.get("rows", []):
-                # tuple or dict
                 if isinstance(r, dict):
                     cf = str(r.get("anacCf") or r.get("cf") or "").strip()
                     if CF11_RE.match(cf):
                         don_map[cf] = float(r.get("donEur") or r.get("eur") or 0)
-                elif isinstance(r, list) and len(r) >= 4:
-                    cf = str(r[1] or "").strip()
+                elif isinstance(r, list) and len(r) >= 7:
+                    cf = str(r[6] or "").strip()
                     if CF11_RE.match(cf):
-                        don_map[cf] = float(r[3] or 0)
+                        don_map[cf] = max(don_map.get(cf, 0.0), float(r[2] or 0))
         except Exception:
             pass
 
@@ -340,9 +340,9 @@ def parse_zip_stream(ym, fp, by_cf, by_reg, by_auth, by_month, by_strum, top_sin
 
 def main():
     t0 = time.time()
-    # 24 full months: 2025_01 .. 2026_12
-    yms = [f"{yr}_{m:02d}" for yr in (2025, 2026) for m in range(1, 13)]
-    print(f"[1/3] Downloading {len(yms)} monthly MiMIT RNA OpenData_Aiuti ZIPs (2025–2026)...", flush=True)
+    # 36 full months: 2024_01 .. 2026_12
+    yms = [f"{yr}_{m:02d}" for yr in (2024, 2025, 2026) for m in range(1, 13)]
+    print(f"[1/3] Downloading {len(yms)} monthly MiMIT RNA OpenData_Aiuti ZIPs (2024–2026)...", flush=True)
     zips = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
         for ym, fp, st in ex.map(download_month, yms):
@@ -440,7 +440,7 @@ def main():
     summary_payload = {
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
-            "period": "2025–2026 (24 mesi completi)",
+            "period": "2024–2026 (36 mesi completi)",
             "monthsLoaded": len(zips),
             "rawRowsScanned": totals["raw_aiuti"],
             "pgGrantsRetained": totals["pg_aiuti"],
@@ -461,7 +461,7 @@ def main():
         "byMonth": [
             {"ym": k, "cnt": v["cnt"], "nom": round(v["nom"], 2), "el": round(v["el"], 2)}
             for k, v in sorted(by_month.items())
-            if k >= "2025-01"
+            if k >= "2024-01"
         ],
         "byAuthority": [
             {"auth": k, "cnt": v["cnt"], "nom": round(v["nom"], 2), "el": round(v["el"], 2)}

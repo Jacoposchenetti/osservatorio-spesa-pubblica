@@ -462,6 +462,15 @@ def main():
 
     print("[4/4] Estrazione Sentenze TAR & Consiglio di Stato Concorsi Universitari (OpenGA 2025–2026)...")
     tar_rulings = extract_openga_uni_rulings(uni_kw_list)
+    if not tar_rulings and os.path.exists(OUT_JS):
+        try:
+            prev_raw = open(OUT_JS, encoding="utf-8").read()
+            prev_j = json.loads(prev_raw.split("=", 1)[1].strip().rstrip(";"))
+            tar_rulings = prev_j.get("tarRulings") or []
+            if tar_rulings:
+                print(f"      -> Preserved {len(tar_rulings)} existing TAR/CdS rulings (CI environment without local OpenGA XML cache).")
+        except Exception:
+            pass
     by_cat = {}
     by_es = {}
     by_court = {}

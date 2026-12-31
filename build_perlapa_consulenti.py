@@ -127,12 +127,11 @@ def load_cross():
                 if isinstance(r, dict):
                     cf = str(r.get("anacCf") or r.get("cf") or "").strip()
                     if CF11_RE.match(cf):
-                        don_by_cf[cf] = float(r.get("donEur") or r.get("eur") or 0)
-                elif isinstance(r, list) and len(r) >= 4:
-                    for idx in (1, 2):
-                        c = str(r[idx] or "").strip()
-                        if CF11_RE.match(c):
-                            don_by_cf[c] = float(r[3] or 0) if isinstance(r[3], (int, float)) else 0
+                        don_by_cf[cf] = max(don_by_cf.get(cf, 0.0), float(r.get("donEur") or r.get("eur") or 0))
+                elif isinstance(r, list) and len(r) >= 7:
+                    c = str(r[6] or "").strip()
+                    if CF11_RE.match(c):
+                        don_by_cf[c] = max(don_by_cf.get(c, 0.0), float(r[2] or 0))
         except Exception:
             pass
 

@@ -28,7 +28,7 @@
     'verifica', 'dettaglio', 'dettagli', 'informazioni', 'info', 'circa', 'riguardo',
   ]);
 
-  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (35+ banche dati ufficiali open-data: SIOPE 2017–2026 su 7.896 Comuni, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, 12 Leggi di Bilancio 2016–2027 su 6 governi, 1.417 beneficiari Tesoretto OdG € 377,86M + 1.450 OdG Camera accolti 2016–2025, Donazioni Partiti 100% PG+PF anonimo & 2×1000, Lobbying Camera, 93.572 Sovvenzioni 20/20 Regioni, 345.332 imprese PG negli Aiuti di Stato Individuali RNA MiMIT 2025–2026 € 167,94 Mld, 4.977 Consulenze Esterne PA PerlaPA solo PG, 175.130 ETS RUNTS & 80.610 enti 5×1000, Art. 143 TUEL Mafia, 1.020 sanzioni Antitrust/Consumatore AGCM 2005–2026 € 6,75 Mld, 1.533 atti reali Corte dei Conti su archivio 213.944, 1.566 delibere vigilanza/sanzioni ANAC, 10.286 sentenze 31/31 TAR/CdS OpenGA, Bandi Aperti UE TED, OpenSanctions/EU EDES).
+  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (40+ banche dati ufficiali open-data: SIOPE 2017–2026 su 7.896 Comuni, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, 12 Leggi di Bilancio 2016–2027 su 6 governi, 1.417 beneficiari Tesoretto OdG € 377,86M + 1.450 OdG Camera accolti 2016–2025, Donazioni Partiti 100% PG+PF anonimo, 2×1000, Registro Nazionale Partiti & Rendiconti Commissione Garanzia + Camera XIX, Lobbying Camera, 93.572 Sovvenzioni 20/20 Regioni, Aiuti di Stato Individuali RNA MiMIT 2024–2026 solo PG, 20.034 Fondi UE Diretti Bruxelles FTS 2023–25 € 10,54 Mld, 4.977 Consulenze Esterne PA PerlaPA solo PG, 175.130 ETS RUNTS & 80.610 enti 5×1000, Art. 143 TUEL Mafia + 49.643 Beni e Aziende Confiscate ANBSC su 2.152 Comuni, 1.020 sanzioni Antitrust/Consumatore AGCM 2005–2026 € 6,75 Mld + 18.264 Rating di Legalità AGCM & revoche, 6.564 atti reali Corte dei Conti su archivio 213.945, 1.566 delibere vigilanza/sanzioni ANAC, 10.286 sentenze 31/31 TAR/CdS OpenGA, Bandi Aperti UE TED, Concorsi Universitari MUR + 1.901 Concorsi PA Aperti inPA 55k posti, OpenSanctions/EU EDES).
 
 REGOLE FERREE:
 1. Rispondi sempre in italiano chiaro, giornalistico, preciso e oggettivo.
@@ -1163,18 +1163,36 @@ REGOLE FERREE:
         const r = await FA.searchOdgStorici(query, { limit: 15 });
         return { ok: true, archive: 'odg_storici_2016_2025', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ anno: x.yr, gov: x.gov, doc: x.doc, firmatario: x.firm, gruppo: x.grp, importoMax: x.maxEur ? fmtEur(x.maxEur) : '—', oggetto: x.obj, url: x.url })) };
       }
+      if (a === 'beni_confiscati') {
+        const r = await FA.searchBeniConfiscati(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'beni_confiscati_anbsc', indexedComuni: r.indexedComuni, indexedAziendePg: r.indexedAziendePg, trovatiComuni: r.totalComuni, trovatiAziendePg: r.totalAziende, comuni: r.comuni.slice(0, 10), aziendePg: r.aziende.slice(0, 10) };
+      }
+      if (a === 'eu_fts') {
+        const r = await FA.searchEuFts(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'eu_fts_2023_2025', indexedTotal: r.indexedTotal, trovati: r.total, totaleEur: fmtEur(r.totalEur), top: r.rows.map(x => ({ cf: x.cf, nome: x.nome, reg: x.reg, city: x.city, grant: x.cnt, eur: fmtEur(x.eur), anni: x.years, programma: x.prog })) };
+      }
+      if (a === 'rating_legalita') {
+        const r = await FA.searchRatingLegalita(query, { limit: 15 });
+        return { ok: true, archive: 'rating_legalita_agcm', indexedTotal: r.indexedTotal, updated: r.updated, trovati: r.total, top: r.rows.map(x => ({ cf: x.cf, nome: x.nome, sede: x.sede, proc: x.proc, esito: x.esito, stelle: x.rating, data: x.dt, revocatoSospeso: x.isNeg, anacEur: fmtEur(x.anacEur), rnaEur: fmtEur(x.rnaEur) })) };
+      }
+      if (a === 'inpa_concorsi') {
+        const r = await FA.searchInpaConcorsi(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'inpa_concorsi_open', indexedTotal: r.indexedTotal, trovati: r.total, totalePosti: r.totalPosti, top: r.rows.map(x => ({ ente: x.ente, reg: x.reg, paCat: x.paCat, posti: x.posti, scadenza: x.scad, titolo: x.tit, url: x.url })) };
+      }
       // 'all' or CF11 lookup across all full archives
       const c11 = String(query || '').match(/\b(\d{11})\b/);
       if (c11) return { ok: true, archive: 'all_by_cf', ...(await FA.queryCode11All(c11[1])) };
-      const [p, d, s, ru, rna, pl] = await Promise.all([
+      const [p, d, s, ru, rna, pl, fts, rl] = await Promise.all([
         FA.searchPartecipate(query, { limit: 5 }).catch(() => null),
         FA.searchDonazioni(query, { limit: 5 }).catch(() => null),
         FA.searchSovvenzioni(query, { limit: 6 }).catch(() => null),
         FA.searchRunts(query, { limit: 5 }).catch(() => null),
         FA.searchRnaAiutiPg(query, { limit: 5 }).catch(() => null),
         FA.searchPerlapa(query, { limit: 5 }).catch(() => null),
+        FA.searchEuFts(query, { limit: 5 }).catch(() => null),
+        FA.searchRatingLegalita(query, { limit: 5 }).catch(() => null),
       ]);
-      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [], runts: ru ? ru.rows : [], rnaAiuti: rna ? rna.rows : [], perlapa: pl ? pl.rows : [] };
+      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [], runts: ru ? ru.rows : [], rnaAiuti: rna ? rna.rows : [], perlapa: pl ? pl.rows : [], euFts: fts ? fts.rows : [], ratingLegalita: rl ? rl.rows : [] };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -2129,7 +2147,7 @@ REGOLE FERREE:
     { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
     { name: 'search_5x1000_80k', description: 'Interroga l archivio INTEGRALE di TUTTI gli 80.610 enti italiani del 5×1000 (Agenzia delle Entrate AF 2023) per nome, Codice Fiscale 11 cifre, Comune o Regione — supera il limite dei Top 320 e trova anche piccole associazioni, ETS, APS, ODV, parrocchie e fondazioni locali.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome associazione/fondazione, CF 11 cifre o Comune (es. "Cuori Blu", "96038950018", "Beth El")' }, region: { type: 'string', description: 'Regione italiana opzionale (es. LAZIO, PIEMONTE, LOMBARDIA)' } }, required: ['query'] } },
     { name: 'search_tar_10k', description: 'Interroga l archivio INTEGRALE di TUTTE le 10.286 sentenze amministrative 2025–2026 su spesa pubblica da tutti i 31 TAR e Consiglio di Stato (OpenGA) per parola chiave, Comune, CIG, materia o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Parola chiave nell oggetto ricorso, Comune, CIG o tribunale (es. "interdittiva", "balneari", "payback", "Consip")' }, region: { type: 'string', description: 'Regione italiana o NAZIONALE (CDS) opzionale' } }, required: ['query'] } },
-    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli: RUNTS 175.130 ETS (archive="runts"), Aiuti di Stato Individuali RNA 2025–26 su 345.332 imprese PG / €167,94 Mld (archive="rna_aiuti"), Corte dei Conti 1.533 delibere Controllo & Giurisdizione (archive="corte_conti"), Delibere Vigilanza & Sanzioni ANAC 1.566 atti (archive="anac_delibere"), Consulenze Esterne PA PerlaPA solo PG 4.977 incarichi (archive="perlapa"), OdG Camera accolti 2016–2025 1.450 atti (archive="odg_storici"), 7.979 partecipate MEF (archive="partecipate"), 2.748 donatori PG (archive="donazioni"), 93.572 sovvenzioni 20 Regioni (archive="sovvenzioni"), 2.905 progetti UE bloccati (archive="eu_stalled"), bandi UE TED (archive="ted") o tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'runts', 'rna_aiuti', 'corte_conti', 'anac_delibere', 'perlapa', 'odg_storici', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
+    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli: RUNTS 175.130 ETS (archive="runts"), Aiuti di Stato Individuali RNA 2024–26 PG (archive="rna_aiuti"), Fondi UE Diretti Bruxelles FTS 2023–25 4.083 PG €10,54 Mld (archive="eu_fts"), Beni & Aziende Confiscate alle Mafie ANBSC 49.643 beni / 2.152 Comuni / 3.507 società PG (archive="beni_confiscati"), Rating di Legalità AGCM 18.264 imprese PG & revoche (archive="rating_legalita"), Concorsi PA Aperti inPA 1.901 bandi / 55k posti (archive="inpa_concorsi"), Corte dei Conti 6.564 delibere Controllo & Giurisdizione (archive="corte_conti"), Delibere Vigilanza & Sanzioni ANAC 1.566 atti (archive="anac_delibere"), Consulenze Esterne PA PerlaPA solo PG 4.977 incarichi (archive="perlapa"), OdG Camera accolti 2016–2025 1.450 atti (archive="odg_storici"), 7.979 partecipate MEF (archive="partecipate"), 2.748 donatori PG (archive="donazioni"), 93.572 sovvenzioni 20 Regioni (archive="sovvenzioni"), 2.905 progetti UE bloccati (archive="eu_stalled"), bandi UE TED (archive="ted") o tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'runts', 'rna_aiuti', 'eu_fts', 'beni_confiscati', 'rating_legalita', 'inpa_concorsi', 'corte_conti', 'anac_delibere', 'perlapa', 'odg_storici', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
     { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
     { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
@@ -3866,6 +3884,14 @@ REGOLE FERREE:
           if (fullByCf && fullByCf.perlapa) {
             const pp = fullByCf.perlapa;
             extraLines.push(`\n- **✅ Trovato nelle Consulenze Esterne PA PerlaPA (4.977 incarichi PG):** **${fmtInt(pp.total)} incarichi** per **${fmtEur(pp.totalEur)}** (es. ${pp.rows[0].pa} ${pp.rows[0].yr}: ${fmtEur(pp.rows[0].eur)})`);
+          }
+          if (fullByCf && fullByCf.euFts) {
+            const ef = fullByCf.euFts;
+            extraLines.push(`\n- **✅ Trovato nei Fondi UE Diretti Bruxelles FTS (2023–2025 · 4.083 PG Italia):** **${ef.nome}** (${ef.reg}) — **${fmtEur(ef.eur)}** (${ef.cnt} grant ${ef.years} · ${ef.prog})`);
+          }
+          if (fullByCf && fullByCf.ratingLegalita) {
+            const rl = fullByCf.ratingLegalita;
+            extraLines.push(`\n- **✅ Trovato nel Rating di Legalità AGCM (18.264 imprese PG):** **${rl.nome}** — **${rl.esito}** ${rl.rating ? `(${rl.rating})` : ''} · Proc. \`${rl.proc}\` (${rl.dt})`);
           }
           if (fullByCf && fullByCf.partecipata) {
             const fp = fullByCf.partecipata;

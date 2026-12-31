@@ -67,6 +67,12 @@ def main():
     don = load_js_obj("donazioni_partiti_anac.js") or {}
     ted = load_js_obj("ted_bandi_aperti.js") or {}
     osanc = load_js_obj("opensanctions.js") or {}
+    anac_del = load_js_obj("anac_delibere.js") or {}
+    rating_leg = load_js_obj("rating_legalita.js") or {}
+    inpa = load_js_obj("inpa_concorsi.js") or {}
+    beni = load_js_obj("beni_confiscati.js") or {}
+    eu_fts = load_js_obj("eu_fts.js") or {}
+    perlapa = load_js_obj("perlapa_consulenze.js") or {}
 
     bdap_online = check_openbdap_online()
 
@@ -220,6 +226,93 @@ def main():
             "detail": f"{x.get('dataset', '')} · {x.get('sanctions', '')[:95]} · Incrocio {x.get('itSource', '')}: € {round(x.get('itEur') or 0):,}".replace(",", "."),
             "url": x.get("url", "https://www.opensanctions.org/"),
             "tags": [(x.get("name") or "").lower(), (x.get("itName") or "").lower(), "opensanctions", "edes", "sanzioni", "debarment"],
+        })
+
+    # 8. Latest ANAC Vigilance & Sanctions Delibere (2025-2026)
+    anac_cnt = 0
+    for a in (anac_del.get("items") or []):
+        if anac_cnt >= 35:
+            break
+        if int(a.get("yr") or 0) < 2025:
+            continue
+        is_hi = any(k in (a.get("cat") or "").lower() for k in ("sanzion", "ordine", "conflitt"))
+        if not is_hi and anac_cnt >= 20:
+            continue
+        anac_cnt += 1
+        events.append({
+            "id": f"anac_del_{anac_cnt}_{a.get('dt', '')}",
+            "dt": a.get("dt") or "2026-01-01",
+            "yr": int(a.get("yr") or 2026),
+            "src": "ANAC Delibere & Sanzioni",
+            "sev": "high" if is_hi else "med",
+            "ptab": "agcm",
+            "q": (a.get("cigs") or [a.get("tit", "")])[0][:28],
+            "reg": "NAZIONALE",
+            "title": f"ANAC ({a.get('cat', '')}) — {(a.get('tit') or '')[:80]}",
+            "detail": (a.get("desc") or "")[:140],
+            "url": a.get("url", "https://www.anticorruzione.it/consulta-i-documenti"),
+            "tags": ["anac", "delibera", (a.get("cat") or "").lower()] + [c.lower() for c in (a.get("cigs") or [])],
+        })
+
+    # 9. Latest Corte dei Conti Controllo & Giurisdizione rulings (2025-2026)
+    cdc_cnt = 0
+    for d in ((agcm.get("cdc") or {}).get("docs") or []):
+        if cdc_cnt >= 30:
+            break
+        if int(d.get("yr") or 0) < 2025:
+            continue
+        cdc_cnt += 1
+        events.append({
+            "id": f"cdc_{cdc_cnt}_{d.get('num', '')}_{d.get('yr', '')}",
+            "dt": d.get("dt") or f"{d.get('yr', 2026)}-01-01",
+            "yr": int(d.get("yr") or 2026),
+            "src": "Corte dei Conti",
+            "sev": "high" if d.get("ch") == "Giurisdizione" else "med",
+            "ptab": "agcm",
+            "q": (d.get("sez") or d.get("tema") or "")[:28],
+            "reg": "NAZIONALE",
+            "title": f"Corte dei Conti ({d.get('ch', '')}) — {(d.get('sez') or '')[:55]} n. {d.get('num', '')}",
+            "detail": f"{d.get('tema', '')} · {d.get('esito', '')} · {(d.get('desc') or d.get('dk') or '')[:115]}",
+            "url": "https://banchedati.corteconti.it/",
+            "tags": ["corte dei conti", (d.get("ch") or "").lower(), (d.get("tema") or "").lower(), (d.get("sez") or "").lower()],
+        })
+
+    # 10. AGCM Rating di Legalità — Revoche / Sospensioni / Riduzioni
+    for r in (rating_leg.get("revokedOrSuspended") or [])[:25]:
+        events.append({
+            "id": f"rat_{r.get('proc', '')}_{r.get('cf', '')}",
+            "dt": r.get("dt") or "2026-01-01",
+            "yr": int(str(r.get("dt") or "2026")[:4]) if str(r.get("dt") or "2026")[:4].isdigit() else 2026,
+            "src": "AGCM Rating Revocato",
+            "sev": "high" if (r.get("anacEur") or 0) > 0 else "med",
+            "ptab": "agcm",
+            "q": r.get("cf", ""),
+            "reg": r.get("reg") or "ITALIA",
+            "title": f"AGCM {r.get('esito', 'Revoca')} — {r.get('nome', '')[:65]} (P.IVA {r.get('cf', '')})",
+            "detail": f"{r.get('sede', '')} · {r.get('proc', '')}" + (f" · Appalti ANAC: € {round(r.get('anacEur') or 0):,}".replace(",", ".") if (r.get("anacEur") or 0) > 0 else ""),
+            "url": "https://www.agcm.it/competenze/rating-di-legalita/elenco-rating",
+            "tags": ["rating", "agcm", "revoca", (r.get("nome") or "").lower(), r.get("cf", "")],
+        })
+
+    # 11. Major Open PA Concorsi on inPA (>= 50 seats)
+    for c in (inpa.get("items") or []):
+        if int(c.get("posti") or 0) < 50:
+            continue
+        if len([e for e in events if e["src"] == "inPA Concorsi PA"]) >= 20:
+            break
+        events.append({
+            "id": f"inpa_{c.get('id', '')[:16]}",
+            "dt": c.get("pub") or time.strftime("%Y-%m-%d"),
+            "yr": int(str(c.get("pub") or "2026")[:4]) if str(c.get("pub") or "2026")[:4].isdigit() else 2026,
+            "src": "inPA Concorsi PA",
+            "sev": "med",
+            "ptab": "universita",
+            "q": (c.get("ente") or "")[:28],
+            "reg": c.get("reg") or "ITALIA",
+            "title": f"Concorso PA inPA ({c.get('posti')} posti) — {(c.get('ente') or '')[:55]}",
+            "detail": f"Scadenza {c.get('scad', '—')} · {(c.get('tit') or '')[:115]}",
+            "url": c.get("url", "https://www.inpa.gov.it/"),
+            "tags": ["inpa", "concorso", (c.get("ente") or "").lower(), (c.get("reg") or "").lower()],
         })
 
     # Normalize dates & sort newest first

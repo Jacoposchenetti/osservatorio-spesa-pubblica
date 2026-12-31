@@ -307,6 +307,7 @@ def fetch_corte_dei_conti():
 
     # Fetch real public Controllo & Giurisdizione rulings via headless Edge on banchedati.corteconti.it
     cache_cdc = os.path.join(CACHE_DIR, "cdc_delibere_cache.json")
+    cache_cdc = os.path.join(CACHE_DIR, "cdc_docs_real_5k.json")
     docs_out = []
     if os.path.exists(cache_cdc) and os.path.getsize(cache_cdc) > 2000:
         docs_out = json.load(open(cache_cdc, encoding="utf-8"))
@@ -322,6 +323,16 @@ def fetch_corte_dei_conti():
                 ("PNRR / Fondi UE", "PNRR OR fondi europei OR coesione"),
                 ("Danno Erariale", "danno erariale OR responsabilità amministrativa"),
                 ("Concessioni / Patrimonio", "concessioni OR patrimonio immobiliare OR canoni"),
+                ("Consulenze / Incarichi Esterni", "incarichi esterni OR consulenze OR collaborazioni"),
+                ("Rifiuti / TARI / Ambiente", "servizio rifiuti OR TARI OR smaltimento rifiuti"),
+                ("Lavori Pubblici / Opere", "lavori pubblici OR opera pubblica OR collaudo"),
+                ("Anticipazioni / Liquidità", "anticipazioni di tesoreria OR cassa OR ritardi pagamenti"),
+                ("Università / Ricerca", "università OR ateneo OR ricerca scientifica"),
+                ("Enti Locali / Rendiconto", "rendiconto di gestione OR bilancio di previsione"),
+                ("Contributi / Sovvenzioni", "contributi pubblici OR sovvenzioni OR associazioni"),
+                ("Personale / Dirigenti", "spesa di personale OR dirigenza OR incentivi tecnici"),
+                ("Beni Confiscati / Antimafia", "beni confiscati OR interdittiva antimafia OR mafia"),
+                ("Fondi Europei / Frodi UE", "frode comunitaria OR fondi strutturali OR FEASR"),
             ]
             captured_auth = {"auth": ""}
             seen_keys = set()
@@ -352,7 +363,7 @@ def fetch_corte_dei_conti():
                                     query: q,
                                     queryLanguage: 'it',
                                     languages: ['it'],
-                                    numberOfDocumentToRetrieve: 100,
+                                    numberOfDocumentToRetrieve: 200,
                                     noEntity: true,
                                     noCluster: true,
                                     entitySearch: false,

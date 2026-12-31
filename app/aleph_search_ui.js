@@ -675,7 +675,7 @@
   async function enrichAlephFullArchives(q, seq) {
     const safe = (p) => p.catch(() => null);
     const FA = window.FULL_ARCHIVES;
-    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist] = await Promise.all([
+    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist, beniConf, euFts, ratingLeg, inpaConc] = await Promise.all([
       window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       window.GIURISPRUDENZA_SEARCH ? safe(window.GIURISPRUDENZA_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       FA ? safe(FA.searchPartecipate(q, { limit: 8 })) : Promise.resolve(null),
@@ -689,6 +689,10 @@
       FA ? safe(FA.searchAnacDelibere(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchPerlapa(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchOdgStorici(q, { limit: 6 })) : Promise.resolve(null),
+      FA ? safe(FA.searchBeniConfiscati(q, { limit: 6 })) : Promise.resolve(null),
+      FA ? safe(FA.searchEuFts(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchRatingLegalita(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchInpaConcorsi(q, { limit: 8 })) : Promise.resolve(null),
     ]);
     if (seq !== asyncEnrichSeq || curTab !== 'aleph' || curQuery.trim() !== q) return;
 
@@ -849,6 +853,69 @@
           sub: (o.obj || '').slice(0, 165),
           meta: o.maxEur ? fmtEur(o.maxEur) : String(o.yr), metaLbl: o.maxEur ? 'Importo citato' : 'Manovra',
           action: () => o.url ? window.open(o.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('tesoretto', o.doc)),
+        });
+      }
+    }
+    if (beniConf && beniConf.comuni) {
+      for (const c of beniConf.comuni.slice(0, 5)) {
+        extra.push({
+          src: 'mafia',
+          badge: `BENI CONFISCATI ANBSC (49.643 ATTI) · ${c.reg}`,
+          sev: c.isMafia143 ? 'high' : 'med', prio: 76,
+          title: `${c.com} (${c.prov}) — ${c.tot} beni confiscati (${c.destPct}% destinati)`,
+          sub: `Immobili: ${c.immDest} dest. + ${c.immGest} in gestione · Aziende: ${c.azDest} dest. + ${c.azGest} in gestione${c.isMafia143 ? ' · SCIOLTO ART. 143' : ''}${c.isOsl ? ' · DISSESTO OSL' : ''}`,
+          meta: `${c.tot} beni`, metaLbl: 'ANBSC',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('mafiaamm', c.com),
+        });
+      }
+      for (const a of (beniConf.aziende || []).slice(0, 5)) {
+        extra.push({
+          src: 'mafia',
+          badge: `AZIENDA CONFISCATA ANBSC (PG) · ${a.stato.toUpperCase()}`,
+          sev: 'high', prio: 75,
+          title: `${a.rs} (${a.com}, ${a.reg})`,
+          sub: `${a.cod} · ${a.tip} · ${a.sett} · ${a.dest}`,
+          meta: a.stato === 'Destinata' ? 'Destinata' : 'In gestione', metaLbl: 'ANBSC Aziende',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('mafiaamm', a.rs.slice(0, 22)),
+        });
+      }
+    }
+    if (euFts && euFts.rows) {
+      for (const f of euFts.rows) {
+        extra.push({
+          src: 'eu_rna',
+          badge: `FONDI UE DIRETTI BRUXELLES (FTS 2023–25 · €10,54 Mld)`,
+          sev: f.eur >= 5e6 ? 'med' : 'info', prio: 68,
+          title: `${f.nome}${f.cf ? ' · P.IVA ' + f.cf : ''}`,
+          sub: `${f.city ? f.city + ', ' : ''}${f.reg} · ${f.cnt} grant (${f.years}) · ${f.prog}${f.anacEur ? ' · ANAC: ' + fmtEur(f.anacEur) : ''}`,
+          meta: fmtEur(f.eur), metaLbl: 'UE FTS Diretti',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('rna', f.cf || f.nome.slice(0, 22)),
+        });
+      }
+    }
+    if (ratingLeg && ratingLeg.rows) {
+      for (const r of ratingLeg.rows) {
+        extra.push({
+          src: 'agcm',
+          badge: r.isNeg ? `RATING LEGALITÀ AGCM · ${r.esito.toUpperCase()}` : `RATING LEGALITÀ AGCM (${r.rating || '★'})`,
+          sev: r.isNeg ? 'high' : 'info', prio: r.isNeg ? 85 : 54,
+          title: `${r.nome} · P.IVA ${r.cf}`,
+          sub: `${r.sede} · ${r.proc} · ${r.esito} (${r.dt})${r.anacEur ? ' · ANAC: ' + fmtEur(r.anacEur) : ''}${r.agcmSanzEur ? ' · MULTA AGCM: ' + fmtEur(r.agcmSanzEur) : ''}`,
+          meta: r.isNeg ? 'REV/SOSP' : (r.rating || '★'), metaLbl: 'AGCM Rating',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('agcm', r.cf || r.nome.slice(0, 22)),
+        });
+      }
+    }
+    if (inpaConc && inpaConc.rows) {
+      for (const c of inpaConc.rows) {
+        extra.push({
+          src: 'univ',
+          badge: `CONCORSO PA APERTO (inPA · ${c.posti || 1} POSTI)`,
+          sev: 'info', prio: 60,
+          title: `${c.ente} — ${c.tit}`,
+          sub: `${c.reg} (${c.sedi || 'Italia'}) · ${c.paCat} · Scadenza: ${c.scad || '—'} · ${c.proc}`,
+          meta: `${c.posti || 1} posti`, metaLbl: `Scad. ${c.scad || ''}`,
+          action: () => c.url ? window.open(c.url, '_blank', 'noopener') : null,
         });
       }
     }
