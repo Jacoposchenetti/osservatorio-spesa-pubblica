@@ -5,7 +5,7 @@
     <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/</link>
     <description>Feed automatico (AGCM Antitrust, 31 TAR/CdS, Art. 143 TUEL, Bandi Aperti UE TED, OpenSanctions/EDES, RNA Ad Hoc, Legge di Bilancio) — GDPR 0-PF/0-CF16.</description>
     <language>it</language>
-    <lastBuildDate>2026-12-31T06:26:42Z</lastBuildDate>
+    <lastBuildDate>2026-12-31T13:02:22Z</lastBuildDate>
     <item>
       <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
@@ -135,6 +135,38 @@
       <description>Valore € 482.300.000 · Scadenza 2027-02-10 · ICT, Software &amp; Telecomunicazioni — Italia – Computer modello desktop – Procedura aperta per l’affidamento di un Accordo Quadr (ROMA)</description>
     </item>
     <item>
+      <title>[AGCM Rating Revocato] AGCM Rating Revocato — PROGITEC S.R.L. (P.IVA 01650680893)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">rat_RT12370_01650680893</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>AGCM Rating Revocato</category>
+      <description>Castel di Iudica (CT) · RT12370 (SICILIA)</description>
+    </item>
+    <item>
+      <title>[AGCM Rating Revocato] AGCM Rating Revocato — I.F.A. S.R.L. (P.IVA 00840850895)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">rat_RT50_00840850895</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>AGCM Rating Revocato</category>
+      <description>Priolo Gargallo (SR) · RT50 (SICILIA)</description>
+    </item>
+    <item>
+      <title>[AGCM Rating Revocato] AGCM Rating Revocato — SIMEG S.R.L. (P.IVA 00644520439)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">rat_RT7549_00644520439</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>AGCM Rating Revocato</category>
+      <description>San Severino Marche (MC) · RT7549 (MARCHE)</description>
+    </item>
+    <item>
+      <title>[AGCM Rating Revocato] AGCM Annullamento d&#x27;ufficio — CO.VE.MA S.R.L. (P.IVA 03428670362)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">rat_RT16755_03428670362</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>AGCM Rating Revocato</category>
+      <description>Castelfranco Emilia (MO) · RT16755 (EMILIA-ROMAGNA)</description>
+    </item>
+    <item>
       <title>[TED Bandi Aperti UE] Bando Aperto UE (888950-2026) — Rete Ferroviaria Italiana S.p.A. - Società con socio un</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
       <guid isPermaLink="false">ted_888950-2026</guid>
@@ -149,6 +181,14 @@
       <pubDate>2026-12-21</pubDate>
       <category>TED Bandi Aperti UE</category>
       <description>Valore € 619.947.110 · Scadenza 2027-03-25 · Ristorazione, Mense &amp; Servizi — Italia – Servizi di ristorazione e di distribuzione pasti – GARA REGIONALE CENTRALIZZATA P (TORINO)</description>
+    </item>
+    <item>
+      <title>[inPA Concorsi PA] Concorso PA inPA (100 posti) — Gestione Governativa Navigazione Laghi Maggiore, di Gar</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=universita</link>
+      <guid isPermaLink="false">inpa_5cb6f26214ee4dd6</guid>
+      <pubDate>2026-12-21</pubDate>
+      <category>inPA Concorsi PA</category>
+      <description>Scadenza 2027-01-05 · Bando di Concorso pubblico esterno per esami per la copertura di n. 100 posto/i di “MARINAIO” (par. 121) – a tempo  (TRENTINO-ALTO ADIGE)</description>
     </item>
     <item>
       <title>[TED Bandi Aperti UE] Bando Aperto UE (883863-2026) — CONSIP SPA</title>
@@ -391,6 +431,22 @@
       <description>RESPINGE · NOTA PROT. N. 0151841 DEL 14.7.2025 RECANTE PROVVEDIMENTO DI DINIEGO DELL’ISTANZA – TRASMESSA CON PEC DEL 15.7.2024 - DI REVISIONE DEI  (CAMPANIA)</description>
     </item>
     <item>
+      <title>[inPA Concorsi PA] Concorso PA inPA (51 posti) — Azienda Sanitaria Provinciale di Trapani</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=universita</link>
+      <guid isPermaLink="false">inpa_39f105501e584d71</guid>
+      <pubDate>2026-12-16</pubDate>
+      <category>inPA Concorsi PA</category>
+      <description>Scadenza 2026-12-31 · Avviso Pubblico di selezione, mediante valutazione comparativa dei curricula, per il conferimento di incarichi libe (SICILIA)</description>
+    </item>
+    <item>
+      <title>[AGCM] AGCM I868 — BYOOVIZ/MANCATA COMMERCIALIZZAZIONE</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">agcm_I868_2026</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>AGCM</category>
+      <description>81_CE/101_CE-Intesa · Sanzione € 100.000 (NAZIONALE)</description>
+    </item>
+    <item>
       <title>[TAR / CdS] CDS n. 202609172 — Sanità, ASL &amp; Accreditamento</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
       <guid isPermaLink="false">giur_CDS_202609172</guid>
@@ -589,62 +645,6 @@
       <pubDate>2026-12-09</pubDate>
       <category>TAR / CdS</category>
       <description>IMPROCEDIBILE PER SOPRAVVENUTA CARENZA DI INTERESSE · DELLA INFORMAZIONE ANTIMAFIA INTERDITTIVA EX ARTT. 84 C. 3 E 4, 89 BIS E 91 C. 6 DEL D. LGS.VO N. 159/2011 E S.M.I. EMESSA A CARICO DEL (CALABRIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Lazio - Roma n. 202619473 — Interdittive Antimafia &amp; Art. 143</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Lazio - Roma_202619473</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA IMPROCEDIBILE · PROVVEDIMENTO PROT. N. 0009488/2024 - INFORMAZIONE ANTIMAFIA INTERDITTIVA AI SENSI DEGLI ARTT. 84 E SS. DEL D.LGS. 159/2011 E CONTESTUA (LAZIO)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sardegna n. 202601457 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sardegna_202601457</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · APPALTO DI SERVIZI - GARA EUROPEA A PROCEDURA APERTA PER L’AFFIDAMENTO DEI SERVIZI DI GESTIONE DI UN CENTRO COLLETTIVO DI ACCOGLIENZA C (SARDEGNA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Campania - Napoli n. 202607351 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Campania - Napoli_202607351</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA IMPROCEDIBILE · DEL PROVVEDIMENTO DI ESCLUSIONE PROT. N. 2340/2026 DEL 18.6.2026 DALLA PROCEDURA DI GARA PER L’AFFIDAMENTO “SERVIZIO DI RACCOLTA INTEGR (CAMPANIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Piemonte n. 202602469 — Demanio, Concessioni &amp; Balneari</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Piemonte_202602469</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>IMPROCEDIBILE PER SOPRAVVENUTA CARENZA DI INTERESSE · DELL’ORDINANZA DIRIGENZIALE DEL COMUNE DI CARMAGNOLA, SETTORE TECNICO, N. 15 DEL 15.09.2023 NOTIFICATA A MEZZO PEC E A MEZZO DELLA POLI (PIEMONTE)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sardegna n. 202601453 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sardegna_202601453</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA IMPROCEDIBILE RICORSO INCIDENTALE · CONTRATTI DELLA P.A. - REVOCA IN AUTOTUTELA DELL&#x27;AFFIDAMENTO DEL SERVIZIO DI PAGAMENTO DELLE AREE DI SOSTA COMUNALI LUNGO LA FASCIA COS (SARDEGNA)</description>
-    </item>
-    <item>
-      <title>[TED Bandi Aperti UE] Bando Aperto UE (850914-2026) — Comune di Palazzolo sull&#x27;Oglio</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">ted_850914-2026</guid>
-      <pubDate>2026-12-08</pubDate>
-      <category>TED Bandi Aperti UE</category>
-      <description>Valore € 470.178.480 · Scadenza 2027-01-22 · Sanità, Farmaci &amp; Dispositivi — Italia – Servizi di assistenza sociale con alloggio – AFFIDAMENTO IN CONCESSIONE, MEDIANTE (PALAZZOLO SULL&#x27;OGLIO)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Campania - Napoli n. 202607173 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Campania - Napoli_202607173</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · DELLA DETERMINAZIONE DELL’AREA VIGILANZA URBANA DEL COMUNE DI PUGLIANELLO N. REG. GEN. N. 12 DEL 21.01.2026, PUBBLICATA ALL’ALBO PRETOR (CAMPANIA)</description>
     </item>
   </channel>
 </rss>

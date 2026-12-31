@@ -610,8 +610,9 @@
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; border-top:1px solid #e2e8f0; padding-top:12px;">
           <button type="button" class="btn ${state.subtab === 'bandi' ? 'btn-primary' : 'btn-outline'}" data-uni-st="bandi">1. Bandi MUR &amp; Classifica Atenei (${fmtInt(m.openBandiTot)})</button>
-          <button type="button" class="btn ${state.subtab === 'tar' ? 'btn-primary' : 'btn-outline'}" data-uni-st="tar">2. Sentenze TAR / CdS Concorsi (${fmtInt(m.tarTot)})</button>
-          <button type="button" class="btn ${state.subtab === 'audit' ? 'btn-primary' : 'btn-outline'}" data-uni-st="audit">3. Audit Singolo Concorso (OpenAlex · Zero-Server)</button>
+          <button type="button" class="btn ${state.subtab === 'inpa' ? 'btn-primary' : 'btn-outline'}" data-uni-st="inpa">2. Concorsi PA Aperti inPA (${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 0)} · ${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalPosti) || 0)} posti)</button>
+          <button type="button" class="btn ${state.subtab === 'tar' ? 'btn-primary' : 'btn-outline'}" data-uni-st="tar">3. Sentenze TAR / CdS Concorsi (${fmtInt(m.tarTot)})</button>
+          <button type="button" class="btn ${state.subtab === 'audit' ? 'btn-primary' : 'btn-outline'}" data-uni-st="audit">4. Audit Singolo Concorso (OpenAlex · Zero-Server)</button>
         </div>
       </div>
 
@@ -624,8 +625,84 @@
 
     const body = document.getElementById('uni-subtab-body');
     if (state.subtab === 'bandi') renderBandiTab(body, D);
+    else if (state.subtab === 'inpa') renderInpaTab(body);
     else if (state.subtab === 'tar') renderTarTab(body, D);
     else renderAuditTab(body, D);
+  }
+
+  function renderInpaTab(body) {
+    const INPA = window.INPA_CONCORSI_DATA;
+    if (!INPA || !INPA.meta) {
+      body.innerHTML = '<div class="card" style="padding:18px;">Dataset Concorsi PA inPA non caricato.</div>';
+      return;
+    }
+    const m = INPA.meta;
+    if (!state.inpaQ) state.inpaQ = '';
+    if (!state.inpaReg) state.inpaReg = '';
+    if (!state.inpaCat) state.inpaCat = '';
+    const q = state.inpaQ.trim().toLowerCase();
+    const list = (INPA.items || []).filter(r => {
+      if (state.inpaReg && r.reg !== state.inpaReg) return false;
+      if (state.inpaCat && r.paCat !== state.inpaCat) return false;
+      if (q && !`${r.cod} ${r.ente} ${r.tit} ${r.fig} ${r.sedi} ${r.reg} ${r.proc}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    body.innerHTML = `
+      <div class="card" style="margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:#334155;">
+        <strong>Concorsi Pubblici PA Nazionali — Portale Ufficiale inPA (Dipartimento Funzione Pubblica):</strong>
+        <strong>${fmtInt(m.totalOpen)} bandi aperti oggi</strong> per <strong>${fmtInt(m.totalPosti)} posti</strong> su <strong>${fmtInt(m.uniqueEnti)} enti pubblici</strong> (Comuni, ASL/Ospedali, Ministeri, Regioni, Università · 0 dati personali).
+      </div>
+      <div class="card" style="padding:12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <input type="text" id="inpa-q" class="search-input" value="${esc(state.inpaQ)}" placeholder="Cerca profilo (es. infermiere, psicologo, istruttore, dirigente), Comune, ASL..." style="flex:1; min-width:220px;" />
+        <select id="inpa-reg" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+          <option value="">Tutte le Regioni</option>
+          ${(INPA.byRegion || []).map(x => `<option value="${esc(x.reg)}" ${state.inpaReg === x.reg ? 'selected' : ''}>${esc(x.reg)} (${x.cnt})</option>`).join('')}
+        </select>
+        <select id="inpa-cat" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+          <option value="">Tutte le PA</option>
+          ${(INPA.byPaCat || []).map(x => `<option value="${esc(x.cat)}" ${state.inpaCat === x.cat ? 'selected' : ''}>${esc(x.cat)} (${x.cnt})</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-primary btn-sm" id="inpa-full-btn">Cerca in tutti i ${fmtInt(m.totalOpen)} bandi →</button>
+      </div>
+      <div id="inpa-full-res"></div>
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px;">
+            <thead><tr><th>Scadenza</th><th>Ente PA &amp; Regione</th><th>Profilo &amp; Titolo Bando</th><th style="text-align:right;">Posti</th><th>Portale</th></tr></thead>
+            <tbody>
+              ${list.slice(0, 80).map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.scad || '—')}</strong><div style="font-size:10px;color:#64748b;">Pub. ${esc(r.pub || '—')}</div></td>
+                  <td style="max-width:220px;"><strong>${esc(r.ente)}</strong><div style="font-size:10.5px;color:#64748b;">${esc(r.reg)} · ${esc(r.paCat)}</div></td>
+                  <td style="max-width:420px;font-size:11.5px;">${esc(r.tit)}${r.fig ? `<div style="font-size:10.5px;color:#0f766e;">${esc(r.fig)}</div>` : ''}</td>
+                  <td style="text-align:right;font-weight:800;color:#1d4ed8;">${fmtInt(r.posti || 1)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">inPA ↗</a></td>
+                </tr>
+              `).join('') || '<tr><td colspan="5" style="text-align:center;padding:20px;color:#64748b;">Nessun bando nei primi 350 — usa "Cerca in tutti i bandi →" per interrogare l\'archivio integrale.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    const qi = body.querySelector('#inpa-q');
+    if (qi) { let tm = null; qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { state.inpaQ = qi.value; renderInpaTab(body); const el = body.querySelector('#inpa-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 180); }; }
+    const rs = body.querySelector('#inpa-reg');
+    if (rs) rs.onchange = (e) => { state.inpaReg = e.target.value; renderInpaTab(body); };
+    const cs = body.querySelector('#inpa-cat');
+    if (cs) cs.onchange = (e) => { state.inpaCat = e.target.value; renderInpaTab(body); };
+    const fb = body.querySelector('#inpa-full-btn');
+    if (fb && window.FULL_ARCHIVES) {
+      fb.onclick = async () => {
+        const box = body.querySelector('#inpa-full-res');
+        if (!box) return;
+        box.innerHTML = '<div class="card" style="padding:10px;margin-bottom:10px;">Ricerca in tutti i bandi inPA...</div>';
+        const res = await window.FULL_ARCHIVES.searchInpaConcorsi(state.inpaQ || '', { reg: state.inpaReg, paCat: state.inpaCat, limit: 60 });
+        box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #0f766e;background:#f0fdfa;">
+          <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale inPA (${fmtInt(res.indexedTotal)} bandi): <strong>${fmtInt(res.total)}</strong> trovati · <strong>${fmtInt(res.totalPosti)} posti</strong></div>
+          <div style="max-height:240px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #ccfbf1;"><strong>${esc(x.ente)}</strong> (${esc(x.reg)} · <strong>${x.posti || 1} posti</strong> · scad. ${esc(x.scad)}) — ${esc(x.tit)} <a href="${esc(x.url)}" target="_blank" rel="noopener">inPA ↗</a></div>`).join('') || 'Nessun bando trovato.'}</div>
+        </div>`;
+      };
+    }
   }
 
   // =========================================================================

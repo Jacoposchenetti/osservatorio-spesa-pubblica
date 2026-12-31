@@ -580,6 +580,50 @@
         );
       }).catch(() => {});
     }
+
+    // Commissione di Garanzia Rendiconti Partiti, Registro Nazionale (79) & Parlamento XIX
+    const PBP = window.PARTITI_BILANCI_PARLAMENTO || null;
+    if (PBP && PBP.meta) {
+      const au = PBP.auditRendiconti2024 || {};
+      const cx = PBP.cameraXIX || {};
+      const wrap = document.createElement('div');
+      wrap.className = 'card';
+      wrap.style.cssText = 'padding:14px 16px; margin-top:14px; border-left:4px solid #1d4ed8;';
+      wrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#1d4ed8;">Parlamento Italiano · Commissione di Garanzia Rendiconti Partiti (D.L. 149/2013) &amp; Camera XIX</div>
+            <div style="font-size:15px; font-weight:800; color:var(--navy-900); margin-top:2px;">Bilanci dei Partiti, Registro Nazionale (${fmtInt(PBP.meta.partitiRegistrati)}) &amp; Trasparenza Parlamentare</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="${esc(au.pdfUrl || 'https://www.camera.it/leg19/1234')}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Relazione Rendiconti 2024 (PDF) ↗</a>
+            <a href="${esc(cx.dichiarazioniPatrimonialiUrl || 'https://www.camera.it/deputati/dichiarazioni-patrimoniali')}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Anagrafe Patrimoniale Camera ↗</a>
+            <a href="${esc(cx.anagrafeParlamentoUrl || 'https://www.parlamento.it/7061')}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Parlamento / Tesorieri ↗</a>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; margin-bottom:12px;">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;"><div style="font-size:10px;color:#64748b;font-weight:700;">RENDICONTI 2024 (REL. 28/04/2026)</div><div style="font-size:17px;font-weight:800;color:#0f172a;">${au.rendicontiPresentati || 68} presentati</div><div style="font-size:11px;color:#047857;">${au.riconosciutiRegolari || 52} regolari · ${au.controlloInItinere || 16} in istruttoria</div></div>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;"><div style="font-size:10px;color:#991b1b;font-weight:700;">CONTESTAZIONI L. 689/81 &amp; FONDAZIONI</div><div style="font-size:17px;font-weight:800;color:#b91c1c;">${(au.inadempientiContestatiL689 || []).length} inadempiente</div><div style="font-size:11px;color:#7f1d1d;">${esc((au.inadempientiContestatiL689 || []).join(', '))} · ${au.fondazioniEquiparateControllate || 28} fondazioni</div></div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;"><div style="font-size:10px;color:#64748b;font-weight:700;">REGISTRO NAZIONALE PARTITI</div><div style="font-size:17px;font-weight:800;color:#1d4ed8;">${fmtInt(PBP.meta.partitiRegistrati)} partiti</div><div style="font-size:11px;color:#475569;">${fmtInt(PBP.meta.deliberazioniCnt)} delibere · ${fmtInt(PBP.meta.relazioniAnnualiCnt)} relazioni (13–24)</div></div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;"><div style="font-size:10px;color:#64748b;font-weight:700;">CAMERA XIX LEGISLATURA</div><div style="font-size:17px;font-weight:800;color:#0f766e;">${fmtInt(cx.deputatiInCarica || 398)} deputati</div><div style="font-size:11px;color:#475569;">${fmtInt(PBP.meta.gruppiParlamentari)} gruppi · Anagrafe L. 441/82</div></div>
+        </div>
+        <div style="font-size:11.5px; color:#475569; margin-bottom:10px;"><strong>Richiamo Commissione Fondo Donne 10%:</strong> ${esc(au.notaFondoDonne || '')}</div>
+        <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:12px;">
+          <div style="max-height:220px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">Registro Nazionale Partiti Politici &amp; Statuti (${fmtInt(PBP.meta.partitiRegistrati)})</div>
+            ${(PBP.registroPartiti || []).slice(0, 40).map(p => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid #f1f5f9;font-size:11px;"><span><strong>${esc(p.nome)}</strong> <span style="color:#64748b;">(${esc(p.sezione.split('—')[0].trim())})</span></span><a href="${esc(p.statutoUrl)}" target="_blank" rel="noopener" style="white-space:nowrap;">Statuto ↗</a></div>`).join('')}
+          </div>
+          <div style="max-height:220px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:11.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">Relazioni Annuali Rendiconti (2013–2024) &amp; Gruppi Camera XIX</div>
+            ${(PBP.relazioniAnnuali || []).slice(0, 10).map(r => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid #f1f5f9;font-size:11px;"><span>${esc(r.tit)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener" style="white-space:nowrap;">PDF ↗</a></div>`).join('')}
+            <div style="margin-top:8px; padding-top:6px; border-top:1px solid #cbd5e1; font-size:11px;">
+              <strong>Composizione Gruppi Camera XIX:</strong> ${(cx.byGruppo || []).slice(0, 8).map(g => `${esc(g.gruppo.split('(')[0].trim())} (${g.seggi})`).join(' · ')}
+            </div>
+          </div>
+        </div>
+      `;
+      body.appendChild(wrap);
+    }
   }
 
   // ── 2. SOVVENZIONI & CONTRIBUTI REGIONALI (PARROCCHIE, SAGRE, PRO LOCO, COOP) ──
@@ -817,6 +861,8 @@
         );
       }).catch(() => {});
     }
+
+
   }
 
   // ── 3. REGISTRO NAZIONALE AIUTI DI STATO (RNA MiMIT 2025–2026) + CONSULENZE PA PERLAPA ──
@@ -825,9 +871,11 @@
     const A = window.RNA_MISURE_DATA || { meta: {}, adHocNamed: [], regionalRegimes: [] };
     const RI = window.RNA_AIUTI_INDIV_DATA || null;
     const PL = window.PERLAPA_CONSULENZE_DATA || null;
+    const FTS = window.EU_FTS_DATA || null;
     const m = A.meta || {};
     const riM = (RI && RI.meta) || {};
     const plM = (PL && PL.meta) || {};
+    const ftsM = (FTS && FTS.meta) || {};
 
     // Default to individual PG aids if available and user hasn't picked a sub-tab yet
     if (!st.rnaSec) st.rnaSec = RI ? 'indiv_pg' : 'adhoc';
@@ -837,6 +885,7 @@
     let src = [];
     if (sec === 'indiv_pg') src = (RI && RI.topFirms) || [];
     else if (sec === 'indiv_single') src = (RI && RI.topSingleGrants) || [];
+    else if (sec === 'eu_fts') src = (FTS && FTS.topBeneficiaries) || [];
     else if (sec === 'perlapa') src = (PL && PL.topContracts) || [];
     else if (sec === 'perlapa_firms') src = (PL && PL.topFirms) || [];
     else if (sec === 'adhoc') src = A.adHocNamed || [];
@@ -846,6 +895,7 @@
       if (!q) return true;
       if (sec === 'indiv_pg') return `${r.cf} ${r.ben} ${r.reg} ${r.topAuth} ${r.topStrum}`.toLowerCase().includes(q);
       if (sec === 'indiv_single') return `${r.cf} ${r.ben} ${r.reg} ${r.auth} ${r.tit} ${r.cor} ${r.cup}`.toLowerCase().includes(q);
+      if (sec === 'eu_fts') return `${r.cf} ${r.nome} ${r.reg} ${r.city} ${r.prog} ${r.btype}`.toLowerCase().includes(q);
       if (sec === 'perlapa') return `${r.pa} ${r.cf} ${r.nome} ${r.rag} ${r.yr}`.toLowerCase().includes(q);
       if (sec === 'perlapa_firms') return `${r.cf} ${r.nome} ${r.topRag}`.toLowerCase().includes(q);
       return `${r.auth} ${r.uff} ${r.tit} ${r.car} ${r.tipo}`.toLowerCase().includes(q);
@@ -856,23 +906,24 @@
 
     const isIndiv = sec === 'indiv_pg' || sec === 'indiv_single';
     const isPerla = sec === 'perlapa' || sec === 'perlapa_firms';
+    const isFts = sec === 'eu_fts';
 
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Aiuti di Stato Individuali RNA (MiMIT, 24 mesi 2025–2026) &amp; Consulenze Esterne PA (PerlaPA — solo PG):</strong>
-        estratti <strong>${fmtInt(riM.pgGrantsRetained || 0)} aiuti individuali a Persone Giuridiche</strong> su <strong>${fmtInt(riM.pgUniqueFirms || 0)} imprese</strong> (<strong>${fmtEur(riM.totalNominalEur || 0)}</strong> nominali · <strong>${fmtInt(riM.pgIndexedGzip || 0)} imprese ≥ € 20k ricercabili per P.IVA</strong>) + <strong>${fmtInt(plM.totalContracts || 0)} incarichi di consulenza esterna PA a società/enti PG</strong> (<strong>${fmtInt(plM.uniqueFirms || 0)} società · ${fmtInt(plM.uniquePAs || 0)} PA · ${fmtEur(plM.totalEur || 0)}</strong>) da PerlaPA (Dipartimento Funzione Pubblica, GDPR 0-CF16).
+        <strong>Aiuti di Stato Individuali RNA (${esc(riM.period || '2024–2026')}), Fondi UE Diretti Bruxelles (FTS 2023–2025) &amp; Consulenze Esterne PA (PerlaPA — solo PG):</strong>
+        estratti <strong>${fmtInt(riM.pgGrantsRetained || 0)} aiuti RNA PG</strong> su <strong>${fmtInt(riM.pgUniqueFirms || 0)} imprese</strong> (<strong>${fmtEur(riM.totalNominalEur || 0)}</strong> · ${fmtInt(riM.pgIndexedGzip || 0)} ricercabili per P.IVA · ${fmtInt(riM.crossAnacCount || 0)} ANAC · ${fmtInt(riM.crossDonCount || 0)} Donatori) + <strong>${fmtInt(ftsM.totalGrantsIT || 0)} grant diretti UE FTS</strong> su <strong>${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} enti/imprese PG</strong> (<strong>${fmtEur(ftsM.totalEur || 0)}</strong>) + <strong>${fmtInt(plM.totalContracts || 0)} incarichi PerlaPA PG</strong> (<strong>${fmtEur(plM.totalEur || 0)}</strong> · GDPR 0-CF16).
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">AIUTI INDIVIDUALI RNA (PG 25–26)</div>
+          <div class="kpi-lbl">AIUTI INDIVIDUALI RNA (PG)</div>
           <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtEur(riM.totalNominalEur || 0)}</div>
-          <div class="kpi-sub">${fmtInt(riM.pgGrantsRetained || 0)} aiuti · ${fmtInt(riM.pgUniqueFirms || 0)} imprese PG</div>
+          <div class="kpi-sub">${fmtInt(riM.pgGrantsRetained || 0)} aiuti · ${fmtInt(riM.pgIndexedGzip || 0)} PG per P.IVA</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">ARCHIVIO RICERCABILE PER P.IVA</div>
-          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(riM.pgIndexedGzip || 0)} PG</div>
-          <div class="kpi-sub">${fmtInt(riM.crossPartCount || 0)} anche Partecipate PA MEF</div>
+          <div class="kpi-lbl">FONDI UE DIRETTI FTS (23–25)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtEur(ftsM.totalEur || 0)}</div>
+          <div class="kpi-sub">${fmtInt(ftsM.totalGrantsIT || 0)} grant · ${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} PG Italia</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">CONSULENZE PA PERLAPA (SOLO PG)</div>
@@ -890,13 +941,14 @@
         <div class="seg-control" style="flex-wrap:wrap;">
           ${RI ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'indiv_pg' ? 'active' : ''}" data-rn="indiv_pg">Aiuti Individuali PG (${fmtInt(riM.pgIndexedGzip || 0)})</button>` : ''}
           ${RI ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'indiv_single' ? 'active' : ''}" data-rn="indiv_single">Grandi Singoli Aiuti (Top 250)</button>` : ''}
+          ${FTS ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'eu_fts' ? 'active' : ''}" data-rn="eu_fts">Fondi UE Diretti FTS (${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} PG)</button>` : ''}
           ${PL ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'perlapa_firms' ? 'active' : ''}" data-rn="perlapa_firms">Consulenze PA · Società (${fmtInt(plM.uniqueFirms || 0)})</button>` : ''}
           ${PL ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'perlapa' ? 'active' : ''}" data-rn="perlapa">Consulenze PA · Incarichi (${fmtInt(plM.totalContracts || 0)})</button>` : ''}
           <button type="button" class="seg-btn rna-sec-btn ${sec === 'adhoc' ? 'active' : ''}" data-rn="adhoc">Misure Ad Hoc (${fmtInt(m.adHocTotal || 0)})</button>
           <button type="button" class="seg-btn rna-sec-btn ${sec === 'regimes' ? 'active' : ''}" data-rn="regimes">Regimi RNA</button>
         </div>
-        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="${isPerla ? 'Cerca società di consulenza, P.IVA, PA committente (Comune, Ministero, ASL)...' : 'Cerca P.IVA 11 cifre, impresa, regione, ente concedente (interroga anche tutte le 345k PG)...'}" style="flex:1; min-width:220px;" />
-        ${(sec === 'indiv_pg' || isPerla) ? `<button type="button" class="btn btn-primary btn-sm" id="rna-full-search">Cerca in tutto l'archivio →</button>` : ''}
+        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="${isFts ? 'Cerca università, impresa, P.IVA, Horizon, CEF, LIFE (4.083 PG Italia)...' : (isPerla ? 'Cerca società di consulenza, P.IVA, PA committente...' : 'Cerca P.IVA 11 cifre, impresa, regione, ente concedente...')}" style="flex:1; min-width:220px;" />
+        ${(sec === 'indiv_pg' || isPerla || isFts) ? `<button type="button" class="btn btn-primary btn-sm" id="rna-full-search">Cerca in tutto l'archivio →</button>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="rna-csv">CSV</button>
       </div>
 
@@ -922,6 +974,14 @@
                   <th>Concedente &amp; Progetto</th>
                   <th style="text-align:right;">Elemento / Nominale</th>
                   <th>Atto</th>
+                </tr>
+              ` : isFts ? `
+                <tr>
+                  <th>Beneficiario Italiano PG (UE FTS) &amp; P.IVA</th>
+                  <th>Regione / Città</th>
+                  <th style="text-align:right;">Grant</th>
+                  <th style="text-align:right;">Fondi Diretti UE (€)</th>
+                  <th>Programma UE Principale (Horizon/CEF/LIFE)</th>
                 </tr>
               ` : sec === 'perlapa_firms' ? `
                 <tr>
@@ -966,6 +1026,20 @@
                   <td style="max-width:340px;font-size:11.5px;">${r.adhoc ? '<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:4px;">AD HOC</span>' : ''}<strong>${esc(r.auth)}</strong><div style="color:var(--slate-600);">${esc(r.tit)}</div></td>
                   <td style="text-align:right;white-space:nowrap;"><strong style="color:#0f766e;">${fmtEur(r.el)}</strong><div style="font-size:10.5px;color:var(--slate-500);">Nom. ${fmtEur(r.nom)}</div></td>
                   <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">RNA ↗</a></td>
+                </tr>
+              `).join('') : isFts ? slice.map(r => `
+                <tr>
+                  <td>
+                    <strong>${esc(r.nome)}</strong>
+                    ${r.anacEur > 0 ? ` <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dbeafe;color:#1d4ed8;font-weight:700;">ANAC ${fmtEur(r.anacEur)}</span>` : ''}
+                    ${r.donEur > 0 ? ` <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;">DONATORE ${fmtEur(r.donEur)}</span>` : ''}
+                    ${r.isPart ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fef3c7;color:#92400e;font-weight:700;">PARTECIPATA</span>' : ''}
+                    <div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">${r.cf ? 'P.IVA ' + esc(r.cf) + ' · ' : ''}${esc(r.btype || 'PG')} · Anni: ${(r.years || []).join(', ')}</div>
+                  </td>
+                  <td style="font-size:11px;"><strong>${esc(r.reg)}</strong>${r.city ? `<div style="color:var(--slate-500);">${esc(r.city)}</div>` : ''}</td>
+                  <td style="text-align:right;font-weight:700;">${fmtInt(r.cnt)}</td>
+                  <td style="text-align:right;font-weight:800;color:#0284c7;white-space:nowrap;">${fmtEur(r.eur)}</td>
+                  <td style="max-width:340px;font-size:11px;"><strong>${esc(r.prog)}</strong>${r.subj ? `<div style="color:var(--slate-500);">${esc(r.subj)}</div>` : ''}</td>
                 </tr>
               `).join('') : sec === 'perlapa_firms' ? slice.map(r => `
                 <tr>
@@ -1022,7 +1096,13 @@
         if (!box) return;
         box.innerHTML = `<div class="card" style="padding:12px;margin-bottom:10px;color:var(--slate-600);">Ricerca nell'archivio integrale compresso in corso...</div>`;
         try {
-          if (isPerla) {
+          if (isFts) {
+            const res = await window.FULL_ARCHIVES.searchEuFts(qv, { limit: 40 });
+            box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #0284c7;background:#f0f9ff;">
+              <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale Fondi UE Diretti FTS (${fmtInt(res.indexedTotal)} PG Italia · 2023–25): <strong>${fmtInt(res.total)}</strong> riscontri · Totale ${fmtEur(res.totalEur)}</div>
+              <div style="max-height:260px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #bae6fd;"><strong>${esc(x.nome)}</strong>${x.cf ? ` (P.IVA <code>${esc(x.cf)}</code>)` : ''} · ${esc(x.reg)} · <strong>${fmtEur(x.eur)}</strong> (${x.cnt} grant ${esc(x.years)}) — ${esc(x.prog)}</div>`).join('') || 'Nessun riscontro.'}</div>
+            </div>`;
+          } else if (isPerla) {
             const res = await window.FULL_ARCHIVES.searchPerlapa(qv, { limit: 40 });
             box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #7c3aed;background:#faf5ff;">
               <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale PerlaPA (${fmtInt(res.indexedTotal)} incarichi PG): <strong>${fmtInt(res.total)}</strong> riscontri · Totale ${fmtEur(res.totalEur)}</div>
@@ -1044,6 +1124,7 @@
     body.querySelector('#rna-next').onclick = () => { if (st.rnaPage < pages) { st.rnaPage++; renderRnaTab(body, hooks); } };
     body.querySelector('#rna-csv').onclick = () => {
       if (sec === 'indiv_pg') exportCsv(['P.IVA', 'Beneficiario', 'Regione', 'Aiuti', 'Elemento_EUR', 'Nominale_EUR', 'Concedente'], list.map(r => [r.cf, r.ben, r.reg, r.cnt, r.el, r.nom, r.topAuth]), 'rna_aiuti_individuali_pg.csv');
+      else if (isFts) exportCsv(['P.IVA', 'Beneficiario', 'Regione', 'Citta', 'Tipo', 'Grant', 'EUR_UE_Diretti', 'Programma'], list.map(r => [r.cf, r.nome, r.reg, r.city, r.btype, r.cnt, r.eur, r.prog]), 'fondi_ue_diretti_fts_italia.csv');
       else if (isPerla) exportCsv(['Anno', 'PA', 'P.IVA', 'Societa', 'Compenso_EUR', 'Oggetto'], list.map(r => [r.yr || (r.years || []).join('-'), r.pa || r.nPa, r.cf, r.nome, r.eur, r.rag || r.topRag]), 'perlapa_consulenze_pg.csv');
       else exportCsv(['CAR', 'Data', 'Autorità', 'Ufficio', 'Tipo Misura', 'Titolo', 'URL'], list.map(r => [r.car, r.dt, r.auth, r.uff, r.tipo, r.tit, r.url]), `rna_misure_${sec}.csv`);
     };
@@ -1285,6 +1366,8 @@
   function renderMafiaAmmTab(body, hooks) {
     destroyCharts();
     const M = window.MAFIA_TUEL_AMM_DATA;
+    const BC = window.BENI_CONFISCATI_DATA || null;
+    const bcM = (BC && BC.meta) || {};
     if (!M || !M.meta) {
       body.innerHTML = `<div class="card" style="padding:20px;">Dati Art. 143 TUEL e Amministratori Regionali non disponibili.</div>`;
       return;
@@ -1293,6 +1376,8 @@
     const sec = st.m143Sec;
     const rawList = sec === 'comuni' ? (M.comuni143 || [])
       : sec === 'active' ? (M.activeCommissions || [])
+      : sec === 'beni_com' ? ((BC && BC.topComuni) || [])
+      : sec === 'beni_az' ? ((BC && BC.topAziendePg) || [])
       : (M.regAdmins || []);
 
     const q = (st.m143Q || '').trim().toLowerCase();
@@ -1301,42 +1386,42 @@
       if (sec === 'comuni' && st.m143OnlyRepeat && r.cnt < 2) return false;
       if (sec === 'comuni' && st.m143OnlyOsl && !r.isOsl) return false;
       if (!q) return true;
-      return `${r.comune || r.nome} ${r.reg || ''} ${r.prov || r.pr || ''} ${r.carica || ''} ${r.partito || ''} ${r.incarico || ''} ${(r.years || []).join(' ')}`.toLowerCase().includes(q);
+      return `${r.comune || r.com || r.rs || r.nome || ''} ${r.reg || ''} ${r.prov || r.pr || ''} ${r.carica || ''} ${r.partito || ''} ${r.incarico || ''} ${r.sett || ''} ${r.tip || ''} ${r.stato || ''} ${(r.years || []).join(' ')}`.toLowerCase().includes(q);
     });
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     if (st.m143Page > pages) st.m143Page = 1;
     const slice = list.slice((st.m143Page - 1) * PAGE, st.m143Page * PAGE);
-    const regs = sec === 'regadm' ? (M.regByRegion || []).map(x => x[0]) : (M.byRegion143 || []).map(x => x[0]);
+    const regs = sec === 'regadm' ? (M.regByRegion || []).map(x => x[0])
+      : (sec === 'beni_com' || sec === 'beni_az') ? ((BC && BC.byRegion) || []).map(x => x.reg)
+      : (M.byRegion143 || []).map(x => x[0]);
     const oslPct = m.uniqueComuni143 ? (m.oslOverlap143 / m.uniqueComuni143 * 100) : 0;
 
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #dc2626; background:#fef2f2; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Scioglimenti Comuni per Infiltrazione Mafiosa (Art. 143 TUEL, 1991–2026) × Dissesto OSL + Anagrafe Amministratori Regionali (Viminale DAIT ${esc(m.daitUpdated)}):</strong>
-        incrocio storico di tutti i <strong>${fmtInt(m.totalDecrees143)} decreti DPR</strong> su <strong>${fmtInt(m.uniqueComuni143)} Comuni</strong> con i bilanci SIOPE, le gestioni commissariali attive (<strong>${fmtInt(m.activeExtraordinaryComuni)} Comuni</strong>, di cui <strong>${fmtInt(m.activeArt143Comuni)} Commissioni Straordinarie art. 143</strong>) e il dissesto finanziario OSL.
-        <strong>Evidenza statistica:</strong> ben <strong>${fmtInt(m.oslOverlap143)} su ${fmtInt(m.uniqueComuni143)} Comuni (${fmtDec(oslPct, 1)}%)</strong> sciolti ex art. 143 sono anche in <strong>dissesto OSL</strong> (rispetto al <code>3,6%</code> della media nazionale — <strong>7,5× più frequente</strong>).
-        Include inoltre l'anagrafe completa degli <strong>${fmtInt(m.regAdminsCount)} Amministratori Regionali in carica</strong> (Presidenti, Assessori e Consiglieri, più ${fmtInt(m.provAdminsCount)} Provinciali e ${fmtInt(m.metroAdminsCount)} Metropolitani — <strong>0 CF16</strong>).
+        <strong>Scioglimenti Art. 143 TUEL (1991–2026), Beni &amp; Aziende Confiscate alle Mafie (ANBSC: ${fmtInt(bcM.totalAssets || 0)} beni su ${fmtInt(bcM.comuniCoinvolti || 0)} Comuni) + Amministratori Regionali DAIT:</strong>
+        incrocio storico di tutti i <strong>${fmtInt(m.totalDecrees143)} decreti DPR</strong> su <strong>${fmtInt(m.uniqueComuni143)} Comuni</strong> (${fmtInt(m.oslOverlap143)} = ${fmtDec(oslPct, 1)}% in dissesto OSL = <strong>7,5× media</strong>) con l'intero archivio nazionale ANBSC+Unioncamere (<strong>${fmtInt(bcM.immobiliDestinati || 0)} immobili destinati + ${fmtInt(bcM.immobiliGestione || 0)} in gestione</strong> · <strong>${fmtInt((bcM.aziendeDestinate || 0) + (bcM.aziendeGestione || 0))} aziende confiscate</strong>, di cui <strong>${fmtInt(bcM.comuniAncheMafia143 || 0)} Comuni anche sciolti Art. 143</strong> e <strong>${fmtInt(bcM.comuniAncheOsl || 0)} in dissesto OSL</strong> · GDPR 0-CF16).
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">DECRETATI ART. 143 (1991–2026)</div>
           <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.totalDecrees143)} decreti</div>
-          <div class="kpi-sub">${fmtInt(m.uniqueComuni143)} Comuni (${fmtInt(m.repeatComuni143)} recidivi ≥2×)</div>
+          <div class="kpi-sub">${fmtInt(m.uniqueComuni143)} Comuni · ${fmtInt(m.oslOverlap143)} anche OSL (7,5×)</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">INCROCIO ART. 143 × DISSESTO OSL</div>
-          <div class="kpi-val" style="font-size:20px; color:#991b1b;">${fmtInt(m.oslOverlap143)} (${fmtDec(oslPct, 1)}%)</div>
-          <div class="kpi-sub">Media nazionale OSL: 3,6% (7,5×)</div>
+          <div class="kpi-lbl">BENI CONFISCATI ANBSC</div>
+          <div class="kpi-val" style="font-size:20px; color:#991b1b;">${fmtInt(bcM.totalAssets || 0)} beni</div>
+          <div class="kpi-sub">${fmtDec(bcM.destinatiPct || 0, 1)}% destinati · ${fmtInt(bcM.comuniCoinvolti || 0)} Comuni</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">COMMISSIONI ATTIVE (24/08/2026)</div>
-          <div class="kpi-val" style="font-size:20px; color:#b45309;">${fmtInt(m.activeArt143Comuni)} art. 143</div>
-          <div class="kpi-sub">Su ${fmtInt(m.activeExtraordinaryComuni)} organi straordinari DAIT</div>
+          <div class="kpi-lbl">AZIENDE CONFISCATE (ANBSC)</div>
+          <div class="kpi-val" style="font-size:20px; color:#b45309;">${fmtInt((bcM.aziendeDestinate || 0) + (bcM.aziendeGestione || 0))} aziende</div>
+          <div class="kpi-sub">${fmtInt(bcM.societaPgEstratte || 0)} società PG · ${fmtInt(bcM.comuniAncheMafia143 || 0)} Comuni Art.143</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">AMMINISTRATORI REGIONALI DAIT</div>
           <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(m.regAdminsCount)} cariche</div>
-          <div class="kpi-sub">20 Regioni · Agg. ${esc(m.daitUpdated)}</div>
+          <div class="kpi-sub">${fmtInt(m.activeArt143Comuni)} Comm. Art.143 attive · Agg. ${esc(m.daitUpdated)}</div>
         </div>
       </div>
 
@@ -1353,11 +1438,13 @@
 
       <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <div class="seg-control" style="flex-wrap:wrap;">
-          <button type="button" class="seg-btn m143-sec-btn ${sec === 'comuni' ? 'active' : ''}" data-ms="comuni">Comuni Art. 143 TUEL (${fmtInt(m.uniqueComuni143)})</button>
-          <button type="button" class="seg-btn m143-sec-btn ${sec === 'active' ? 'active' : ''}" data-ms="active">Commissariamenti Attivi DAIT (${fmtInt(m.activeExtraordinaryComuni)})</button>
-          <button type="button" class="seg-btn m143-sec-btn ${sec === 'regadm' ? 'active' : ''}" data-ms="regadm">Amministratori Regionali in Carica (${fmtInt(m.regAdminsCount)})</button>
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'comuni' ? 'active' : ''}" data-ms="comuni">Comuni Art. 143 (${fmtInt(m.uniqueComuni143)})</button>
+          ${BC ? `<button type="button" class="seg-btn m143-sec-btn ${sec === 'beni_com' ? 'active' : ''}" data-ms="beni_com">Beni Confiscati ANBSC (${fmtInt(bcM.comuniCoinvolti || 0)} Comuni)</button>` : ''}
+          ${BC ? `<button type="button" class="seg-btn m143-sec-btn ${sec === 'beni_az' ? 'active' : ''}" data-ms="beni_az">Aziende Confiscate PG (${fmtInt(bcM.societaPgEstratte || 0)})</button>` : ''}
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'active' ? 'active' : ''}" data-ms="active">Commissariamenti DAIT (${fmtInt(m.activeExtraordinaryComuni)})</button>
+          <button type="button" class="seg-btn m143-sec-btn ${sec === 'regadm' ? 'active' : ''}" data-ms="regadm">Amministratori Regionali (${fmtInt(m.regAdminsCount)})</button>
         </div>
-        <input type="text" id="m143-q" class="search-input" value="${esc(st.m143Q)}" placeholder="${sec === 'regadm' ? 'Cerca consigliere, assessore, partito, regione...' : 'Cerca comune, provincia, anno...'}" style="flex:1; min-width:200px;" />
+        <input type="text" id="m143-q" class="search-input" value="${esc(st.m143Q)}" placeholder="${sec === 'beni_az' ? 'Cerca società confiscata, settore, Comune, Regione...' : (sec === 'beni_com' ? 'Cerca tra i 2.152 Comuni con beni confiscati ANBSC...' : (sec === 'regadm' ? 'Cerca consigliere, assessore, partito, regione...' : 'Cerca comune, provincia, anno...'))}" style="flex:1; min-width:200px;" />
         ${sec !== 'active' ? `
           <select id="m143-reg" class="filter-select" style="width:auto;">
             <option value="">Tutte le Regioni</option>
@@ -1385,6 +1472,23 @@
                   <th>Anni Decreti DPR</th>
                   <th>Stato / Incroci</th>
                   <th>Scheda Bilancio</th>
+                </tr>
+              ` : sec === 'beni_com' ? `
+                <tr>
+                  <th>Comune (Prov.) &amp; Incroci Mafia/OSL</th>
+                  <th>Regione</th>
+                  <th style="text-align:right;">Immobili Dest. / Gest.</th>
+                  <th style="text-align:right;">Aziende Dest. / Gest.</th>
+                  <th style="text-align:right;">Totale Beni</th>
+                  <th style="text-align:right;">% Destinati</th>
+                </tr>
+              ` : sec === 'beni_az' ? `
+                <tr>
+                  <th>Società PG Confiscata (ANBSC)</th>
+                  <th>Stato &amp; Destinazione</th>
+                  <th>Settore / Forma</th>
+                  <th>Comune &amp; Regione</th>
+                  <th>Codice</th>
                 </tr>
               ` : sec === 'active' ? `
                 <tr>
@@ -1420,6 +1524,27 @@
                   <td>
                     ${r.id && hooks && hooks.openDrawerById ? `<button type="button" class="btn btn-outline btn-sm m143-open-com" data-cid="${esc(r.id)}" style="font-size:10.5px; padding:2px 7px;">Bilancio SIOPE →</button>` : '—'}
                   </td>
+                </tr>
+              `).join('') : sec === 'beni_com' ? slice.map(r => `
+                <tr>
+                  <td>
+                    <strong>${esc(r.com)}</strong> <span style="color:var(--slate-500);">(${esc(r.prov)})</span>
+                    ${r.isMafia143 ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;">SCIOLTO ART. 143</span>' : ''}
+                    ${r.isOsl ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fef3c7;color:#92400e;font-weight:700;">DISSESTO OSL</span>' : ''}
+                  </td>
+                  <td style="font-size:11px;">${esc(r.reg)}</td>
+                  <td style="text-align:right;white-space:nowrap;"><strong>${fmtInt(r.immDest)}</strong> / ${fmtInt(r.immGest)}</td>
+                  <td style="text-align:right;white-space:nowrap;"><strong>${fmtInt(r.azDest)}</strong> / ${fmtInt(r.azGest)}</td>
+                  <td style="text-align:right;font-weight:800;color:#991b1b;">${fmtInt(r.tot)}</td>
+                  <td style="text-align:right;font-weight:700;color:${r.destPct < 45 ? '#dc2626' : '#0f766e'};">${fmtDec(r.destPct, 1)}%</td>
+                </tr>
+              `).join('') : sec === 'beni_az' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.rs)}</strong></td>
+                  <td><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.stato === 'Destinata' ? '#dcfce7;color:#166534' : '#fef3c7;color:#92400e'};">${esc(r.stato)}</span><div style="font-size:10.5px;color:var(--slate-500);">${esc(r.dest || '—')}${r.dt ? ' · ' + esc(r.dt) : ''}</div></td>
+                  <td style="font-size:11px;"><strong>${esc(r.sett)}</strong><div style="color:var(--slate-500);">${esc(r.tip)}</div></td>
+                  <td style="font-size:11px;">${esc(r.com)} (${esc(r.reg)})</td>
+                  <td style="font-family:monospace;font-size:10.5px;color:var(--slate-500);">${esc(r.cod)}</td>
                 </tr>
               `).join('') : sec === 'active' ? slice.map(r => `
                 <tr>
@@ -1513,6 +1638,7 @@
     destroyCharts();
     const G = window.AGCM_CDC_DATA;
     const AD = window.ANAC_DELIBERE_DATA || null;
+    const RL = window.RATING_LEGALITA_DATA || null;
     if (!G || !G.meta) {
       body.innerHTML = `<div class="card" style="padding:20px;">Dati AGCM Antitrust, Corte dei Conti &amp; Delibere ANAC non disponibili.</div>`;
       return;
@@ -1521,17 +1647,20 @@
     const cdc = G.cdc || { meta: {}, docs: [], stats: {} };
     const cdcM = cdc.meta || {};
     const adM = (AD && AD.meta) || {};
+    const rlM = (RL && RL.meta) || {};
     const sec = st.agcmSec || 'entities';
     const isEnt = sec === 'entities';
     const isCases = sec === 'cases';
     const isCdc = sec === 'cdc';
     const isAnacDel = sec === 'anac_del';
+    const isRating = sec === 'rating';
 
     let src = [];
     if (isEnt) src = G.entityCross || [];
     else if (isCases) src = G.cases || [];
     else if (isCdc) src = cdc.docs || [];
     else if (isAnacDel) src = (AD && AD.items) || [];
+    else if (isRating) src = st.ratingOnlyNeg ? ((RL && RL.revokedOrSuspended) || []) : [...((RL && RL.revokedOrSuspended) || []), ...((RL && RL.sanctionedWithRating) || []), ...((RL && RL.topAnacCross) || [])];
 
     const q = (st.agcmQ || '').trim().toLowerCase();
     const list = src.filter(r => {
@@ -1545,6 +1674,7 @@
         else if (isCases) hay = `${r.rif} ${r.area || ''} ${r.caso} ${r.fs} ${r.date} ${(r.entities || []).join(' ')}`;
         else if (isCdc) hay = `${r.ch} ${r.tema} ${r.sez} ${r.num} ${r.esito} ${r.desc} ${r.yr}`;
         else if (isAnacDel) hay = `${r.tit} ${r.cat} ${r.src} ${r.desc} ${(r.cigs || []).join(' ')} ${r.yr}`;
+        else if (isRating) hay = `${r.cf} ${r.nome} ${r.reg} ${r.sede} ${r.proc} ${r.esito} ${r.rating}`;
         if (!hay.toLowerCase().includes(q)) return false;
       }
       return true;
@@ -1597,8 +1727,10 @@
           <button type="button" class="seg-btn agcm-sec-btn ${isCases ? 'active' : ''}" data-as="cases">Sanzioni AGCM (${fmtInt(m.totalCases)})</button>
           <button type="button" class="seg-btn agcm-sec-btn ${isCdc ? 'active' : ''}" data-as="cdc">Corte dei Conti (${fmtInt(cdcM.indexedDocs || 0)})</button>
           ${AD ? `<button type="button" class="seg-btn agcm-sec-btn ${isAnacDel ? 'active' : ''}" data-as="anac_del">Delibere &amp; Sanzioni ANAC (${fmtInt(adM.totalIndexed || 0)})</button>` : ''}
+          ${RL ? `<button type="button" class="seg-btn agcm-sec-btn ${isRating ? 'active' : ''}" data-as="rating">Rating Legalità AGCM (${fmtInt(rlM.totalPG || 0)} · ${fmtInt(rlM.revokedSuspendedCnt || 0)} rev.)</button>` : ''}
         </div>
-        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="${isCdc ? 'Cerca sezione, Comune, dissesto, partecipate, danno erariale...' : (isAnacDel ? 'Cerca delibera ANAC, ente, CIG, sanzione, inconferibilità...' : 'Cerca società, codice caso (es. I808, Consip, sanità, Enel)...')}" style="flex:1; min-width:200px;" />
+        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="${isRating ? 'Cerca tra 18.264 imprese PG con Rating Legalità AGCM, P.IVA o revoche...' : (isCdc ? 'Cerca sezione, Comune, dissesto, partecipate, danno erariale...' : (isAnacDel ? 'Cerca delibera ANAC, ente, CIG, sanzione, inconferibilità...' : 'Cerca società, codice caso (es. I808, Consip, sanità, Enel)...'))}" style="flex:1; min-width:200px;" />
+        ${isRating ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="rat-neg" ${st.ratingOnlyNeg ? 'checked' : ''} /> Solo Revoche/Sospensioni (${fmtInt(rlM.revokedSuspendedCnt || 0)})</label>` : ''}
         ${isCases ? `<select id="agcm-area" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Tutte le aree</option><option value="Concorrenza" ${st.agcmArea === 'Concorrenza' ? 'selected' : ''}>Concorrenza (${fmtInt(m.concCases || 0)})</option><option value="Consumatore" ${st.agcmArea === 'Consumatore' ? 'selected' : ''}>Consumatore (${fmtInt(m.consCases || 0)})</option></select><label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="agcm-proc" ${st.agcmOnlyProc ? 'checked' : ''} /> Solo gare/PA (${fmtInt(m.procCases)})</label>` : ''}
         ${isCdc ? `<select id="cdc-ch" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Controllo + Giurisdizione</option><option value="Controllo" ${st.cdcCh === 'Controllo' ? 'selected' : ''}>Solo Controllo (${fmtInt(cdcM.controlloDocs || 0)})</option><option value="Giurisdizione" ${st.cdcCh === 'Giurisdizione' ? 'selected' : ''}>Solo Giurisdizione (${fmtInt(cdcM.giurisdizioneDocs || 0)})</option></select>` : ''}
         ${isAnacDel ? `<select id="anac-del-cat" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Tutte le categorie (${fmtInt(adM.totalIndexed || 0)})</option>${(AD.byCategory || []).map(c => `<option value="${esc(c.cat)}" ${st.anacDelCat === c.cat ? 'selected' : ''}>${esc(c.cat)} (${c.cnt})</option>`).join('')}</select>` : ''}
@@ -1635,6 +1767,14 @@
                   <th>Tema &amp; Esito</th>
                   <th>Estratto Ufficiale (GDPR 0-PF)</th>
                   <th>Portale</th>
+                </tr>
+              ` : isRating ? `
+                <tr>
+                  <th>Impresa PG &amp; P.IVA (AGCM Rating)</th>
+                  <th>Esito &amp; Stelle</th>
+                  <th>Sede &amp; Procedimento</th>
+                  <th style="text-align:right;">Appalti ANAC / RNA</th>
+                  <th>Incroci</th>
                 </tr>
               ` : `
                 <tr>
@@ -1687,6 +1827,17 @@
                   <td style="max-width:420px;font-size:11.5px;color:var(--slate-700);">${r.desc ? esc(r.desc) : (r.dk ? `<span style="font-family:monospace;font-size:10.5px;color:var(--slate-500);">Rif. portale: ${esc(r.dk)}</span> <span style="font-size:10.5px;color:var(--slate-500);">(testo integrale sul portale ufficiale CdC)</span>` : '—')}</td>
                   <td style="white-space:nowrap;"><a href="https://banchedati.corteconti.it/" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">CdC ↗</a></td>
                 </tr>
+              `).join('') : isRating ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.nome)}</strong><div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">P.IVA ${esc(r.cf)} · Decisione ${esc(r.dt)}</div></td>
+                  <td style="white-space:nowrap;">
+                    <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.isNeg ? '#fee2e2;color:#991b1b' : '#dcfce7;color:#166534'};">${esc(r.esito)}</span>
+                    ${r.rating ? `<div style="font-weight:800;color:#b45309;margin-top:2px;">${esc(r.rating)}</div>` : ''}
+                  </td>
+                  <td style="font-size:11px;">${esc(r.sede)}<div style="color:var(--slate-500);">${esc(r.proc)}${r.scad ? ' · Scad/Atto ' + esc(r.scad) : ''}</div></td>
+                  <td style="text-align:right;font-size:11.5px;white-space:nowrap;">${r.anacEur > 0 ? `<strong>ANAC ${fmtEur(r.anacEur)}</strong>` : '—'}${r.rnaEur > 0 ? `<div style="color:#0f766e;">RNA ${fmtEur(r.rnaEur)}</div>` : ''}</td>
+                  <td style="font-size:10.5px;">${r.agcmSanzEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#fee2e2;color:#991b1b;font-weight:700;">MULTA AGCM ${fmtEur(r.agcmSanzEur)}</span> ` : ''}${r.donEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-weight:700;">DONATORE ${fmtEur(r.donEur)}</span>` : (!r.agcmSanzEur ? '—' : '')}</td>
+                </tr>
               `).join('') : slice.map(r => `
                 <tr>
                   <td style="white-space:nowrap;">
@@ -1737,6 +1888,8 @@
     if (cc) cc.onchange = (e) => { st.cdcCh = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
     const adc = body.querySelector('#anac-del-cat');
     if (adc) adc.onchange = (e) => { st.anacDelCat = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    const rneg = body.querySelector('#rat-neg');
+    if (rneg) rneg.onchange = (e) => { st.ratingOnlyNeg = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
     body.querySelector('#agcm-prev').onclick = () => { if (st.agcmPage > 1) { st.agcmPage--; renderAgcmCdcTab(body, hooks); } };
     body.querySelector('#agcm-next').onclick = () => { if (st.agcmPage < pages) { st.agcmPage++; renderAgcmCdcTab(body, hooks); } };
     body.querySelectorAll('.agcm-cig-btn').forEach(b => {
@@ -2210,6 +2363,8 @@
         }
       }).catch(() => {});
     }
+
+
   }
 
   // ── 9. BANDI APERTI UE (TED API v3) & OPENSANCTIONS / EU EDES (PG ONLY) ─────

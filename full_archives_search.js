@@ -375,12 +375,105 @@
     return { indexedTotal: d.total || (d.rows || []).length, total, rows: out };
   }
 
-  // 12. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
+  // 12. ANBSC — Beni & Aziende Confiscate alle Mafie (2.152 Comuni + 3.507 società PG, GDPR 0-PF)
+  async function searchBeniConfiscati(query, opts) {
+    const d = await loadGz('beni_conf', 'beni_confiscati_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const regF = norm(o.reg || '');
+    const tokens = tokenize(query || '');
+    const comOut = [];
+    let comTot = 0;
+    for (const r of (d.comuni || [])) {
+      if (regF && norm(r[2]) !== regF) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]}`, tokens)) continue;
+      comTot++;
+      if (comOut.length < limit) comOut.push({ com: r[0], prov: r[1], reg: r[2], immDest: r[3], immGest: r[4], azDest: r[5], azGest: r[6], tot: r[7], destPct: r[8], isMafia143: Boolean(r[9]), isOsl: Boolean(r[10]) });
+    }
+    const azOut = [];
+    let azTot = 0;
+    for (const r of (d.aziende || [])) {
+      if (regF && norm(r[5]) !== regF) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]} ${r[7]}`, tokens)) continue;
+      azTot++;
+      if (azOut.length < limit) azOut.push({ cod: r[0], rs: r[1], stato: r[2], tip: r[3], sett: r[4], reg: r[5], com: r[6], dest: r[7], dt: r[8] });
+    }
+    return { indexedComuni: d.nComuni || 0, indexedAziendePg: d.nAziendePg || 0, totalComuni: comTot, totalAziende: azTot, comuni: comOut, aziende: azOut };
+  }
+
+  // 13. Fondi UE Diretti Commissione Europea (FTS 2023–2025 · 4.083 PG Italia · € 10,54 Mld)
+  async function searchEuFts(query, opts) {
+    const d = await loadGz('eu_fts', 'eu_fts_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const regF = norm(o.reg || '');
+    const raw = String(query || '').trim().replace(/^IT/i, '');
+    const tokens = tokenize(raw);
+    const hydrate = (r) => ({ cf: r[0], nome: r[1], reg: r[2], city: r[3], btype: r[4], cnt: r[5], eur: r[6], years: r[7], prog: r[8], anacEur: r[9], rnaEur: r[10], donEur: r[11] });
+    const out = [];
+    let total = 0, totalEur = 0;
+    for (const r of (d.rows || [])) {
+      if (regF && norm(r[2]) !== regF) continue;
+      if (/^\d{11}$/.test(raw)) {
+        if (r[0] !== raw) continue;
+      } else if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[8]}`, tokens)) continue;
+      total++;
+      totalEur += r[6] || 0;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, total, totalEur: Math.round(totalEur), rows: out };
+  }
+
+  // 14. AGCM — Rating di Legalità & Revoche/Sospensioni (18.264 imprese PG)
+  async function searchRatingLegalita(query, opts) {
+    const d = await loadGz('rating_leg', 'rating_legalita_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const onlyNeg = Boolean(o.onlyNeg);
+    const raw = String(query || '').trim().replace(/^IT/i, '');
+    const tokens = tokenize(raw);
+    const hydrate = (r) => ({ cf: r[0], nome: r[1], reg: r[2], sede: r[3], proc: r[4], dt: r[5], esito: r[6], rating: r[7], scad: r[8], isNeg: Boolean(r[9]), anacEur: r[10], rnaEur: r[11], donEur: r[12], agcmSanzEur: r[13] });
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (onlyNeg && !r[9]) continue;
+      if (/^\d{11}$/.test(raw)) {
+        if (r[0] !== raw) continue;
+      } else if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[6]} ${r[7]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, updated: d.updated || '', total, rows: out };
+  }
+
+  // 15. inPA.gov.it — Concorsi Pubblici PA Aperti Oggi (1.901 concorsi · 55.368 posti)
+  async function searchInpaConcorsi(query, opts) {
+    const d = await loadGz('inpa', 'inpa_concorsi_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const regF = norm(o.reg || '');
+    const catF = String(o.paCat || '').trim();
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ id: r[0], cod: r[1], ente: r[2], paCat: r[3], reg: r[4], sedi: r[5], tit: r[6], fig: r[7], posti: r[8], cand: r[9], pub: r[10], scad: r[11], proc: r[12], url: r[13] });
+    const out = [];
+    let total = 0, totalPosti = 0;
+    for (const r of (d.rows || [])) {
+      if (regF && norm(r[4]) !== regF) continue;
+      if (catF && r[3] !== catF) continue;
+      if (!matchAllTokens(`${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]} ${r[7]} ${r[12]}`, tokens)) continue;
+      total++;
+      totalPosti += r[8] || 0;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, totalPostiAll: d.posti || 0, total, totalPosti, rows: out };
+  }
+
+  // 16. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
   async function queryCode11All(cf) {
     const clean = String(cf || '').replace(/\s+/g, '').replace(/^IT/i, '');
     if (!/^\d{11}$/.test(clean)) return {};
     const safe = (p) => p.catch(() => null);
-    const [part, don, sov, c5, runts, rnaPg, perlapa] = await Promise.all([
+    const [part, don, sov, c5, runts, rnaPg, perlapa, euFts, ratingLeg] = await Promise.all([
       safe(searchPartecipate(clean, { limit: 3 })),
       safe(searchDonazioni(clean, { limit: 3 })),
       safe(searchSovvenzioni(clean, { limit: 5 })),
@@ -388,6 +481,8 @@
       safe(searchRunts(clean, { limit: 2 })),
       safe(searchRnaAiutiPg(clean, { limit: 2 })),
       safe(searchPerlapa(clean, { limit: 6 })),
+      safe(searchEuFts(clean, { limit: 2 })),
+      safe(searchRatingLegalita(clean, { limit: 2 })),
     ]);
     return {
       cf: clean,
@@ -398,6 +493,8 @@
       runts: (runts && runts.rows && runts.rows[0]) || null,
       rnaAiuti: (rnaPg && rnaPg.rows && rnaPg.rows[0]) || null,
       perlapa: (perlapa && perlapa.rows && perlapa.rows.length) ? { total: perlapa.total, totalEur: perlapa.totalEur, rows: perlapa.rows } : null,
+      euFts: (euFts && euFts.rows && euFts.rows[0]) || null,
+      ratingLegalita: (ratingLeg && ratingLeg.rows && ratingLeg.rows[0]) || null,
     };
   }
 
@@ -413,6 +510,10 @@
     searchAnacDelibere,
     searchPerlapa,
     searchOdgStorici,
+    searchBeniConfiscati,
+    searchEuFts,
+    searchRatingLegalita,
+    searchInpaConcorsi,
     queryCode11All,
   };
 })();
