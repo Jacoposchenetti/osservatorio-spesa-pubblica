@@ -5,7 +5,23 @@
     <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/</link>
     <description>Feed automatico (AGCM Antitrust, 31 TAR/CdS, Art. 143 TUEL, Bandi Aperti UE TED, OpenSanctions/EDES, RNA Ad Hoc, Legge di Bilancio) — GDPR 0-PF/0-CF16.</description>
     <language>it</language>
-    <lastBuildDate>2026-12-30T21:03:08Z</lastBuildDate>
+    <lastBuildDate>2026-12-31T06:26:42Z</lastBuildDate>
+    <item>
+      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">osanc_NK-PAdF3tBrfVkDX9tF2QfQYW</guid>
+      <pubDate>2026-12-31</pubDate>
+      <category>OpenSanctions / EDES</category>
+      <description>EU Early Detection and Exclusion System (EDES) · Exclusion Art. 138(1)(c) FR - grave professional misconduct - 2026-06-22 - 2027-06-22 · Incrocio ANAC Appalti: € 443.294.488 (IT)</description>
+    </item>
+    <item>
+      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — Construcciones y Auxiliar de Ferrocarriles S.A. (CAF)</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">osanc_ohchr-14851c68383cfb2743a5511df08bfc03d447418b</guid>
+      <pubDate>2026-12-31</pubDate>
+      <category>OpenSanctions / EDES</category>
+      <description>OHCHR List of Companies Linked to Illegal Settlement in the West Bank · &quot;&quot; · Incrocio ANAC Appalti: € 855.655.879 (ES)</description>
+    </item>
     <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (35825) — COMUNE DI BELSITO</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
@@ -55,20 +71,12 @@
       <description>FVG - LR 5/2026, art. 129 - Contributo per la realizzazione di un Bike hotel nel comune di Rigolato (NAZIONALE)</description>
     </item>
     <item>
-      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (907339-2026) — CONSIP SPA</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">osanc_NK-PAdF3tBrfVkDX9tF2QfQYW</guid>
+      <guid isPermaLink="false">ted_907339-2026</guid>
       <pubDate>2026-12-30</pubDate>
-      <category>OpenSanctions / EDES</category>
-      <description>EU Early Detection and Exclusion System (EDES) · Exclusion Art. 138(1)(c) FR - grave professional misconduct - 2026-06-22 - 2027-06-22 · Incrocio ANAC Appalti: € 443.294.488 (IT)</description>
-    </item>
-    <item>
-      <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — Construcciones y Auxiliar de Ferrocarriles S.A. (CAF)</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">osanc_ohchr-14851c68383cfb2743a5511df08bfc03d447418b</guid>
-      <pubDate>2026-12-30</pubDate>
-      <category>OpenSanctions / EDES</category>
-      <description>OHCHR List of Companies Linked to Illegal Settlement in the West Bank · &quot;&quot; · Incrocio ANAC Appalti: € 855.655.879 (ES)</description>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 4.350.780.000 · Scadenza 2027-02-24 · Altri Settori UE — Italia – Servizi telefonici e di trasmissione dati – Gara a procedura aperta ai sensi del  (ROMA)</description>
     </item>
     <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37305) — Regione Autonoma Friuli-Venezia Giulia - Direzione cent</title>
@@ -85,6 +93,70 @@
       <pubDate>2026-12-30</pubDate>
       <category>RNA Aiuti Ad Hoc</category>
       <description>FVG - CONTRIBUTO ALL&#x27;INTERPORTO CENTRO INGROSSO DI PORDENONE S.P.A. PER LA REALIZZAZIONE DI UN INTERVENTO DI AMMODERNAMENTO E DI ADEGUAMENTO (NAZIONALE)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (906118-2026) — INTERCENT-ER AGENZIA REGIONALE DI SVILUPPO DEI MERCATI </title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_906118-2026</guid>
+      <pubDate>2026-12-29</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 915.882.033 · Scadenza 2027-03-18 · Altri Settori UE — Italia – Servizi di riparazione e manutenzione di impianti elettrici di edifici – MULTISER (Bologna)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (904847-2026) — Comune di Cagliari - Opere pubbliche</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_904847-2026</guid>
+      <pubDate>2026-12-28</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 1.043.081.107 · Scadenza 2027-03-01 · Lavori Pubblici, Edilizia &amp; Strade — Italia – Lavori di costruzione di impianti sportivi – Gara n. 17/2026 - Procedura aperta p (CAGLIARI (CA))</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (900319-2026) — CONSIP SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_900319-2026</guid>
+      <pubDate>2026-12-24</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 457.008.000 · Scadenza 2027-02-16 · Sanità, Farmaci &amp; Dispositivi — Italia – Valvole cardiache – Gara a procedura aperta per l’affidamento di un Accordo Quadr (ROMA)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (892816-2026) — CONSIP SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_892816-2026</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 1.291.711.330 · Scadenza 2027-02-19 · ICT, Software &amp; Telecomunicazioni — Italia – Server – Tecnologie Server e Infrastrutture di supporto (ID 3029) (ROMA)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (890538-2026) — CONSIP SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_890538-2026</guid>
+      <pubDate>2026-12-22</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 482.300.000 · Scadenza 2027-02-10 · ICT, Software &amp; Telecomunicazioni — Italia – Computer modello desktop – Procedura aperta per l’affidamento di un Accordo Quadr (ROMA)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (888950-2026) — Rete Ferroviaria Italiana S.p.A. - Società con socio un</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_888950-2026</guid>
+      <pubDate>2026-12-21</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 895.621.915 · Scadenza 2027-02-15 · Lavori Pubblici, Edilizia &amp; Strade — Italia – Lavori di riparazione e ripristino – Accordo quadro esecuzione lavori di manutenz (Roma)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (888592-2026) — SCR PIEMONTE SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_888592-2026</guid>
+      <pubDate>2026-12-21</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 619.947.110 · Scadenza 2027-03-25 · Ristorazione, Mense &amp; Servizi — Italia – Servizi di ristorazione e di distribuzione pasti – GARA REGIONALE CENTRALIZZATA P (TORINO)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (883863-2026) — CONSIP SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_883863-2026</guid>
+      <pubDate>2026-12-18</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 1.080.000.000 · Scadenza 2027-02-09 · ICT, Software &amp; Telecomunicazioni — Italia – Servizi di riparazione, manutenzione e servizi affini connessi a personal compute (ROMA)</description>
     </item>
     <item>
       <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37362) — Regione Puglia - Dipartimento Agricoltura e sviluppo ru</title>
@@ -109,6 +181,14 @@
       <pubDate>2026-12-17</pubDate>
       <category>TAR / CdS</category>
       <description>RESPINGE · INFORMATIVA ANTIMAFIA INTERDITTIVA ADOTTATA DAL PREFETTO DI CATANIA (SICILIA)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (875796-2026) — Azienda Zero</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_875796-2026</guid>
+      <pubDate>2026-12-17</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 478.980.064 · Scadenza 2027-02-04 · Ingegneria, Architettura &amp; Consulenze — Italia – Servizi di gestione energia – Procedura aperta per la Gestione dei Vettori Energe (PADOVA)</description>
     </item>
     <item>
       <title>[TAR / CdS] TAR Sardegna n. 202601469 — Appalti Pubblici, Gare &amp; ANAC</title>
@@ -447,6 +527,22 @@
       <description>ACCOGLIE · ILLEGITTIMITÀ DEL SILENZIO SERBATO DALL&#x27;AMMINISTRAZIONE INTIMATA SULL’ISTANZA DI AGGIORNAMENTO E REVOCA DELL’INFORMATIVA ANTIMAFIA INTE (CAMPANIA)</description>
     </item>
     <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (857526-2026) — CONSIP SPA</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_857526-2026</guid>
+      <pubDate>2026-12-10</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 2.610.000.000 · Scadenza 2027-02-01 · ICT, Software &amp; Telecomunicazioni — Italia – Buoni pasto – Servizio sostitutivo di mensa mediante buoni pasto ­ ID 2991 (ROMA)</description>
+    </item>
+    <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (858883-2026) — Centrale Unica di Committenza (C.U.C.) AdiDelta</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_858883-2026</guid>
+      <pubDate>2026-12-10</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 1.484.000.000 · Scadenza 2027-01-27 · Energia, Gas &amp; Acqua — Italia – Elettricità – Procedura aperta per la conclusione di un Accordo quadro finalizzat (ROVIGO (RO))</description>
+    </item>
+    <item>
       <title>[TAR / CdS] TAR Sicilia - Catania n. 202603352 — Appalti Pubblici, Gare &amp; ANAC</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
       <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603352</guid>
@@ -535,116 +631,20 @@
       <description>DICHIARA IMPROCEDIBILE RICORSO INCIDENTALE · CONTRATTI DELLA P.A. - REVOCA IN AUTOTUTELA DELL&#x27;AFFIDAMENTO DEL SERVIZIO DI PAGAMENTO DELLE AREE DI SOSTA COMUNALI LUNGO LA FASCIA COS (SARDEGNA)</description>
     </item>
     <item>
+      <title>[TED Bandi Aperti UE] Bando Aperto UE (850914-2026) — Comune di Palazzolo sull&#x27;Oglio</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
+      <guid isPermaLink="false">ted_850914-2026</guid>
+      <pubDate>2026-12-08</pubDate>
+      <category>TED Bandi Aperti UE</category>
+      <description>Valore € 470.178.480 · Scadenza 2027-01-22 · Sanità, Farmaci &amp; Dispositivi — Italia – Servizi di assistenza sociale con alloggio – AFFIDAMENTO IN CONCESSIONE, MEDIANTE (PALAZZOLO SULL&#x27;OGLIO)</description>
+    </item>
+    <item>
       <title>[TAR / CdS] TAR Campania - Napoli n. 202607173 — Appalti Pubblici, Gare &amp; ANAC</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
       <guid isPermaLink="false">giur_TAR Campania - Napoli_202607173</guid>
       <pubDate>2026-12-07</pubDate>
       <category>TAR / CdS</category>
       <description>RESPINGE · DELLA DETERMINAZIONE DELL’AREA VIGILANZA URBANA DEL COMUNE DI PUGLIANELLO N. REG. GEN. N. 12 DEL 21.01.2026, PUBBLICATA ALL’ALBO PRETOR (CAMPANIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] CGA Sicilia n. 202600814 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_CGA Sicilia_202600814</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · AGGIUDICAZIONE DELLA PROCEDURA PER L’AFFIDAMENTO DEI LAVORI RELATIVI AL “PIANO STRATEGICO GRANDI PROGETTI BENI CULTURALI – TEATRO MASSI (SICILIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Liguria n. 202601305 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Liguria_202601305</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · ANNULLAMENTO, PREVIA SOSPENSIONE - DELL’ATTO 8 GIUGNO 2026, COMUNICATO IL GIORNO SUCCESSIVO, CON CUI AMT HA AGGIUDICATO A CAMST IL SERV (LIGURIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Campania - Napoli n. 202607221 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Campania - Napoli_202607221</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · ANNULLAMENTO DEL PROVVEDIMENTO DI REVOCA DELLA PROCEDURA IN AUTOTUTELA PROT. GORI 0046153/2026 DEL 05.06.2026, ADOTTATO DAL RUP AI SENS (CAMPANIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sicilia - Catania n. 202603275 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603275</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · DECADENZA DALL’AGGIUDICAZIONE DELLA PROCEDURA APERTA PER L’AFFIDAMENTO DEL SERVIZIO DI REFEZIONE SCOLASTICA PER LE SCUOLE DELL’INFANZIA (SICILIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sicilia - Catania n. 202603298 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603298</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · AGGIUDICAZIONE DELLA PUBBLICA GARA RELATIVA AL SERVIZIO DI RACCOLTA, TRASPORTO E RECUPERO/SMALTIMENTO RIFIUTI SANITARI (CODICE CER 18,  (SICILIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Calabria - Catanzaro n. 202602423 — Fondi Pubblici, PNRR, Partecipate &amp; Rifiuti</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Calabria - Catanzaro_202602423</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA CESSATA MATERIA DEL CONTENDERE · DEL SILENZIO ILLEGITTIMAMENTE SERBATO DAL COMUNE DI CATANZARO SULLE DIFFIDE INVIATE A MEZZO P.E.C DEL 12.01.2026 E 26.02.2026 IN RELAZI (CALABRIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Campania - Napoli n. 202607172 — Demanio, Concessioni &amp; Balneari</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Campania - Napoli_202607172</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA CESSATA MATERIA DEL CONTENDERE · DELLA DETERMINA DIRIGENZIALE N. 1099 DEL 5/6/2025, EMESSA DAL COMUNE DI MONDRAGONE - AREA VII URBANISTICA, EDILIZIA, PATRIMONIO, DEMANI (CAMPANIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sicilia - Catania n. 202603286 — Demanio, Concessioni &amp; Balneari</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603286</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA CESSATA MATERIA DEL CONTENDERE · SILENZIO-INADEMPIMENTO SERBATO DAL COMUNE DI SIRACUSA - SETTORE ATTIVITÀ PRODUTTIVE SUAP IN RELAZIONE AL PROCEDIMENTO AMMINISTRATIVO VO (SICILIA)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sicilia - Catania n. 202603263 — Demanio, Concessioni &amp; Balneari</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603263</guid>
-      <pubDate>2026-12-07</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · ORDINANZA DIRIGENZIALE DEL 05/03/2026 DEL SETTORE ATTIVITÀ PRODUTTIVE –SUAP DEL COMUNE DI SIRACUSA CON CUI È STATA ORDINATA ALLA SOCIET (SICILIA)</description>
-    </item>
-    <item>
-      <title>[TED Bandi Aperti UE] Bando Aperto UE (845981-2026) — Banca d&#x27;Italia</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">ted_845981-2026</guid>
-      <pubDate>2026-12-04</pubDate>
-      <category>TED Bandi Aperti UE</category>
-      <description>Valore € 222.311.212 · Scadenza 2027-01-22 · Altri Settori UE — Italia – Servizi di assicurazione contro infortuni e malattie – Servizi di assistenza sani (Roma)</description>
-    </item>
-    <item>
-      <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37239) — COMUNE DI PREGANZIOL</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
-      <guid isPermaLink="false">rna_37239</guid>
-      <pubDate>2026-12-04</pubDate>
-      <category>RNA Aiuti Ad Hoc</category>
-      <description>Erogazione contributi al Consorzio dell’Asparago di Badoere a sostegno dell’attività svolta nel corso del 2026 per la tutela, la valorizzazi (NAZIONALE)</description>
-    </item>
-    <item>
-      <title>[TED Bandi Aperti UE] Bando Aperto UE (839473-2026) — Agenzia del bacino della Città Metropolitana di Milano,</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">ted_839473-2026</guid>
-      <pubDate>2026-12-03</pubDate>
-      <category>TED Bandi Aperti UE</category>
-      <description>Valore € 1.248.382.000 · Scadenza 2027-03-31 · Trasporti &amp; Mobilità — Italia – Servizi di trasporto pubblico terrestre – Affidamento dei servizi di TPL di compe (Milano)</description>
-    </item>
-    <item>
-      <title>[TED Bandi Aperti UE] Bando Aperto UE (839590-2026) — AreaCom - Agenzia regionale dell&#x27;Abruzzo per la Committ</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
-      <guid isPermaLink="false">ted_839590-2026</guid>
-      <pubDate>2026-12-03</pubDate>
-      <category>TED Bandi Aperti UE</category>
-      <description>Valore € 428.282.556 · Scadenza 2027-01-19 · Sanità, Farmaci &amp; Dispositivi — Italia – Apparecchi cardiovascolari – Gara_2026_PacemakerDefibrillatori (L&#x27;Aquila)</description>
     </item>
   </channel>
 </rss>
