@@ -11,7 +11,7 @@
   const st = {
     // Donazioni Partiti
     donMode: 'anac', // anac | top
-    donPieMode: 'full', // full (100% totale PG con "Altre società PG", default onesto) | top10 (zoom solo Top 10)
+    donPieMode: 'all', // all (100% totale L. 3/2019: PG + Persone Fisiche aggregate anonime GDPR) | full (100% solo PG) | top10 (zoom Top 10 PG)
     donShowPies: true,
     donFamily: '',
     donQ: '',
@@ -25,7 +25,7 @@
     regOnlyDirect: false,
     regPage: 1,
     // RNA Misure
-    rnaSec: 'adhoc', // adhoc | regimes
+    rnaSec: 'indiv_pg', // indiv_pg | indiv_top | perlapa_firm | perlapa_rows | adhoc | regimes
     rnaQ: '',
     rnaPage: 1,
     // 5x1000 & Terzo Settore
@@ -245,13 +245,14 @@
       <div class="card" style="padding:14px 16px; margin-bottom:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <div>
-            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">Chi Finanzia Ogni Partito: Grafici a Torta sulle Persone Giuridiche (2021–2026)</h4>
-            <div style="font-size:11.5px; color:var(--slate-500);">Ogni torta mostra il <strong>100% delle donazioni di Società/Enti PG</strong> (le erogazioni di <em>Persone Fisiche</em> sono escluse per tutela GDPR). Passa il mouse su una fetta per importo, % e appalti ANAC.</div>
+            <h4 style="margin:0; font-size:15px; color:var(--navy-900);">Chi Finanzia Ogni Partito: Grafici a Torta 100% Reali (L. 3/2019, 2021–2026)</h4>
+            <div style="font-size:11.5px; color:var(--slate-500);">Ogni torta mostra il <strong>100% di tutti i fondi dichiarati al Parlamento</strong>: <strong>Top 10 Società/Enti PG</strong> + <strong>Altri enti PG</strong> + <strong>Persone Fisiche in forma aggregata anonima</strong> (0 nomi privati, 100% GDPR).</div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <div class="seg-control">
-              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'full' ? 'active' : ''}" data-pm="full" ${tip('Mostra sempre il 100% del totale PG del partito includendo la fetta grigia "Altri enti PG" (concentrazione reale vs frammentazione).')}>100% Totale PG (con Altri)</button>
-              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'top10' ? 'active' : ''}" data-pm="top10" ${tip('Confronta solo le proporzioni relative tra i primi 10 donatori (esclude la fetta "Altri").')}>Zoom solo Top 10</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'all' ? 'active' : ''}" data-pm="all" ${tip('Mostra il 100% assoluto di tutte le erogazioni L. 3/2019 (> € 500): Società/Enti PG + quota aggregata anonima Persone Fisiche (0 nomi privati).')}>100% Totale (PG + PF anonimo)</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'full' ? 'active' : ''}" data-pm="full" ${tip('Mostra il 100% delle sole Persone Giuridiche (Top 10 PG + Altri enti PG).')}>100% Solo PG</button>
+              <button type="button" class="seg-btn don-pm-btn ${st.donPieMode === 'top10' ? 'active' : ''}" data-pm="top10" ${tip('Confronta solo le proporzioni relative tra i primi 10 donatori PG.')}>Zoom Top 10 PG</button>
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="don-toggle-pies">${st.donShowPies ? 'Nascondi torte' : 'Mostra torte (' + D.partyPies.length + ')'}</button>
           </div>
@@ -268,12 +269,20 @@
               };
               const col = pColors[pp.family] || '#475569';
               const pal = ['#0284c7','#dc2626','#059669','#d97706','#7c3aed','#db2777','#0891b2','#65a30d','#ea580c','#4f46e5'];
+              const pfEur = Number(pp.pfEur || 0);
+              const pfCnt = Number(pp.pfCnt || 0);
+              const totAll = Number(pp.totAllEur || (pp.totEur + pfEur));
+              const denom = st.donPieMode === 'all' ? (totAll || pp.totEur || 1) : (pp.totEur || 1);
               return `
                 <div style="border:1px solid #e2e8f0; border-top:3px solid ${col}; border-radius:8px; padding:11px 12px; background:#fff; display:flex; flex-direction:column; gap:8px;">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
                     <div>
                       <div style="font-size:13.5px; font-weight:800; color:var(--navy-900);">${esc(pp.family)}</div>
-                      <div style="font-size:11px; color:var(--slate-500);">Totale PG: <strong style="color:${col};">${fmtEur(pp.totEur)}</strong> · ${fmtInt(pp.nDonors)} enti · <span style="color:#b91c1c;">${fmtInt(pp.nAnac)} su ANAC</span></div>
+                      <div style="font-size:11px; color:var(--slate-500);">
+                        ${st.donPieMode === 'all' && pfEur > 0
+                          ? `Tot. L.3/19: <strong style="color:${col};">${fmtEur(totAll)}</strong> · PG: <strong>${fmtEur(pp.totEur)}</strong> (${fmtDec(totAll ? pp.totEur / totAll * 100 : 0, 1)}%) · PF: ${fmtEur(pfEur)} · <span style="color:#b91c1c;">${fmtInt(pp.nAnac)} ANAC</span>`
+                          : `Totale PG: <strong style="color:${col};">${fmtEur(pp.totEur)}</strong> · ${fmtInt(pp.nDonors)} enti · <span style="color:#b91c1c;">${fmtInt(pp.nAnac)} su ANAC</span>`}
+                      </div>
                     </div>
                     <div style="display:flex; gap:4px;">
                       <button type="button" class="btn btn-outline btn-sm don-pie-filter" data-fam="${esc(pp.family)}" style="font-size:10px; padding:2px 6px;" ${tip('Filtra la tabella sottostante su questo partito.')}>Filtra ↓</button>
@@ -281,8 +290,9 @@
                     </div>
                   </div>
                   <div style="height:195px; position:relative;"><canvas id="don-pie-${pidx}"></canvas></div>
-                  ${st.donPieMode === 'top10' && pp.othersCnt > 0 ? `<div style="font-size:10.5px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:5px; padding:3px 7px;">Vista zoom: proporzioni solo tra i Top 10 (${fmtDec(pp.totEur ? ((pp.totEur - pp.othersEur) / pp.totEur) * 100 : 0, 1)}% del totale PG; esclusi altri ${fmtInt(pp.othersCnt)} enti).</div>` : ''}
-                  <div style="border-top:1px solid #f1f5f9; padding-top:6px; display:flex; flex-direction:column; gap:3px; max-height:195px; overflow-y:auto;">
+                  ${st.donPieMode === 'top10' && pp.othersCnt > 0 ? `<div style="font-size:10.5px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:5px; padding:3px 7px;">Vista zoom: proporzioni solo tra i Top 10 PG (${fmtDec(pp.totEur ? ((pp.totEur - pp.othersEur) / pp.totEur) * 100 : 0, 1)}% delle PG; escluse PF e altri ${fmtInt(pp.othersCnt)} enti PG).</div>` : ''}
+                  <div style="border-top:1px solid #f1f5f9; padding-top:6px; display:flex; flex-direction:column; gap:3px; max-height:205px; overflow-y:auto;">
+                    ${st.donPieMode === 'all' && pfEur > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; color:#334155; background:#f8fafc; padding:3px 5px; border-radius:4px; font-weight:600;"><span style="display:flex; align-items:center; gap:5px;"><span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:#64748b;"></span><span>Persone Fisiche (${fmtInt(pfCnt)} vers. · anonimo GDPR)</span></span><span style="white-space:nowrap;">${fmtEur(pfEur)} <span style="font-weight:400; color:#64748b;">(${fmtDec(pfEur / denom * 100, 1)}%)</span></span></div>` : ''}
                     ${(pp.top || []).slice(0, 10).map((d, di) => `
                       <div class="don-pie-row" data-q="${esc(d.nome)}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; padding:2px 4px; border-radius:4px; cursor:pointer;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background=''">
                         <span style="display:flex; align-items:center; gap:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
@@ -290,10 +300,10 @@
                           <span title="${esc(d.nome)}" style="overflow:hidden; text-overflow:ellipsis;">${esc(d.nome)}</span>
                           ${d.anacCnt ? `<span style="padding:0 4px;border-radius:3px;font-size:9px;background:#fee2e2;color:#991b1b;font-weight:700;flex-shrink:0;" title="Appalti ANAC: ${fmtEur(d.anacEur)}">ANAC</span>` : ''}
                         </span>
-                        <span style="white-space:nowrap; font-weight:700; color:var(--navy-900);">${fmtEur(d.eur)} <span style="font-weight:400; color:var(--slate-500);">(${fmtDec(d.pct, 1)}%)</span></span>
+                        <span style="white-space:nowrap; font-weight:700; color:var(--navy-900);">${fmtEur(d.eur)} <span style="font-weight:400; color:var(--slate-500);">(${fmtDec(d.eur / denom * 100, 1)}%)</span></span>
                       </div>
                     `).join('')}
-                    ${pp.othersCnt > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; color:var(--slate-600); padding:2px 4px; font-style:italic;"><span style="display:flex; align-items:center; gap:5px;"><span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:${st.donPieMode === 'full' ? '#cbd5e1' : 'transparent; border:1px dashed #94a3b8'};"></span><span>Altri ${fmtInt(pp.othersCnt)} enti PG${st.donPieMode === 'top10' ? ' (fuori zoom)' : ''}</span></span><span>${fmtEur(pp.othersEur)} (${fmtDec(pp.totEur ? pp.othersEur / pp.totEur * 100 : 0, 1)}%)</span></div>` : ''}
+                    ${pp.othersCnt > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; color:var(--slate-600); padding:2px 4px; font-style:italic;"><span style="display:flex; align-items:center; gap:5px;"><span style="width:8px; height:8px; border-radius:2px; flex-shrink:0; background:${st.donPieMode !== 'top10' ? '#cbd5e1' : 'transparent; border:1px dashed #94a3b8'};"></span><span>Altri ${fmtInt(pp.othersCnt)} enti PG${st.donPieMode === 'top10' ? ' (fuori zoom)' : ''}</span></span><span>${fmtEur(pp.othersEur)} (${fmtDec(pp.othersEur / denom * 100, 1)}%)</span></div>` : ''}
                   </div>
                 </div>
               `;
@@ -437,10 +447,18 @@
         const labels = slices.map(d => d.nome.length > 32 ? d.nome.slice(0, 30) + '…' : d.nome);
         const vals = slices.map(d => d.eur);
         const colors = slices.map((_, i) => pal[i % pal.length]);
-        if (st.donPieMode === 'full' && pp.othersEur > 0) {
+        const pfEur = Number(pp.pfEur || 0);
+        const pfCnt = Number(pp.pfCnt || 0);
+        const totDenom = st.donPieMode === 'all' ? Number(pp.totAllEur || (pp.totEur + pfEur)) : Number(pp.totEur || 0);
+        if ((st.donPieMode === 'full' || st.donPieMode === 'all') && pp.othersEur > 0) {
           labels.push(`Altri ${pp.othersCnt} enti PG`);
           vals.push(pp.othersEur);
           colors.push('#cbd5e1');
+        }
+        if (st.donPieMode === 'all' && pfEur > 0) {
+          labels.push(`Persone Fisiche (${fmtInt(pfCnt)} vers. · anonimo GDPR)`);
+          vals.push(pfEur);
+          colors.push('#64748b');
         }
         st.charts[`donPie_${pidx}`] = new window.Chart(cv, {
           type: 'doughnut',
@@ -459,10 +477,10 @@
                   label: (ctx) => {
                     const idx = ctx.dataIndex;
                     const v = ctx.parsed || 0;
-                    const pctTot = pp.totEur ? (v / pp.totEur * 100).toFixed(1).replace('.', ',') : '0';
+                    const pctTot = totDenom ? (v / totDenom * 100).toFixed(1).replace('.', ',') : '0';
                     const d = slices[idx];
                     const anacInfo = (d && d.anacCnt) ? ` · ANAC: ${fmtEur(d.anacEur)} (${d.anacCnt} CIG)` : '';
-                    return ` ${ctx.label}: ${fmtEur(v)} (${pctTot}% tot. PG)${anacInfo}`;
+                    return ` ${ctx.label}: ${fmtEur(v)} (${pctTot}% ${st.donPieMode === 'all' ? 'tot. L.3/19' : 'tot. PG'})${anacInfo}`;
                   },
                 },
               },
@@ -801,92 +819,184 @@
     }
   }
 
-  // ── 3. REGISTRO NAZIONALE AIUTI DI STATO (RNA MiMIT 2025–2026) ──────────────
+  // ── 3. REGISTRO NAZIONALE AIUTI DI STATO (RNA MiMIT 2025–2026) + CONSULENZE PA PERLAPA ──
   function renderRnaTab(body, hooks) {
     destroyCharts();
-    const A = window.RNA_MISURE_DATA;
-    if (!A || !A.meta) {
-      body.innerHTML = `<div class="card" style="padding:20px;">Dati Registro Nazionale Aiuti di Stato (RNA) non disponibili.</div>`;
-      return;
-    }
-    const m = A.meta;
-    const isAdHoc = st.rnaSec === 'adhoc';
-    const src = isAdHoc ? (A.adHocNamed || []) : (A.regionalRegimes || []);
+    const A = window.RNA_MISURE_DATA || { meta: {}, adHocNamed: [], regionalRegimes: [] };
+    const RI = window.RNA_AIUTI_INDIV_DATA || null;
+    const PL = window.PERLAPA_CONSULENZE_DATA || null;
+    const m = A.meta || {};
+    const riM = (RI && RI.meta) || {};
+    const plM = (PL && PL.meta) || {};
+
+    // Default to individual PG aids if available and user hasn't picked a sub-tab yet
+    if (!st.rnaSec) st.rnaSec = RI ? 'indiv_pg' : 'adhoc';
+    const sec = st.rnaSec;
     const q = (st.rnaQ || '').trim().toLowerCase();
+
+    let src = [];
+    if (sec === 'indiv_pg') src = (RI && RI.topFirms) || [];
+    else if (sec === 'indiv_single') src = (RI && RI.topSingleGrants) || [];
+    else if (sec === 'perlapa') src = (PL && PL.topContracts) || [];
+    else if (sec === 'perlapa_firms') src = (PL && PL.topFirms) || [];
+    else if (sec === 'adhoc') src = A.adHocNamed || [];
+    else src = A.regionalRegimes || [];
+
     const list = src.filter(r => {
       if (!q) return true;
+      if (sec === 'indiv_pg') return `${r.cf} ${r.ben} ${r.reg} ${r.topAuth} ${r.topStrum}`.toLowerCase().includes(q);
+      if (sec === 'indiv_single') return `${r.cf} ${r.ben} ${r.reg} ${r.auth} ${r.tit} ${r.cor} ${r.cup}`.toLowerCase().includes(q);
+      if (sec === 'perlapa') return `${r.pa} ${r.cf} ${r.nome} ${r.rag} ${r.yr}`.toLowerCase().includes(q);
+      if (sec === 'perlapa_firms') return `${r.cf} ${r.nome} ${r.topRag}`.toLowerCase().includes(q);
       return `${r.auth} ${r.uff} ${r.tit} ${r.car} ${r.tipo}`.toLowerCase().includes(q);
     });
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     if (st.rnaPage > pages) st.rnaPage = 1;
     const slice = list.slice((st.rnaPage - 1) * PAGE, st.rnaPage * PAGE);
 
+    const isIndiv = sec === 'indiv_pg' || sec === 'indiv_single';
+    const isPerla = sec === 'perlapa' || sec === 'perlapa_firms';
+
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Registro Nazionale degli Aiuti di Stato (RNA — MiMIT, 24 mesi 2025–2026):</strong>
-        estratti dai <strong>24 archivi XML mensili ufficiali</strong> (<code>OpenData_Misura_2025_01..2026_12</code>, <a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener">rna.gov.it/open-data ↗</a>).
-        Monitora <strong>${fmtInt(m.totalMeasures)} misure</strong> attivate da <strong>${fmtInt(m.uniqueAuthorities)} autorità pubbliche</strong> (Regioni, Ministeri, Camere di Commercio, Comuni), con focus specifico sui <strong>${fmtInt(m.adHocTotal)} "Aiuti ad hoc"</strong> — cioè aiuti individuali assegnati al di fuori di un regime o bando generale.
+        <strong>Aiuti di Stato Individuali RNA (MiMIT, 24 mesi 2025–2026) &amp; Consulenze Esterne PA (PerlaPA — solo PG):</strong>
+        estratti <strong>${fmtInt(riM.pgGrantsRetained || 0)} aiuti individuali a Persone Giuridiche</strong> su <strong>${fmtInt(riM.pgUniqueFirms || 0)} imprese</strong> (<strong>${fmtEur(riM.totalNominalEur || 0)}</strong> nominali · <strong>${fmtInt(riM.pgIndexedGzip || 0)} imprese ≥ € 20k ricercabili per P.IVA</strong>) + <strong>${fmtInt(plM.totalContracts || 0)} incarichi di consulenza esterna PA a società/enti PG</strong> (<strong>${fmtInt(plM.uniqueFirms || 0)} società · ${fmtInt(plM.uniquePAs || 0)} PA · ${fmtEur(plM.totalEur || 0)}</strong>) da PerlaPA (Dipartimento Funzione Pubblica, GDPR 0-CF16).
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">MISURE RNA (2025–2026)</div>
-          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(m.totalMeasures)}</div>
-          <div class="kpi-sub">24 mesi XML MiMIT ufficiali</div>
+          <div class="kpi-lbl">AIUTI INDIVIDUALI RNA (PG 25–26)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtEur(riM.totalNominalEur || 0)}</div>
+          <div class="kpi-sub">${fmtInt(riM.pgGrantsRetained || 0)} aiuti · ${fmtInt(riM.pgUniqueFirms || 0)} imprese PG</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">AIUTI "AD HOC" (FUORI BANDO)</div>
-          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.adHocTotal)} misure</div>
-          <div class="kpi-sub">Assegnazioni individuali dirette</div>
+          <div class="kpi-lbl">ARCHIVIO RICERCABILE PER P.IVA</div>
+          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(riM.pgIndexedGzip || 0)} PG</div>
+          <div class="kpi-sub">${fmtInt(riM.crossPartCount || 0)} anche Partecipate PA MEF</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">AUTORITÀ CONCEDENTI</div>
-          <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtInt(m.uniqueAuthorities)} enti</div>
-          <div class="kpi-sub">Regioni, Ministeri, CCIAA, Comuni</div>
+          <div class="kpi-lbl">CONSULENZE PA PERLAPA (SOLO PG)</div>
+          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(plM.totalContracts || 0)} incarichi</div>
+          <div class="kpi-sub">${fmtInt(plM.uniqueFirms || 0)} società · ${fmtEur(plM.totalEur || 0)} (2018–26)</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">PORTALE TRASPARENZA AIUTI</div>
-          <div class="kpi-val" style="font-size:15px; margin-top:4px;"><a href="https://www.rna.gov.it/rna/rna-trasparenza/aiuti" target="_blank" rel="noopener" style="color:#0284c7;">Cerca singola impresa ↗</a></div>
-          <div class="kpi-sub">Verifica live su RNA MiMIT</div>
+          <div class="kpi-lbl">MISURE AD HOC FUORI BANDO</div>
+          <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtInt(m.adHocTotal || 0)} misure</div>
+          <div class="kpi-sub">Su ${fmtInt(m.totalMeasures || 0)} misure RNA (${fmtInt(m.uniqueAuthorities || 0)} enti)</div>
         </div>
       </div>
 
       <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        <div class="seg-control">
-          <button type="button" class="seg-btn rna-sec-btn ${isAdHoc ? 'active' : ''}" data-rn="adhoc">Aiuti "Ad Hoc" Fuori Regime (${fmtInt(m.adHocTotal)})</button>
-          <button type="button" class="seg-btn rna-sec-btn ${!isAdHoc ? 'active' : ''}" data-rn="regimes">Regimi Regionali &amp; Ministeriali (Top 200)</button>
+        <div class="seg-control" style="flex-wrap:wrap;">
+          ${RI ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'indiv_pg' ? 'active' : ''}" data-rn="indiv_pg">Aiuti Individuali PG (${fmtInt(riM.pgIndexedGzip || 0)})</button>` : ''}
+          ${RI ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'indiv_single' ? 'active' : ''}" data-rn="indiv_single">Grandi Singoli Aiuti (Top 250)</button>` : ''}
+          ${PL ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'perlapa_firms' ? 'active' : ''}" data-rn="perlapa_firms">Consulenze PA · Società (${fmtInt(plM.uniqueFirms || 0)})</button>` : ''}
+          ${PL ? `<button type="button" class="seg-btn rna-sec-btn ${sec === 'perlapa' ? 'active' : ''}" data-rn="perlapa">Consulenze PA · Incarichi (${fmtInt(plM.totalContracts || 0)})</button>` : ''}
+          <button type="button" class="seg-btn rna-sec-btn ${sec === 'adhoc' ? 'active' : ''}" data-rn="adhoc">Misure Ad Hoc (${fmtInt(m.adHocTotal || 0)})</button>
+          <button type="button" class="seg-btn rna-sec-btn ${sec === 'regimes' ? 'active' : ''}" data-rn="regimes">Regimi RNA</button>
         </div>
-        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="Cerca regione, comune, ministero, titolo misura, codice CAR..." style="flex:1; min-width:220px;" />
+        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="${isPerla ? 'Cerca società di consulenza, P.IVA, PA committente (Comune, Ministero, ASL)...' : 'Cerca P.IVA 11 cifre, impresa, regione, ente concedente (interroga anche tutte le 345k PG)...'}" style="flex:1; min-width:220px;" />
+        ${(sec === 'indiv_pg' || isPerla) ? `<button type="button" class="btn btn-primary btn-sm" id="rna-full-search">Cerca in tutto l'archivio →</button>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="rna-csv">CSV</button>
       </div>
+
+      <div id="rna-full-res"></div>
 
       <div class="card" style="padding:0; overflow:hidden;">
         <div style="overflow-x:auto;">
           <table class="data-table" style="width:100%; font-size:12px;">
             <thead>
-              <tr>
-                <th>Codice CAR / Data</th>
-                <th>Autorità Concedente</th>
-                <th>Tipo Misura</th>
-                <th>Titolo Misura / Intervento</th>
-                <th>Atto</th>
-              </tr>
+              ${sec === 'indiv_pg' ? `
+                <tr>
+                  <th>Impresa / Ente PG &amp; P.IVA</th>
+                  <th>Regione</th>
+                  <th style="text-align:right;">N° Aiuti</th>
+                  <th style="text-align:right;">Elemento Aiuto (€)</th>
+                  <th style="text-align:right;">Nominale (€)</th>
+                  <th>Principale Concedente &amp; Strumento</th>
+                </tr>
+              ` : sec === 'indiv_single' ? `
+                <tr>
+                  <th>Data / COR</th>
+                  <th>Beneficiario PG &amp; P.IVA</th>
+                  <th>Concedente &amp; Progetto</th>
+                  <th style="text-align:right;">Elemento / Nominale</th>
+                  <th>Atto</th>
+                </tr>
+              ` : sec === 'perlapa_firms' ? `
+                <tr>
+                  <th>Società / Ente Consulente PG &amp; P.IVA</th>
+                  <th style="text-align:right;">N° Incarichi</th>
+                  <th style="text-align:right;">PA Diverse</th>
+                  <th style="text-align:right;">Compensi Totali (€)</th>
+                  <th>Incroci &amp; Principale Oggetto</th>
+                </tr>
+              ` : sec === 'perlapa' ? `
+                <tr>
+                  <th>Anno</th>
+                  <th>PA Committente</th>
+                  <th>Società Consulente PG &amp; P.IVA</th>
+                  <th>Oggetto Incarico</th>
+                  <th style="text-align:right;">Compenso (€)</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Codice CAR / Data</th>
+                  <th>Autorità Concedente</th>
+                  <th>Tipo Misura</th>
+                  <th>Titolo Misura / Intervento</th>
+                  <th>Atto</th>
+                </tr>
+              `}
             </thead>
             <tbody>
-              ${slice.length ? slice.map(r => `
+              ${slice.length ? (sec === 'indiv_pg' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.ben)}</strong>${r.isPart ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fef3c7;color:#92400e;font-weight:700;">PARTECIPATA PA</span>' : ''}<div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">P.IVA ${esc(r.cf)} · Ultimo: ${esc(r.lastDt || '—')}</div></td>
+                  <td>${esc(r.reg)}</td>
+                  <td style="text-align:right;font-weight:700;">${fmtInt(r.cnt)}${r.adhoc ? `<div style="font-size:10px;color:#dc2626;">${r.adhoc} Ad-Hoc</div>` : ''}</td>
+                  <td style="text-align:right;font-weight:800;color:#0f766e;white-space:nowrap;">${fmtEur(r.el)}</td>
+                  <td style="text-align:right;color:var(--slate-600);white-space:nowrap;">${fmtEur(r.nom)}</td>
+                  <td style="max-width:260px;font-size:11px;"><strong>${esc(r.topAuth || '—')}</strong><div style="color:var(--slate-500);">${esc(r.topStrum || '')}</div></td>
+                </tr>
+              `).join('') : sec === 'indiv_single' ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;"><strong>${esc(r.dt || '—')}</strong><div style="font-size:10px;color:var(--slate-500);">COR ${esc(r.cor)}</div></td>
+                  <td><strong>${esc(r.ben)}</strong><div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">P.IVA ${esc(r.cf)} · ${esc(r.reg)}</div></td>
+                  <td style="max-width:340px;font-size:11.5px;">${r.adhoc ? '<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:4px;">AD HOC</span>' : ''}<strong>${esc(r.auth)}</strong><div style="color:var(--slate-600);">${esc(r.tit)}</div></td>
+                  <td style="text-align:right;white-space:nowrap;"><strong style="color:#0f766e;">${fmtEur(r.el)}</strong><div style="font-size:10.5px;color:var(--slate-500);">Nom. ${fmtEur(r.nom)}</div></td>
+                  <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">RNA ↗</a></td>
+                </tr>
+              `).join('') : sec === 'perlapa_firms' ? slice.map(r => `
+                <tr>
+                  <td><strong>${esc(r.nome)}</strong>${r.isPart ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fef3c7;color:#92400e;font-weight:700;">PARTECIPATA</span>' : ''}<div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">P.IVA ${esc(r.cf)} · Anni: ${(r.years || []).join(', ')}</div></td>
+                  <td style="text-align:right;font-weight:700;">${fmtInt(r.cnt)}</td>
+                  <td style="text-align:right;">${fmtInt(r.nPa)}</td>
+                  <td style="text-align:right;font-weight:800;color:#7c3aed;white-space:nowrap;">${fmtEur(r.eur)}</td>
+                  <td style="max-width:320px;font-size:11px;">${r.rnaEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#dcfce7;color:#166534;font-weight:700;margin-right:4px;">RNA ${fmtEur(r.rnaEur)}</span>` : ''}${esc(r.topRag || '—')}</td>
+                </tr>
+              `).join('') : sec === 'perlapa' ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;font-weight:700;">${esc(r.yr)}</td>
+                  <td style="max-width:210px;"><strong>${esc(r.pa)}</strong></td>
+                  <td><strong>${esc(r.nome)}</strong><div style="font-size:10.5px;color:var(--slate-500);font-family:monospace;">P.IVA ${esc(r.cf)}</div></td>
+                  <td style="max-width:320px;font-size:11.5px;">${esc(r.rag || '—')}${!r.noConf ? ' <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;">No att. conflitto</span>' : ''}</td>
+                  <td style="text-align:right;font-weight:800;color:#7c3aed;white-space:nowrap;">${fmtEur(r.eur)}</td>
+                </tr>
+              `).join('') : slice.map(r => `
                 <tr>
                   <td style="white-space:nowrap;"><strong>CAR ${esc(r.car)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.dt || '—')}</span></td>
                   <td style="max-width:240px;"><strong>${esc(r.auth)}</strong>${r.uff ? `<div style="font-size:10px; color:var(--slate-500);">${esc(r.uff)}</div>` : ''}</td>
-                  <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${isAdHoc ? '#fee2e2' : '#e0f2fe'};color:${isAdHoc ? '#991b1b' : '#0369a1'};">${esc(r.tipo)}</span></td>
+                  <td style="white-space:nowrap;"><span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${sec === 'adhoc' ? '#fee2e2' : '#e0f2fe'};color:${sec === 'adhoc' ? '#991b1b' : '#0369a1'};">${esc(r.tipo)}</span></td>
                   <td style="max-width:380px; font-size:11.5px; color:var(--slate-700);">${esc(r.tit)}</td>
                   <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">Norma / RNA ↗</a></td>
                 </tr>
-              `).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna misura trovata.</td></tr>`}
+              `).join('')) : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun risultato nei Top 250 in RAM — premi <strong>"Cerca in tutto l'archivio →"</strong> per interrogare tutte le ${isPerla ? fmtInt(plM.totalContracts || 4977) + ' consulenze PG' : fmtInt(riM.pgIndexedGzip || 345332) + ' imprese PG'}!</td></tr>`}
             </tbody>
           </table>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; font-size:12px; color:var(--slate-500); border-top:1px solid var(--slate-200);">
-          <span>Mostrate ${list.length ? (st.rnaPage - 1) * PAGE + 1 : 0}–${Math.min(st.rnaPage * PAGE, list.length)} di ${fmtInt(list.length)} misure</span>
+          <span>Mostrati ${list.length ? (st.rnaPage - 1) * PAGE + 1 : 0}–${Math.min(st.rnaPage * PAGE, list.length)} di ${fmtInt(list.length)} record</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-outline btn-sm" id="rna-prev" ${st.rnaPage <= 1 ? 'disabled' : ''}>← Prec</button>
             <span>Pagina ${st.rnaPage} / ${pages}</span>
@@ -904,13 +1014,39 @@
       let tm = null;
       rq.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.rnaQ = rq.value; st.rnaPage = 1; withFocusPreserved(body, () => renderRnaTab(body, hooks)); }, 180); };
     }
+    const fullBtn = body.querySelector('#rna-full-search');
+    if (fullBtn && window.FULL_ARCHIVES) {
+      fullBtn.onclick = async () => {
+        const box = body.querySelector('#rna-full-res');
+        const qv = (st.rnaQ || '').trim();
+        if (!box) return;
+        box.innerHTML = `<div class="card" style="padding:12px;margin-bottom:10px;color:var(--slate-600);">Ricerca nell'archivio integrale compresso in corso...</div>`;
+        try {
+          if (isPerla) {
+            const res = await window.FULL_ARCHIVES.searchPerlapa(qv, { limit: 40 });
+            box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #7c3aed;background:#faf5ff;">
+              <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale PerlaPA (${fmtInt(res.indexedTotal)} incarichi PG): <strong>${fmtInt(res.total)}</strong> riscontri · Totale ${fmtEur(res.totalEur)}</div>
+              <div style="max-height:260px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #e9d5ff;"><strong>${esc(x.nome)}</strong> (P.IVA <code>${esc(x.cf)}</code>) · <strong>${fmtEur(x.eur)}</strong> · ${esc(x.pa)} (${x.yr}) — ${esc(x.rag)}</div>`).join('') || 'Nessun riscontro.'}</div>
+            </div>`;
+          } else {
+            const res = await window.FULL_ARCHIVES.searchRnaAiutiPg(qv, { limit: 40 });
+            box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #0f766e;background:#f0fdfa;">
+              <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale RNA MiMIT (${fmtInt(res.indexedTotal)} imprese PG ≥ € 20k): <strong>${fmtInt(res.total)}</strong> riscontri</div>
+              <div style="max-height:260px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #ccfbf1;"><strong>${esc(x.ben)}</strong> (P.IVA <code>${esc(x.cf)}</code> · ${esc(x.reg)}) · <strong>${fmtEur(x.el)}</strong> el. aiuto (nom. ${fmtEur(x.nom)}) · ${x.cnt} aiuti · ${esc(x.topAuth)}</div>`).join('') || 'Nessun riscontro.'}</div>
+            </div>`;
+          }
+        } catch (e) {
+          box.innerHTML = `<div class="card" style="padding:10px;margin-bottom:10px;color:#b91c1c;">Errore archivio: ${esc(e.message || e)}</div>`;
+        }
+      };
+    }
     body.querySelector('#rna-prev').onclick = () => { if (st.rnaPage > 1) { st.rnaPage--; renderRnaTab(body, hooks); } };
     body.querySelector('#rna-next').onclick = () => { if (st.rnaPage < pages) { st.rnaPage++; renderRnaTab(body, hooks); } };
-    body.querySelector('#rna-csv').onclick = () => exportCsv(
-      ['CAR', 'Data', 'Autorità', 'Ufficio', 'Tipo Misura', 'Titolo', 'URL'],
-      list.map(r => [r.car, r.dt, r.auth, r.uff, r.tipo, r.tit, r.url]),
-      `rna_misure_${st.rnaSec}.csv`
-    );
+    body.querySelector('#rna-csv').onclick = () => {
+      if (sec === 'indiv_pg') exportCsv(['P.IVA', 'Beneficiario', 'Regione', 'Aiuti', 'Elemento_EUR', 'Nominale_EUR', 'Concedente'], list.map(r => [r.cf, r.ben, r.reg, r.cnt, r.el, r.nom, r.topAuth]), 'rna_aiuti_individuali_pg.csv');
+      else if (isPerla) exportCsv(['Anno', 'PA', 'P.IVA', 'Societa', 'Compenso_EUR', 'Oggetto'], list.map(r => [r.yr || (r.years || []).join('-'), r.pa || r.nPa, r.cf, r.nome, r.eur, r.rag || r.topRag]), 'perlapa_consulenze_pg.csv');
+      else exportCsv(['CAR', 'Data', 'Autorità', 'Ufficio', 'Tipo Misura', 'Titolo', 'URL'], list.map(r => [r.car, r.dt, r.auth, r.uff, r.tipo, r.tit, r.url]), `rna_misure_${sec}.csv`);
+    };
   }
 
   // ── 4. 5×1000 NAZIONALE (AGENZIA ENTRATE) & BENCHMARK TERZO SETTORE / RUNTS ─
@@ -1376,21 +1512,40 @@
   function renderAgcmCdcTab(body, hooks) {
     destroyCharts();
     const G = window.AGCM_CDC_DATA;
+    const AD = window.ANAC_DELIBERE_DATA || null;
     if (!G || !G.meta) {
-      body.innerHTML = `<div class="card" style="padding:20px;">Dati AGCM Antitrust &amp; Corte dei Conti non disponibili.</div>`;
+      body.innerHTML = `<div class="card" style="padding:20px;">Dati AGCM Antitrust, Corte dei Conti &amp; Delibere ANAC non disponibili.</div>`;
       return;
     }
     const m = G.meta;
-    const isEnt = st.agcmSec === 'entities';
-    const src = isEnt ? (G.entityCross || []) : (G.cases || []);
+    const cdc = G.cdc || { meta: {}, docs: [], stats: {} };
+    const cdcM = cdc.meta || {};
+    const adM = (AD && AD.meta) || {};
+    const sec = st.agcmSec || 'entities';
+    const isEnt = sec === 'entities';
+    const isCases = sec === 'cases';
+    const isCdc = sec === 'cdc';
+    const isAnacDel = sec === 'anac_del';
+
+    let src = [];
+    if (isEnt) src = G.entityCross || [];
+    else if (isCases) src = G.cases || [];
+    else if (isCdc) src = cdc.docs || [];
+    else if (isAnacDel) src = (AD && AD.items) || [];
+
     const q = (st.agcmQ || '').trim().toLowerCase();
     const list = src.filter(r => {
-      if (!isEnt && st.agcmOnlyProc && !r.isProc) return false;
+      if (isCases && st.agcmOnlyProc && !r.isProc) return false;
+      if (isCases && st.agcmArea && (r.area || 'Concorrenza') !== st.agcmArea) return false;
+      if (isCdc && st.cdcCh && r.ch !== st.cdcCh) return false;
+      if (isAnacDel && st.anacDelCat && r.cat !== st.anacDelCat) return false;
       if (q) {
-        const hay = isEnt
-          ? `${r.nome} ${r.cf || ''} ${(r.casesRif || []).join(' ')} ${(r.donFams || []).join(' ')}`.toLowerCase()
-          : `${r.rif} ${r.caso} ${r.fs} ${r.date} ${(r.entities || []).join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        let hay = '';
+        if (isEnt) hay = `${r.nome} ${r.cf || ''} ${(r.casesRif || []).join(' ')} ${(r.donFams || []).join(' ')}`;
+        else if (isCases) hay = `${r.rif} ${r.area || ''} ${r.caso} ${r.fs} ${r.date} ${(r.entities || []).join(' ')}`;
+        else if (isCdc) hay = `${r.ch} ${r.tema} ${r.sez} ${r.num} ${r.esito} ${r.desc} ${r.yr}`;
+        else if (isAnacDel) hay = `${r.tit} ${r.cat} ${r.src} ${r.desc} ${(r.cigs || []).join(' ')} ${r.yr}`;
+        if (!hay.toLowerCase().includes(q)) return false;
       }
       return true;
     });
@@ -1398,19 +1553,21 @@
     if (st.agcmPage > pages) st.agcmPage = 1;
     const slice = list.slice((st.agcmPage - 1) * PAGE, st.agcmPage * PAGE);
 
+    const last2 = (cdc.stats && cdc.stats.lastTwoYears && cdc.stats.lastTwoYears.aggs) || {};
+    const giur26 = last2.giurisdizione && last2.giurisdizione.buckets && last2.giurisdizione.buckets['2026'] ? last2.giurisdizione.buckets['2026'].doc_count : 4893;
+    const giur25 = last2.giurisdizione && last2.giurisdizione.buckets && last2.giurisdizione.buckets['2025'] ? last2.giurisdizione.buckets['2025'].doc_count : 5274;
+
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #dc2626; background:#fef2f2; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Sanzioni Antitrust AGCM (Cartelli &amp; Abusi 2010–2026) × 6M Appalti ANAC + Corte dei Conti:</strong>
-        estratti tutti i <strong>${fmtInt(m.totalCases)} provvedimenti sanzionatori</strong> dalla banca dati ufficiale AGCM (<strong>${fmtEur(m.totalSanzEur)}</strong> di multe, di cui <strong>${fmtInt(m.procCases)} casi su gare, Consip, sanità e servizi pubblici</strong>), incrociando i gruppi societari sanzionati con i <strong>6 milioni di appalti ANAC 2017–2026</strong>, le <strong>Donazioni ai Partiti</strong> e il <strong>Registro Lobbying Camera</strong>.
-        <a href="${esc(m.sourceUrl)}" target="_blank" rel="noopener" style="margin-left:6px;">Banca Dati AGCM ↗</a>
-        · <a href="${esc(m.cdcPortalUrl)}" target="_blank" rel="noopener">Banca Dati Sentenze Corte dei Conti (Danno Erariale) ↗</a>
+        <strong>Antitrust AGCM (2005–2026), Corte dei Conti (Controllo &amp; Giurisdizione) &amp; Delibere Vigilanza/Sanzioni ANAC:</strong>
+        integra <strong>${fmtInt(m.totalCases)} sanzioni AGCM</strong> (${fmtInt(m.concCases || 314)} Concorrenza + ${fmtInt(m.consCases || 706)} Consumatore · <strong>${fmtEur(m.totalSanzEur)}</strong>), <strong>${fmtInt(cdcM.indexedDocs || 0)} delibere e sentenze Corte dei Conti</strong> (da archivio ufficiale di ${fmtInt(cdcM.totalArchiveDocs || 213944)} atti · ${fmtInt(cdcM.controlloDocs || 0)} Controllo + ${fmtInt(cdcM.giurisdizioneDocs || 0)} Giurisdizione) e <strong>${fmtInt(adM.totalIndexed || 0)} delibere e provvedimenti ufficiali ANAC</strong> (${fmtInt(adM.sanzioniOrdiniCnt || 0)} sanzioni/ordini · ${fmtInt(adM.conflittiCnt || 0)} conflitti/inconferibilità).
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">SANZIONI ANTITRUST AGCM (2010–26)</div>
+          <div class="kpi-lbl">SANZIONI AGCM (2005–26)</div>
           <div class="kpi-val" style="font-size:20px; color:#dc2626;">${fmtEur(m.totalSanzEur)}</div>
-          <div class="kpi-sub">${fmtInt(m.totalCases)} provvedimenti · ${fmtInt(m.procCases)} su gare/servizi PA</div>
+          <div class="kpi-sub">${fmtInt(m.totalCases)} casi (${fmtInt(m.concCases || 0)} Antitrust · ${fmtInt(m.consCases || 0)} Cons.)</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">GRUPPI SANZIONATI × 6M ANAC</div>
@@ -1418,29 +1575,33 @@
           <div class="kpi-sub">Contratti pubblici 17–26: <strong>${fmtEur(m.entitiesAnacEur)}</strong></div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">ANCHE LOBBY CAMERA / DONATORI</div>
-          <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(m.entitiesWithLobby)} Lobby · ${fmtInt(m.entitiesWithDon)} Don.</div>
-          <div class="kpi-sub">Sovrapposizione con Registro Camera &amp; L. 3/2019</div>
+          <div class="kpi-lbl">CORTE DEI CONTI (REALE)</div>
+          <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtInt(cdcM.indexedDocs || 0)} atti</div>
+          <div class="kpi-sub">Archivio ${fmtInt(cdcM.totalArchiveDocs || 213944)} · Giur. 25/26: ${fmtInt(giur25)}/${fmtInt(giur26)}</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">CORTE DEI CONTI (DANNO ERARIALE)</div>
-          <div class="kpi-val" style="font-size:17px; color:#0f766e;"><a href="${esc(m.cdcPortalUrl)}" target="_blank" rel="noopener" style="color:inherit;">Banca Dati ↗</a></div>
-          <div class="kpi-sub">Ricerca sentenze per Comune, ente o impresa</div>
+          <div class="kpi-lbl">DELIBERE &amp; SANZIONI ANAC</div>
+          <div class="kpi-val" style="font-size:20px; color:#b45309;">${fmtInt(adM.totalIndexed || 0)} atti</div>
+          <div class="kpi-sub">${fmtInt(adM.sanzioniOrdiniCnt || 0)} ordini/sanz. · ${fmtInt(adM.conflittiCnt || 0)} conflitti</div>
         </div>
       </div>
 
       <div class="card" style="padding:12px 14px; margin-bottom:12px;">
-        <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Sanzioni Antitrust AGCM per Anno (2010–2026, Mln €)</div>
-        <div style="height:175px;"><canvas id="agcm-ch-yr"></canvas></div>
+        <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Sanzioni AGCM per Anno (2005–2026, Mln € · Concorrenza + Consumatore)</div>
+        <div style="height:170px;"><canvas id="agcm-ch-yr"></canvas></div>
       </div>
 
       <div class="card" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        <div class="seg-control">
-          <button type="button" class="seg-btn agcm-sec-btn ${isEnt ? 'active' : ''}" data-as="entities">Gruppi Sanzionati × 6M ANAC (${fmtInt(m.entitiesTracked)})</button>
-          <button type="button" class="seg-btn agcm-sec-btn ${!isEnt ? 'active' : ''}" data-as="cases">Tutti i Provvedimenti AGCM (${fmtInt(m.totalCases)})</button>
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn agcm-sec-btn ${isEnt ? 'active' : ''}" data-as="entities">Gruppi AGCM × ANAC (${fmtInt(m.entitiesTracked)})</button>
+          <button type="button" class="seg-btn agcm-sec-btn ${isCases ? 'active' : ''}" data-as="cases">Sanzioni AGCM (${fmtInt(m.totalCases)})</button>
+          <button type="button" class="seg-btn agcm-sec-btn ${isCdc ? 'active' : ''}" data-as="cdc">Corte dei Conti (${fmtInt(cdcM.indexedDocs || 0)})</button>
+          ${AD ? `<button type="button" class="seg-btn agcm-sec-btn ${isAnacDel ? 'active' : ''}" data-as="anac_del">Delibere &amp; Sanzioni ANAC (${fmtInt(adM.totalIndexed || 0)})</button>` : ''}
         </div>
-        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="Cerca società, codice caso (es. I808, Consip, sanità, Hera, Enel)..." style="flex:1; min-width:210px;" />
-        ${!isEnt ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="agcm-proc" ${st.agcmOnlyProc ? 'checked' : ''} /> Solo gare/appalti/PA (${fmtInt(m.procCases)})</label>` : ''}
+        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="${isCdc ? 'Cerca sezione, Comune, dissesto, partecipate, danno erariale...' : (isAnacDel ? 'Cerca delibera ANAC, ente, CIG, sanzione, inconferibilità...' : 'Cerca società, codice caso (es. I808, Consip, sanità, Enel)...')}" style="flex:1; min-width:200px;" />
+        ${isCases ? `<select id="agcm-area" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Tutte le aree</option><option value="Concorrenza" ${st.agcmArea === 'Concorrenza' ? 'selected' : ''}>Concorrenza (${fmtInt(m.concCases || 0)})</option><option value="Consumatore" ${st.agcmArea === 'Consumatore' ? 'selected' : ''}>Consumatore (${fmtInt(m.consCases || 0)})</option></select><label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="agcm-proc" ${st.agcmOnlyProc ? 'checked' : ''} /> Solo gare/PA (${fmtInt(m.procCases)})</label>` : ''}
+        ${isCdc ? `<select id="cdc-ch" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Controllo + Giurisdizione</option><option value="Controllo" ${st.cdcCh === 'Controllo' ? 'selected' : ''}>Solo Controllo (${fmtInt(cdcM.controlloDocs || 0)})</option><option value="Giurisdizione" ${st.cdcCh === 'Giurisdizione' ? 'selected' : ''}>Solo Giurisdizione (${fmtInt(cdcM.giurisdizioneDocs || 0)})</option></select>` : ''}
+        ${isAnacDel ? `<select id="anac-del-cat" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Tutte le categorie (${fmtInt(adM.totalIndexed || 0)})</option>${(AD.byCategory || []).map(c => `<option value="${esc(c.cat)}" ${st.anacDelCat === c.cat ? 'selected' : ''}>${esc(c.cat)} (${c.cnt})</option>`).join('')}</select>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="agcm-csv">CSV</button>
         ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="agcm-rep">+ Report</button>` : ''}
       </div>
@@ -1457,15 +1618,30 @@
                   <th style="text-align:right;">Appalti ANAC (17–26)</th>
                   <th style="text-align:right;">CIG / Enti PA</th>
                   <th style="text-align:right;">% 1 Off.</th>
-                  <th>Politica / Azioni</th>
+                  <th>Azioni</th>
                 </tr>
-              ` : `
+              ` : isCases ? `
                 <tr>
                   <th>Rif / Data</th>
                   <th>Procedimento &amp; Fattispecie AGCM</th>
                   <th>Gruppi PG Rilevati</th>
                   <th style="text-align:right;">Sanzione (€)</th>
-                  <th>Scheda Ufficiale</th>
+                  <th>Scheda</th>
+                </tr>
+              ` : isCdc ? `
+                <tr>
+                  <th>Canale / Anno</th>
+                  <th>Sezione &amp; Numero</th>
+                  <th>Tema &amp; Esito</th>
+                  <th>Estratto Ufficiale (GDPR 0-PF)</th>
+                  <th>Portale</th>
+                </tr>
+              ` : `
+                <tr>
+                  <th>Data / Categoria</th>
+                  <th>Provvedimento Ufficiale ANAC</th>
+                  <th>Estratto &amp; CIG</th>
+                  <th>Atto</th>
                 </tr>
               `}
             </thead>
@@ -1487,10 +1663,11 @@
                     ${r.anacCnt && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm agcm-cig-btn" data-q="${esc(r.cf || r.nome.split(' ')[0])}" style="font-size:10.5px; padding:2px 7px;">Cerca CIG →</button>` : '—'}
                   </td>
                 </tr>
-              `).join('') : slice.map(r => `
+              `).join('') : isCases ? slice.map(r => `
                 <tr>
                   <td style="white-space:nowrap;"><strong>${esc(r.rif)}</strong><br/><span style="font-size:10px; color:var(--slate-500);">${esc(r.date || String(r.yr))}</span></td>
                   <td style="max-width:420px;">
+                    <span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:${r.area === 'Consumatore' ? '#e0f2fe;color:#0369a1' : '#fef3c7;color:#92400e'};font-weight:700;margin-right:4px;">${esc(r.area || 'Concorrenza')}</span>
                     ${r.isProc ? '<span style="padding:1px 5px;border-radius:4px;font-size:9.5px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:4px;">GARE / PA</span>' : ''}
                     <strong>${esc(r.caso)}</strong>
                     <div style="font-size:10.5px; color:var(--slate-500);">${esc(r.fs)}</div>
@@ -1498,6 +1675,27 @@
                   <td style="font-size:11px; max-width:220px;">${(r.entities || []).length ? (r.entities || []).map(e => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 5px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(e)}</span>`).join('') : '—'}</td>
                   <td style="text-align:right; font-weight:700; color:#dc2626; white-space:nowrap;">${fmtEur(r.sanzEur)}</td>
                   <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">AGCM ↗</a></td>
+                </tr>
+              `).join('') : isCdc ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;">
+                    <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.ch === 'Giurisdizione' ? '#fee2e2;color:#991b1b' : '#dcfce7;color:#166534'};">${esc(r.ch)}</span>
+                    <div style="font-size:10.5px;color:var(--slate-500);margin-top:2px;">${esc(r.dt || String(r.yr || '—'))}</div>
+                  </td>
+                  <td style="max-width:210px;"><strong>${esc(r.sez || 'Corte dei Conti')}</strong>${r.num ? `<div style="font-size:10.5px;color:var(--slate-500);">Provv. n. ${esc(r.num)}</div>` : ''}</td>
+                  <td style="max-width:170px;font-size:11px;"><strong>${esc(r.tema)}</strong>${r.esito ? `<div style="color:var(--slate-500);">${esc(r.esito)}</div>` : ''}</td>
+                  <td style="max-width:420px;font-size:11.5px;color:var(--slate-700);">${r.desc ? esc(r.desc) : (r.dk ? `<span style="font-family:monospace;font-size:10.5px;color:var(--slate-500);">Rif. portale: ${esc(r.dk)}</span> <span style="font-size:10.5px;color:var(--slate-500);">(testo integrale sul portale ufficiale CdC)</span>` : '—')}</td>
+                  <td style="white-space:nowrap;"><a href="https://banchedati.corteconti.it/" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">CdC ↗</a></td>
+                </tr>
+              `).join('') : slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;">
+                    <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${/sanzion|ordine|conflitt/i.test(r.cat) ? '#fee2e2;color:#991b1b' : '#fef3c7;color:#92400e'};">${esc(r.cat)}</span>
+                    <div style="font-size:10.5px;color:var(--slate-500);margin-top:2px;">${esc(r.dt || String(r.yr || '—'))}</div>
+                  </td>
+                  <td style="max-width:280px;"><strong>${esc(r.tit)}</strong><div style="font-size:10.5px;color:var(--slate-500);">${esc(r.src)}</div></td>
+                  <td style="max-width:380px;font-size:11.5px;color:var(--slate-700);">${esc(r.desc || '—')}${(r.cigs && r.cigs.length) ? `<div style="font-family:monospace;font-size:10.5px;color:#0284c7;margin-top:2px;">CIG: ${esc(r.cigs.join(', '))}</div>` : ''}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">ANAC ↗</a></td>
                 </tr>
               `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun risultato con i filtri correnti.</td></tr>`}
             </tbody>
@@ -1533,24 +1731,34 @@
     }
     const ap = body.querySelector('#agcm-proc');
     if (ap) ap.onchange = (e) => { st.agcmOnlyProc = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    const aa = body.querySelector('#agcm-area');
+    if (aa) aa.onchange = (e) => { st.agcmArea = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    const cc = body.querySelector('#cdc-ch');
+    if (cc) cc.onchange = (e) => { st.cdcCh = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    const adc = body.querySelector('#anac-del-cat');
+    if (adc) adc.onchange = (e) => { st.anacDelCat = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
     body.querySelector('#agcm-prev').onclick = () => { if (st.agcmPage > 1) { st.agcmPage--; renderAgcmCdcTab(body, hooks); } };
     body.querySelector('#agcm-next').onclick = () => { if (st.agcmPage < pages) { st.agcmPage++; renderAgcmCdcTab(body, hooks); } };
     body.querySelectorAll('.agcm-cig-btn').forEach(b => {
       b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.q);
     });
-    body.querySelector('#agcm-csv').onclick = () => exportCsv(
-      isEnt ? ['Gruppo PG', 'P.IVA', 'Casi AGCM', 'Multe EUR', 'Appalti ANAC EUR', 'CIG', 'Donazioni EUR', 'Lobby'] : ['Rif', 'Data', 'Caso', 'Fattispecie', 'Gare/PA', 'Sanzione EUR'],
-      isEnt ? list.map(r => [r.nome, r.cf, (r.casesRif || []).join(' '), r.totSanzEur, r.anacEur, r.anacCnt, r.donEur, r.isLobby ? 'SI' : 'NO']) : list.map(r => [r.rif, r.date, r.caso, r.fs, r.isProc ? 'SI' : 'NO', r.sanzEur]),
-      `agcm_antitrust_${st.agcmSec}.csv`
-    );
+    body.querySelector('#agcm-csv').onclick = () => {
+      if (isCdc) exportCsv(['Canale', 'Anno', 'Data', 'Sezione', 'Numero', 'Tema', 'Esito', 'Estratto'], list.map(r => [r.ch, r.yr, r.dt, r.sez, r.num, r.tema, r.esito, r.desc]), 'corte_dei_conti_atti.csv');
+      else if (isAnacDel) exportCsv(['Data', 'Categoria', 'Titolo', 'CIG', 'Estratto', 'URL'], list.map(r => [r.dt, r.cat, r.tit, (r.cigs || []).join(' '), r.desc, r.url]), 'anac_delibere_vigilanza.csv');
+      else exportCsv(
+        isEnt ? ['Gruppo PG', 'P.IVA', 'Casi AGCM', 'Multe EUR', 'Appalti ANAC EUR', 'CIG', 'Donazioni EUR', 'Lobby'] : ['Rif', 'Area', 'Data', 'Caso', 'Fattispecie', 'Gare/PA', 'Sanzione EUR'],
+        isEnt ? list.map(r => [r.nome, r.cf, (r.casesRif || []).join(' '), r.totSanzEur, r.anacEur, r.anacCnt, r.donEur, r.isLobby ? 'SI' : 'NO']) : list.map(r => [r.rif, r.area || 'Concorrenza', r.date, r.caso, r.fs, r.isProc ? 'SI' : 'NO', r.sanzEur]),
+        `agcm_antitrust_${sec}.csv`
+      );
+    };
     const repBtn = body.querySelector('#agcm-rep');
     if (repBtn && hooks && hooks.addToReport) {
       repBtn.onclick = () => hooks.addToReport({
-        badge: 'AGCM ANTITRUST × 6M ANAC',
-        title: `Sanzioni Antitrust AGCM (2010–2026) × Appalti Pubblici ANAC (${fmtInt(list.length)} record)`,
-        subtitle: `Banca Dati ufficiale AGCM · Totale sanzioni ${fmtEur(m.totalSanzEur)} · GDPR 0-CF16`,
-        headers: isEnt ? ['Gruppo PG', 'Casi', 'Multe AGCM', 'Appalti ANAC', 'Lobby/Don'] : ['Rif / Data', 'Caso AGCM', 'Fattispecie', 'Sanzione'],
-        rows: list.slice(0, 50).map(r => isEnt ? [r.nome, (r.casesRif || []).join(', '), fmtEur(r.totSanzEur), r.anacCnt ? fmtEur(r.anacEur) : '—', `${r.isLobby ? 'Lobby ' : ''}${r.donEur ? fmtEur(r.donEur) : ''}` || '—'] : [`${r.rif} (${r.yr})`, r.caso.slice(0, 85), r.fs, fmtEur(r.sanzEur)]),
+        badge: isCdc ? 'CORTE DEI CONTI' : (isAnacDel ? 'DELIBERE ANAC' : 'AGCM ANTITRUST × 6M ANAC'),
+        title: isCdc ? `Corte dei Conti — Controllo & Giurisdizione (${fmtInt(list.length)} atti)` : (isAnacDel ? `Delibere Vigilanza & Sanzioni ANAC (${fmtInt(list.length)} atti)` : `Sanzioni AGCM (2005–2026) × Appalti ANAC (${fmtInt(list.length)} record)`),
+        subtitle: `Fonte ufficiale · GDPR 0-CF16`,
+        headers: isCdc ? ['Canale', 'Sezione', 'Tema', 'Estratto'] : (isAnacDel ? ['Data', 'Categoria', 'Delibera', 'Estratto'] : (isEnt ? ['Gruppo PG', 'Casi', 'Multe AGCM', 'Appalti ANAC', 'Lobby/Don'] : ['Rif / Data', 'Caso AGCM', 'Fattispecie', 'Sanzione'])),
+        rows: list.slice(0, 50).map(r => isCdc ? [r.ch, r.sez, r.tema, (r.desc || '').slice(0, 110)] : (isAnacDel ? [r.dt, r.cat, r.tit.slice(0, 80), (r.desc || '').slice(0, 95)] : (isEnt ? [r.nome, (r.casesRif || []).join(', '), fmtEur(r.totSanzEur), r.anacCnt ? fmtEur(r.anacEur) : '—', `${r.isLobby ? 'Lobby ' : ''}${r.donEur ? fmtEur(r.donEur) : ''}` || '—'] : [`${r.rif} (${r.yr})`, r.caso.slice(0, 85), r.fs, fmtEur(r.sanzEur)]))),
       });
     }
   }

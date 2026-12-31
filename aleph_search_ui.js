@@ -40,7 +40,7 @@
     { kw: 'concessioni ppp project financing impianti sportivi chioschi', title: 'Concessioni Pubbliche & PPP (84k)', sub: 'Appalti & Imprese', route: { tab: 'appalti', sv: 'concessioni' } },
     { kw: 'partecipate tusp mef macro enti regioni ministeri', title: 'Società Partecipate (TUSP) & Macro-Enti', sub: 'Appalti & Imprese', route: { tab: 'appalti', sv: 'partecipate' } },
     { kw: 'leggi di bilancio manovre mancette emendamenti sindaci', title: 'Leggi di Bilancio & Mancette (2019–26)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'allocs' } },
-    { kw: 'tesoretto odg fondo mancette comma 772 comma 898 dait 5x1000 zero', title: 'Tesoretto & Fondo Mancette OdG (374 · c.772)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'tesoretto' } },
+    { kw: 'tesoretto odg fondo mancette comma 772 comma 898 dait manovra 2027 5x1000 zero', title: 'Tesoretto & Fondo Mancette OdG (1.162 · 2025–27)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'tesoretto' } },
     { kw: 'partiti donazioni 2x1000 lobby camera', title: 'Partiti, Donazioni PG & Lobby Camera', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'donazioni' } },
     { kw: 'sovvenzioni regionali rna aiuti di stato 5x1000 runts parrocchie sagre', title: 'Sovvenzioni Regionali, RNA & 5×1000', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
     { kw: 'sentenze tar consiglio di stato giurisprudenza openga corte dei conti', title: 'Sentenze TAR/CdS & Corte dei Conti', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
@@ -348,15 +348,16 @@
           const crossTxt = r.z5
             ? ' · ⚠ € 0 nel 5×1000 AdE (su 80.610 enti)'
             : (r.ratio5 != null ? ` · 5×1000: ${fmtEur(r.eur5)} (${r.ratio5}×)` : '');
+          const isCam27 = (r.law || '').includes('2027') || (r.url || '').includes('camera.it');
           out.push({
             src: 'manovra',
             badge: `TESORETTO OdG · ${r.law.toUpperCase()}`,
             sev: (r.z5 || (r.ratio5 != null && r.ratio5 >= 20)) ? 'high' : 'med',
-            prio: 76,
+            prio: isCam27 ? 88 : 76,
             title: `${r.ben}${cfTxt}`,
-            sub: `${r.cat} · ${r.fin ? r.fin.slice(0, 120) : 'Contributo da decreto attuativo'}${crossTxt} · ${r.min}`,
+            sub: `${r.cat} · ${r.fin ? r.fin.slice(0, 115) : 'Contributo da atto parlamentare'}${crossTxt}${r.odg ? ' · ' + r.odg : ''}${r.min ? ' · ' + r.min : ''}`,
             meta: fmtEur(r.tot),
-            metaLbl: r.y27 ? `2026–27 (DAIT)` : (r.y25 ? '2025 (DAIT)' : '2026 (DAIT)'),
+            metaLbl: isCam27 ? (r.y28 ? '2027–28 (OdG Camera)' : '2027 (OdG Camera)') : ((r.url || '').includes('senato.it') ? (r.y27 ? '2026–27 (OdG Senato)' : '2026 (OdG Senato)') : (r.y27 ? '2026–27 (DAIT)' : (r.y25 ? '2025 (DAIT)' : '2026 (DAIT)'))),
             action: () => window.OSS_API && window.OSS_API.jumpToPolitica('tesoretto', (r.cfs && r.cfs[0]) || (r.ben || '').slice(0, 26)),
           });
           if (out.filter(x => x.src === 'manovra').length >= 18) break;
@@ -674,7 +675,7 @@
   async function enrichAlephFullArchives(q, seq) {
     const safe = (p) => p.catch(() => null);
     const FA = window.FULL_ARCHIVES;
-    const [c5, tar, part, don, sov, eu, ted] = await Promise.all([
+    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist] = await Promise.all([
       window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       window.GIURISPRUDENZA_SEARCH ? safe(window.GIURISPRUDENZA_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       FA ? safe(FA.searchPartecipate(q, { limit: 8 })) : Promise.resolve(null),
@@ -682,6 +683,12 @@
       FA ? safe(FA.searchSovvenzioni(q, { limit: 10 })) : Promise.resolve(null),
       FA ? safe(FA.searchEuStalled(q, { limit: 6 })) : Promise.resolve(null),
       FA ? safe(FA.searchTed(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchRunts(q, { limit: 10 })) : Promise.resolve(null),
+      FA ? safe(FA.searchRnaAiutiPg(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchCorteConti(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchAnacDelibere(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchPerlapa(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchOdgStorici(q, { limit: 6 })) : Promise.resolve(null),
     ]);
     if (seq !== asyncEnrichSeq || curTab !== 'aleph' || curQuery.trim() !== q) return;
 
@@ -763,6 +770,88 @@
         });
       }
     }
+    if (runts && runts.rows) {
+      for (const r of runts.rows) {
+        const isCanc = Boolean(r.canc);
+        const isNeo = !isCanc && String(r.dt || '').startsWith('2025-') || String(r.dt || '').startsWith('2026-');
+        extra.push({
+          src: 'reg5x',
+          badge: isCanc ? 'RUNTS · ENTE CANCELLATO (175.130 INTEGRALE)' : `RUNTS UFFICIALE (175.130 ETS · ${runts.updated || '2026'})`,
+          sev: isCanc ? 'high' : (isNeo ? 'med' : 'info'),
+          prio: isCanc ? 84 : 67,
+          title: `${r.nome} · CF ${r.cf}`,
+          sub: `Repertorio #${r.rep || '—'} · ${r.sez} · ${r.com} (${r.pr}) · Iscritto: ${r.dt || '—'} · 5×1000: ${r.c5 ? 'Sì' : 'No'}${isCanc ? ' · CANCELLATO: ' + r.canc : ''}`,
+          meta: isCanc ? 'CANCELLATO' : (r.dt || 'Attivo'),
+          metaLbl: isCanc ? 'Stato RUNTS' : 'Data iscrizione',
+          action: () => window.open('https://servizi.lavoro.gov.it/runts/it-it/Ricerca-enti', '_blank', 'noopener'),
+        });
+      }
+    }
+    if (rnaPg && rnaPg.rows) {
+      for (const r of rnaPg.rows) {
+        extra.push({
+          src: 'eu_rna',
+          badge: `AIUTI DI STATO RNA INDIVIDUALI (2025–26 · 345k IMPRESE PG)`,
+          sev: r.adhoc > 0 ? 'high' : 'med', prio: 73,
+          title: `${r.ben} · P.IVA ${r.cf}`,
+          sub: `${r.reg} · ${r.cnt} aiuti (${r.lastDt || '2025–26'}) · Concedente: ${r.topAuth || 'MiMIT/Regione'} · ${r.topStrum || ''}${r.adhoc ? ` · ${r.adhoc} Ad-Hoc` : ''}`,
+          meta: fmtEur(r.el || r.nom), metaLbl: r.nom > r.el ? `Nominale ${fmtEur(r.nom)}` : 'Elemento aiuto',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('rna', r.cf || r.ben.slice(0, 24)),
+        });
+      }
+    }
+    if (cdc && cdc.rows) {
+      for (const d of cdc.rows) {
+        extra.push({
+          src: 'giur',
+          badge: `CORTE DEI CONTI · ${String(d.ch || 'Controllo').toUpperCase()} (${d.tema || ''})`,
+          sev: d.ch === 'Giurisdizione' ? 'high' : 'med', prio: 83,
+          title: `${d.sez || 'Corte dei Conti'} · ${d.num ? 'n. ' + d.num + '/' : ''}${d.yr || ''}${d.esito ? ' — ' + d.esito : ''}`,
+          sub: (d.desc || '').slice(0, 175),
+          meta: d.dt || String(d.yr || ''), metaLbl: 'Corte dei Conti',
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('agcm', q.slice(0, 28)),
+        });
+      }
+    }
+    if (anacDel && anacDel.rows) {
+      for (const a of anacDel.rows) {
+        extra.push({
+          src: 'agcm',
+          badge: `ANAC · ${String(a.cat || 'Delibera').toUpperCase()}`,
+          sev: /sanzion|ordine|conflitt/i.test(a.cat || '') ? 'high' : 'med', prio: 84,
+          title: a.tit,
+          sub: `${(a.desc || '').slice(0, 165)}${(a.cigs && a.cigs.length) ? ' · CIG ' + a.cigs.join(', ') : ''}`,
+          meta: a.dt || String(a.yr || ''), metaLbl: 'Delibera ANAC',
+          action: () => a.url ? window.open(a.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('agcm', q.slice(0, 28))),
+        });
+      }
+    }
+    if (perlapa && perlapa.rows) {
+      for (const c of perlapa.rows) {
+        extra.push({
+          src: 'part_conc',
+          badge: `CONSULENZA PA PERLAPA (SOLO PG · ${c.yr})`,
+          sev: c.eur >= 50000 ? 'med' : 'info', prio: 66,
+          title: `${c.nome} · P.IVA ${c.cf}`,
+          sub: `Committente: ${c.pa} · ${c.rag || 'Incarico esterno'}${!c.noConf ? ' · ⚠ Attestazione assenza conflitto non flaggata' : ''}`,
+          meta: fmtEur(c.eur), metaLbl: `PerlaPA ${c.yr}`,
+          action: () => window.OSS_API && window.OSS_API.jumpToPolitica('rna', c.cf || c.nome.slice(0, 24)),
+        });
+      }
+    }
+    if (odgHist && odgHist.rows) {
+      for (const o of odgHist.rows) {
+        extra.push({
+          src: 'manovra',
+          badge: `OdG CAMERA ACCOLTO (${o.yr} · ${o.gov})`,
+          sev: 'info', prio: 56,
+          title: `OdG ${o.doc} — ${o.firm || 'Parlamentare'} (${o.grp})`,
+          sub: (o.obj || '').slice(0, 165),
+          meta: o.maxEur ? fmtEur(o.maxEur) : String(o.yr), metaLbl: o.maxEur ? 'Importo citato' : 'Manovra',
+          action: () => o.url ? window.open(o.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('tesoretto', o.doc)),
+        });
+      }
+    }
 
     asyncQueryKey = q;
     asyncExtraHits = extra;
@@ -814,7 +903,7 @@
             <div style="font-size:12.5px; color:#1e293b; line-height:1.45;">${esc(pivaInfo.nota)}</div>
             ${allResults.length === 0 && pivaInfo.valid ? `
               <div style="font-size:11.5px; color:#475569; margin-top:5px; line-height:1.45;">
-                <strong>Perché 0 riscontri negli archivi storici?</strong> Le nostre banche dati coprono gli elenchi già consolidati (5×1000 AdE 2023, 59.646 sovvenzioni regionali, 374 decreti DAIT Interno c.772/898, TUSP 2023, ANAC 2017–2026). Un ente/ETS nato nel 2024–2026 o beneficiario di <strong>OdG di Manovra 2027 / capitoli ministeriali (MUR/MEF)</strong> non ancora tradotti in decreto attuativo pubblico può essere verificato direttamente nei registri ufficiali qui sotto:
+                <strong>Perché 0 riscontri negli archivi storici?</strong> Le nostre banche dati coprono gli elenchi consolidati (RUNTS 175.130 ETS agg. 30/12/2026, 5×1000 AdE 2023, 59.646 sovvenzioni regionali, 1.328 beneficiari Tesoretto &amp; OdG 2025–2027 incl. 8 OdG Camera 2027 e 4 OdG Senato 2026, TUSP 2023, ANAC 2017–2026). Un ente/società appena costituito o beneficiario di decreti ministeriali non ancora pubblicati può essere verificato direttamente nei registri ufficiali qui sotto:
               </div>
             ` : ''}
           </div>

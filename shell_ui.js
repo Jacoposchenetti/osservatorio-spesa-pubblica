@@ -82,7 +82,7 @@
       label: 'Politica, Soldi & Giustizia',
       ico: 'scales',
       items: [
-        { id: 'manovre', label: 'Leggi di Bilancio & Mancette', tag: '19–26', tip: '8 Manovre statali 2019–2026 (Normattiva + Camera/Senato): stanziamenti nominali con firmatari, beneficiari e test statistico su 7.771 Sindaci.', route: { tab: 'appalti', sv: 'politica', ptab: 'allocs' } },
+        { id: 'manovre', label: 'Leggi di Bilancio & Mancette', tag: '16–27', tip: '12 Manovre statali 2016–2027 su 6 Governi (Normattiva + A.S. 2132 + 1.417 beneficiari Tesoretto + 1.450 OdG storici 2016–25 + RUNTS 175k).', route: { tab: 'appalti', sv: 'politica', ptab: 'allocs' } },
         { id: 'partiti', label: 'Partiti, Donazioni & Lobby', tag: 'L.3/19', tip: 'Erogazioni liberali ai partiti (solo Persone Giuridiche, L. 3/2019), 2×1000 MEF (2015–2025) e Registro Lobbying Camera incrociati con 6M appalti ANAC.', route: { tab: 'appalti', sv: 'politica', ptab: 'donazioni' } },
         { id: 'sovvenzioni', label: 'Sovvenzioni, RNA & 5×1000', tag: '20 Reg.', tip: 'Contributi regionali Art. 26–27 (20/20 Regioni: parrocchie, sagre, cooperative), Aiuti di Stato MiMIT (RNA) e 80.610 enti del 5×1000 nazionale.', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
         { id: 'giurisprudenza', label: 'Sentenze TAR & Corte Conti', tag: 'OpenGA', tip: '120.097 sentenze 2025–2026 da tutti i 31 TAR e Consiglio di Stato (10.286 su appalti, antimafia, sanità, demanio) + contatori live Corte dei Conti.', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
@@ -127,8 +127,8 @@
   // Contextual sub-clusters replacing the giant 14-button Politica bar (max 2-3 pills!)
   const PTAB_CLUSTERS = {
     manovre: [
-      { ptab: 'allocs', label: 'Stanziamenti & Mancette (2019–26)' },
-      { ptab: 'tesoretto', label: 'Tesoretto & OdG (374 · c.772/898)' },
+      { ptab: 'allocs', label: 'Stanziamenti & Mancette (2016–27)' },
+      { ptab: 'tesoretto', label: 'Tesoretto & 1.450 OdG (2016–27)' },
       { ptab: 'alignment', label: 'Sindaci & Allineamento DiD (7.771)' },
       { ptab: 'method', label: 'Metodologia & Fonti' },
     ],
@@ -148,17 +148,17 @@
   };
 
   const PTAB_META = {
-    allocs: { title: 'Leggi di Bilancio & Mancette Parlamentari', tag: 'Normattiva 2019–2026', sub: '8 Manovre su 4 governi: 7.261 commi scansionati, 295 stanziamenti nominali con emendamenti, firmatari e vertici beneficiari.', pgrp: 'manovre' },
-    tesoretto: { title: 'Tesoretto Parlamentare & Fondo Mancette (OdG)', tag: 'c. 772 L. 199/2025 · DAIT', sub: '374 beneficiari ufficiali (€ 72,11M) dei decreti attuativi DAIT (L. 199/2025 c.772 e L. 207/2024 c.898) incrociati con tutti gli 80.610 enti del 5×1000 AdE.', pgrp: 'manovre' },
+    allocs: { title: 'Leggi di Bilancio & Mancette Parlamentari', tag: 'Normattiva + A.S. 2132 (2016–27)', sub: '12 Manovre su 6 governi (Renzi → Meloni): 11.285 commi scansionati (inclusa Legge di Bilancio 2027), 403 stanziamenti nominali.', pgrp: 'manovre' },
+    tesoretto: { title: 'Tesoretto Parlamentare & Fondo Mancette (OdG)', tag: 'Manovre 2016–27 · € 377,9M', sub: '1.417 beneficiari (€ 377,86M su 2025–27, 24 Abbonati Multi-Anno) + tutti i 1.450 OdG Camera accolti sulle Manovre 2016–2025 con filtro personalizzabile.', pgrp: 'manovre' },
     alignment: { title: 'Allineamento Politico Sindaci & Trasferimenti', tag: '7.771 Sindaci · DiD', sub: 'Test econometrico Difference-in-Differences (CDX vs CSX) tra Viminale DAIT e flussi SIOPE 2017–2025.', pgrp: 'manovre' },
     method: { title: 'Metodologia Leggi di Bilancio & Trasparenza', tag: 'Fonti Parlamentari', sub: 'Criteri di estrazione Normattiva, fascicoli emendamenti Camera/Senato e limiti statistici.', pgrp: 'manovre' },
     donazioni: { title: 'Partiti: Donazioni Imprese & 2×1000 MEF', tag: 'L. 3/2019 · Solo PG', sub: '13 grafici a torta per partito (2021–2026), € 215,94M di 2×1000 MEF (2015–2025) e incroci con 6M appalti ANAC.', pgrp: 'partiti' },
     lobby: { title: 'Registro Lobbying Camera dei Deputati × ANAC', tag: '369 PG · 89 Match', sub: 'Rappresentanti di interessi iscritti alla Camera incrociati con i 6 milioni di appalti pubblici e le Leggi di Bilancio.', pgrp: 'partiti' },
-    regionali: { title: 'Sovvenzioni & Contributi Regionali (20/20 Regioni)', tag: 'Art. 26–27 · 59k Atti', sub: 'Contributi a parrocchie, sagre, Pro Loco, cooperative e associazioni estratti dai portali di tutte le 20 Regioni.', pgrp: 'sovvenzioni' },
-    rna: { title: 'Aiuti di Stato — Registro Nazionale RNA', tag: 'MiMIT 2025–2026', sub: '2.649 misure ufficiali di aiuto di Stato e 192 Aiuti ad hoc fuori regime con ricerca per beneficiario e decreto.', pgrp: 'sovvenzioni' },
-    cinquemille: { title: '5×1000 Nazionale & Terzo Settore (RUNTS)', tag: '80.610 Enti AdE', sub: 'Tutti gli enti beneficiari del 5×1000 incrociati con Manovra e Regioni con Test di Sproporzione automatico.', pgrp: 'sovvenzioni' },
+    regionali: { title: 'Sovvenzioni & Contributi Regionali (20/20 Regioni)', tag: 'Art. 26–27 · 93.572 Atti', sub: '93.572 sovvenzioni regionali PG (€ 14,94 Mld) su tutte le 20 Regioni (≥ 464 atti PG in ogni Regione) incrociate con 5×1000 e RUNTS.', pgrp: 'sovvenzioni' },
+    rna: { title: 'Aiuti di Stato RNA & Consulenze PA PerlaPA', tag: '345k PG · 4.977 PerlaPA', sub: '2,58M aiuti individuali RNA MiMIT 2025–26 (€ 167,94 Mld su 712k imprese · 345.332 PG ricercabili per P.IVA) + 4.977 consulenze esterne PA PerlaPA (solo PG).', pgrp: 'sovvenzioni' },
+    cinquemille: { title: '5×1000 Nazionale & Terzo Settore (RUNTS)', tag: '80.610 AdE · 175k RUNTS', sub: 'Tutti gli 80.610 enti del 5×1000 e i 175.130 enti del Registro RUNTS incrociati con Manovra (263 match) e Regioni (1.870 match).', pgrp: 'sovvenzioni' },
     mafiaamm: { title: 'Scioglimenti per Mafia & Amministratori Regionali', tag: 'Art. 143 TUEL · DAIT', sub: '379 decreti di scioglimento 1991–2026 su 281 Comuni (76 in dissesto OSL = 7,5× media) + 866 Amministratori Regionali.' },
-    agcm: { title: 'Sanzioni Antitrust AGCM & Corte dei Conti', tag: '222 Casi · € 5,44 Mld', sub: 'Cartelli e gare truccate sanzionate da AGCM (2010–2026) incrociate con 6M appalti ANAC, Lobby e Donazioni.', pgrp: 'sanzioni' },
+    agcm: { title: 'Antitrust AGCM, Corte dei Conti & Delibere ANAC', tag: '1.020 AGCM · 1.533 CdC · 1.566 ANAC', sub: '1.020 sanzioni AGCM 2005–2026 (€ 6,75 Mld · 37 gruppi × € 278 Mld ANAC), 1.533 atti Corte dei Conti (su archivio 213.944) e 1.566 delibere/sanzioni ANAC.', pgrp: 'sanzioni' },
     pacdemanio: { title: 'Fondi Agricoli Europei (FEASR/PSR) & Demanio', tag: '1,54M Prog. · 962 Dem.', sub: 'Sussidi agricoli UE FEASR/PSR Nazionale (65k PG € 3,08 Mld) e concessioni demaniali marittime, balneari e acque.' },
     giurisprudenza: { title: 'Sentenze TAR, Consiglio di Stato & Corte dei Conti', tag: 'OpenGA 31/31 Corti', sub: '120.097 sentenze 2025–2026 scansionate → 10.286 su appalti, antimafia, sanità e demanio (401 Comuni, 333 CIG) + 391k Corte Conti.' },
     tedsanctions: { title: 'Bandi Aperti Oggi UE (TED) & Sanzioni OpenSanctions', tag: '1.770 Gare · EU EDES', sub: 'Bandi italiani sopra soglia UE attualmente aperti (€ 38,57 Mld) + 77.526 PG internazionali (Sanzioni & Esclusioni Appalti EDES).' },
@@ -608,14 +608,14 @@
           <div class="oss-path-desc">Radar ANAC su 29.071 enti PA, affidamenti diretti ripetuti, test di Benford, soglie, concorrenza OCSE, Partecipate e Concessioni.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="politica">
-          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('scales', 18)}</span><span class="oss-path-meta">8 Manovre · 20 Regioni</span></div>
+          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('scales', 18)}</span><span class="oss-path-meta">12 Manovre · 20 Regioni</span></div>
           <div class="oss-path-title">Politica, Mancette &amp; Partiti</div>
-          <div class="oss-path-desc">Leggi di Bilancio 2019–26 con emendamenti e firmatari, donazioni PG ai partiti (13 grafici), 2×1000, Lobby Camera, RNA e 5×1000.</div>
+          <div class="oss-path-desc">12 Leggi di Bilancio 2016–27 (6 governi), 1.417 Tesoretto + 1.450 OdG storici, 93k sovvenzioni regionali, 345k Aiuti RNA PG, 4.977 consulenze PerlaPA, RUNTS 175k e 5×1000.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="giustizia">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('courthouse', 18)}</span><span class="oss-path-meta">${giurMeta.publicInterest ? giurMeta.publicInterest.toLocaleString('it-IT') + ' TAR/CdS' : 'TAR & AGCM'}</span></div>
           <div class="oss-path-title">Tribunali, Antitrust &amp; Sanzioni</div>
-          <div class="oss-path-desc">Sentenze 31/31 TAR e Consiglio di Stato, Corte dei Conti, multe Antitrust AGCM (€ 5,44 Mld), scioglimenti Mafia Art. 143 e liste EDES/OpenSanctions.</div>
+          <div class="oss-path-desc">Sentenze 31/31 TAR/CdS, 1.533 atti Corte dei Conti, 1.020 sanzioni AGCM (€ 6,75 Mld), 1.566 delibere/sanzioni ANAC, Mafia Art. 143 e liste EDES.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="archivi">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('search', 18)}</span><span class="oss-path-meta">6,7M+ atti</span></div>
@@ -1271,19 +1271,27 @@
       },
       {
         name: 'Leggi di Bilancio, Emendamenti & Finanziamenti Partiti',
-        period: polM.yearsSpan || '2019–2026',
-        scope: `${polM.lawsCount || 8} Manovre (${(polM.commasScanned || 7261).toLocaleString('it-IT')} commi) · Donazioni PG L. 3/2019`,
+        period: polM.yearsSpan || '2016–2027',
+        scope: `${polM.lawsCount || 12} Manovre (${(polM.commasScanned || 11285).toLocaleString('it-IT')} commi su 6 Governi: Renzi→Meloni) · Donazioni L. 3/2019 (100% PG + aggregato anonimo PF)`,
         updated: fmtD(polM.generated || donM.generatedAt),
-        license: 'Normattiva / Camera / Senato / MEF 2×1000',
+        license: 'Normattiva AKN / Camera / Senato / MEF 2×1000',
         url: 'https://www.normattiva.it/',
       },
       {
-        name: 'Sanzioni Antitrust (AGCM) & Liste Internazionali (EDES / OpenSanctions)',
-        period: '2010–2026 (AGCM) · Live (EDES)',
-        scope: `${agM.totalCases || 222} casi AGCM · ${(osM.totalRowsScanned || 77526).toLocaleString('it-IT')} PG EDES/Sanzioni`,
-        updated: fmtD(osM.generatedAt || agM.generatedAt),
-        license: 'AGCM Open Data · OpenSanctions (Solo PG)',
-        url: osM.sourceUrl || 'https://www.opensanctions.org/datasets/sanctions/',
+        name: 'Antitrust AGCM (2005–2026), Corte dei Conti & Delibere Vigilanza ANAC',
+        period: 'AGCM 2005–2026 · CdC 2024–2026 · Delibere ANAC',
+        scope: `${(agM.totalCases || 1020).toLocaleString('it-IT')} sanzioni AGCM (€ 6,75 Mld) · ${(agM.cdcIndexedDocs || 1533).toLocaleString('it-IT')} atti Corte dei Conti (su 213.944) · ${((window.ANAC_DELIBERE_DATA && window.ANAC_DELIBERE_DATA.meta && window.ANAC_DELIBERE_DATA.meta.totalIndexed) || 1566).toLocaleString('it-IT')} delibere ANAC`,
+        updated: fmtD(agM.generatedAt || bm.updatedAtIso),
+        license: 'AGCM Open Data · Corte dei Conti · ANAC (GDPR 0-PF)',
+        url: 'https://banchedati.corteconti.it/',
+      },
+      {
+        name: 'Aiuti di Stato Individuali RNA (MiMIT) & Consulenze Esterne PA (PerlaPA)',
+        period: 'RNA 2025–2026 (24 mesi) · PerlaPA 2018–2026 (Solo PG)',
+        scope: `${((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.meta && window.RNA_AIUTI_INDIV_DATA.meta.pgGrantsRetained) || 2581028).toLocaleString('it-IT')} aiuti PG (€ 167,94 Mld · 345.332 imprese ≥ €20k) · ${((window.PERLAPA_CONSULENZE_DATA && window.PERLAPA_CONSULENZE_DATA.meta && window.PERLAPA_CONSULENZE_DATA.meta.totalContracts) || 4977).toLocaleString('it-IT')} consulenze PG PerlaPA`,
+        updated: fmtD((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.meta && window.RNA_AIUTI_INDIV_DATA.meta.generatedAt) || bm.updatedAtIso),
+        license: 'MiMIT RNA Open Data XML · DFP PerlaPA Open API (Solo PG)',
+        url: 'https://www.incentivitalia.gov.it/open-data/aiuti',
       },
       {
         name: 'Scioglimenti Mafia (Art. 143 TUEL) & Amministratori Regionali',
@@ -1318,12 +1326,20 @@
         url: 'https://bandi.mur.gov.it/',
       },
       {
-        name: 'Tesoretto Parlamentare & Fondo Mancette (OdG c.772 & c.898)',
-        period: 'L. 199/2025 c.772 · L. 207/2024 c.898',
-        scope: `${((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.summary && window.TESORETTO_ODG_DATA.summary.total_rows) || 374).toLocaleString('it-IT')} beneficiari DAIT (€ 72,11 M · 62 privati € 0 nel 5×1000)`,
+        name: 'Tesoretto Parlamentare & Fondo Mancette (OdG Camera 2027, Senato 2026 & DAIT)',
+        period: 'Manovra 2027 (A.C. 3174) · L. 199/2025 c.772 · L. 207/2024 c.898',
+        scope: `${((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.summary && window.TESORETTO_ODG_DATA.summary.total_rows) || 1328).toLocaleString('it-IT')} beneficiari (€ 290,31 M · 96,3% fondo c.772 su tutti i Ministeri · ${((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.summary && window.TESORETTO_ODG_DATA.summary.runts_neo_count) || 65)} Neo-ETS RUNTS)`,
         updated: fmtD((window.TESORETTO_ODG_DATA && window.TESORETTO_ODG_DATA.generated_at) || bm.updatedAtIso),
-        license: 'Ministero dell\'Interno DAIT (Decreti Attuativi MEF/Interno)',
-        url: 'https://dait.interno.gov.it/documenti/decreto-fl-21-07-2026-all-1_31-08-26.pdf',
+        license: 'Camera dei Deputati · Senato della Repubblica · DAIT Interno',
+        url: 'https://documenti.camera.it/',
+      },
+      {
+        name: 'RUNTS — Registro Unico Nazionale del Terzo Settore (Archivio Integrale)',
+        period: 'Agg. 30/12/2026 (156.261 iscritti + 18.869 cancellati)',
+        scope: 'Tutti i 175.130 enti del Terzo Settore (0 nomi rappresentanti, 0 CF16 GDPR) con data iscrizione, repertorio e sezione',
+        updated: '30/12/2026',
+        license: 'Ministero del Lavoro e delle Politiche Sociali — Open Data RUNTS',
+        url: 'https://servizi.lavoro.gov.it/runts/it-it/Lista-enti',
       },
       {
         name: '5×1000 Nazionale — Archivio Integrale Agenzia delle Entrate',

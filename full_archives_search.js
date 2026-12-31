@@ -221,16 +221,173 @@
     return { indexedTotal: d.n || (d.rows || []).length, total, totalEur: Math.round(totalEur), rows: out };
   }
 
-  // 6. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
+  // 6. Registro Unico Nazionale Terzo Settore — RUNTS (175.130 enti: 156.261 iscritti + 18.869 cancellati, GDPR 0-PF)
+  async function searchRunts(query, opts) {
+    const d = await loadGz('runts', 'runts_175k.json.gz');
+    if (!d._byCf) {
+      d._byCf = new Map();
+      for (const r of (d.rows || [])) if (r[0]) d._byCf.set(r[0], r);
+    }
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const onlyCanc = Boolean(o.onlyCanc);
+    const prF = String(o.pr || '').trim().toUpperCase();
+    const hydrate = (r) => ({
+      cf: r[0], rep: r[1] || '', nome: r[2] || '',
+      sez: (d.sezioni && d.sezioni[r[3]]) || '',
+      com: r[4] || '', pr: r[5] || '',
+      c5: Boolean(r[6]), dt: r[7] || '', canc: r[8] || '',
+    });
+    const raw = String(query || '').trim().replace(/^IT/i, '');
+    if (/^\d{11}$/.test(raw) && !prF && !onlyCanc) {
+      const hit = d._byCf.get(raw);
+      return { indexedTotal: d.n, updated: d.updated, total: hit ? 1 : 0, rows: hit ? [hydrate(hit)] : [] };
+    }
+    const tokens = tokenize(raw);
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (onlyCanc && !r[8]) continue;
+      if (prF && r[5] !== prF) continue;
+      const sezName = (d.sezioni && d.sezioni[r[3]]) || '';
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${sezName} ${r[4]} ${r[5]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n, updated: d.updated, total, rows: out };
+  }
+
+  // 7. Aiuti di Stato Individuali RNA MiMIT 2025–2026 (345.332 imprese PG >= €20k, €167,94 Mld nominali, GDPR 0-CF16)
+  async function searchRnaAiutiPg(query, opts) {
+    const d = await loadGz('rna_pg', 'rna_aiuti_pg.json.gz');
+    if (!d._byCf) {
+      d._byCf = new Map();
+      for (const r of (d.rows || [])) if (r[0]) d._byCf.set(r[0], r);
+    }
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 50, 1), 250);
+    const regF = String(o.reg || '').trim().toUpperCase();
+    const hydrate = (r) => ({
+      cf: r[0], ben: r[1] || '', reg: (d.regions && d.regions[r[2]]) || '',
+      cnt: r[3] || 0, nom: r[4] || 0, el: r[5] || 0, lastDt: r[6] || '',
+      topAuth: r[7] || '', topStrum: r[8] || '', adhoc: r[9] || 0, flags: r[10] || 0,
+    });
+    const raw = String(query || '').trim().replace(/^IT/i, '');
+    if (/^\d{11}$/.test(raw) && !regF) {
+      const hit = d._byCf.get(raw);
+      return { indexedTotal: d.indexed, totalPgUnique: d.totalPgUnique, total: hit ? 1 : 0, rows: hit ? [hydrate(hit)] : [] };
+    }
+    const tokens = tokenize(raw);
+    const out = [];
+    let total = 0, totalEl = 0;
+    for (const r of (d.rows || [])) {
+      const regName = (d.regions && d.regions[r[2]]) || '';
+      if (regF && regName.toUpperCase() !== regF) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${regName} ${r[7]} ${r[8]}`, tokens)) continue;
+      total++;
+      totalEl += r[5] || 0;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.indexed, totalPgUnique: d.totalPgUnique, total, totalEl: Math.round(totalEl), rows: out };
+  }
+
+  // 8. Corte dei Conti — Delibere Controllo & Sentenze Giurisdizione (1.533 atti indicizzati)
+  async function searchCorteConti(query, opts) {
+    const d = await loadGz('cdc', 'corte_conti_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const chF = String(o.ch || '').trim();
+    const temaF = String(o.tema || '').trim();
+    const tokens = tokenize(query || '');
+    const out = [];
+    let total = 0;
+    for (const r of (d.docs || [])) {
+      if (chF && r.ch !== chF) continue;
+      if (temaF && r.tema !== temaF) continue;
+      if (!matchAllTokens(`${r.sez || ''} ${r.num || ''} ${r.tema || ''} ${r.esito || ''} ${r.desc || ''} ${r.yr || ''}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(r);
+    }
+    return { indexedTotal: (d.docs || []).length, totalArchive: (d.meta && d.meta.totalArchiveDocs) || 213944, total, rows: out };
+  }
+
+  // 9. ANAC — Delibere del Consiglio, Provvedimenti d'Ordine, Vigilanza & Sanzioni (1.566 atti ufficiali)
+  async function searchAnacDelibere(query, opts) {
+    const d = await loadGz('anac_del', 'anac_delibere_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const catF = String(o.cat || '').trim();
+    const tokens = tokenize(query || '');
+    const out = [];
+    let total = 0;
+    for (const r of (d.items || [])) {
+      if (catF && r.cat !== catF) continue;
+      if (!matchAllTokens(`${r.tit || ''} ${r.cat || ''} ${r.src || ''} ${r.desc || ''} ${(r.cigs || []).join(' ')} ${r.yr || ''}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(r);
+    }
+    return { indexedTotal: d.total || (d.items || []).length, total, rows: out };
+  }
+
+  // 10. PerlaPA — Consulenze & Incarichi Esterni PA a Persone Giuridiche (4.977 incarichi, 2.401 società PG, GDPR 0-CF16)
+  async function searchPerlapa(query, opts) {
+    const d = await loadGz('perlapa', 'perlapa_pg_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const yrF = Number(o.yr || 0);
+    const raw = String(query || '').trim().replace(/^IT/i, '');
+    const tokens = tokenize(raw);
+    const hydrate = (r) => ({ yr: r[0], pa: r[1], cf: r[2], nome: r[3], eur: r[4], rag: r[5], noConf: Boolean(r[6]) });
+    const out = [];
+    let total = 0, totalEur = 0;
+    for (const r of (d.contracts || [])) {
+      if (yrF && r[0] !== yrF) continue;
+      if (/^\d{11}$/.test(raw)) {
+        if (r[2] !== raw) continue;
+      } else if (!matchAllTokens(`${r[1]} ${r[2]} ${r[3]} ${r[5]} ${r[0]}`, tokens)) continue;
+      total++;
+      totalEur += r[4] || 0;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.totalContracts || (d.contracts || []).length, uniqueFirms: d.uniqueFirms || 0, total, totalEur: Math.round(totalEur), rows: out };
+  }
+
+  // 11. OdG Storici Camera Accolti (2016–2025 · 1.450 atti su 10 Manovre)
+  async function searchOdgStorici(query, opts) {
+    const d = await loadGz('odg_hist', 'odg_storici_2016_2025.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 80, 1), 300);
+    const yrFrom = Number(o.yrFrom || 2016);
+    const yrTo = Number(o.yrTo || 2025);
+    const grpF = String(o.grp || '').trim();
+    const onlyEur = Boolean(o.onlyEur);
+    const tokens = tokenize(query || '');
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (r.yr < yrFrom || r.yr > yrTo) continue;
+      if (grpF && r.grp !== grpF) continue;
+      if (onlyEur && !(r.nAmts > 0)) continue;
+      if (!matchAllTokens(`${r.doc || ''} ${r.firm || ''} ${r.grp || ''} ${r.gov || ''} ${r.obj || ''} ${r.yr || ''}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(r);
+    }
+    return { indexedTotal: d.total || (d.rows || []).length, total, rows: out };
+  }
+
+  // 12. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
   async function queryCode11All(cf) {
     const clean = String(cf || '').replace(/\s+/g, '').replace(/^IT/i, '');
     if (!/^\d{11}$/.test(clean)) return {};
     const safe = (p) => p.catch(() => null);
-    const [part, don, sov, c5] = await Promise.all([
+    const [part, don, sov, c5, runts, rnaPg, perlapa] = await Promise.all([
       safe(searchPartecipate(clean, { limit: 3 })),
       safe(searchDonazioni(clean, { limit: 3 })),
       safe(searchSovvenzioni(clean, { limit: 5 })),
       window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.queryByCf(clean)) : Promise.resolve(null),
+      safe(searchRunts(clean, { limit: 2 })),
+      safe(searchRnaAiutiPg(clean, { limit: 2 })),
+      safe(searchPerlapa(clean, { limit: 6 })),
     ]);
     return {
       cf: clean,
@@ -238,6 +395,9 @@
       donazione: (don && don.rows && don.rows[0]) || null,
       sovvenzioni: (sov && sov.rows && sov.rows.length) ? { total: sov.total, totalEur: sov.totalEur, rows: sov.rows } : null,
       cinquePerMille: (c5 && c5.length) ? c5[0] : null,
+      runts: (runts && runts.rows && runts.rows[0]) || null,
+      rnaAiuti: (rnaPg && rnaPg.rows && rnaPg.rows[0]) || null,
+      perlapa: (perlapa && perlapa.rows && perlapa.rows.length) ? { total: perlapa.total, totalEur: perlapa.totalEur, rows: perlapa.rows } : null,
     };
   }
 
@@ -247,6 +407,12 @@
     searchSovvenzioni,
     searchEuStalled,
     searchTed,
+    searchRunts,
+    searchRnaAiutiPg,
+    searchCorteConti,
+    searchAnacDelibere,
+    searchPerlapa,
+    searchOdgStorici,
     queryCode11All,
   };
 })();
