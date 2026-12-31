@@ -47,8 +47,8 @@
   const st = {
     tab: 'allocs', // allocs | alignment | lobby | indagine | method
     gov: '',
-    yrFrom: 2019,
-    yrTo: 2026,
+    yrFrom: 2016,
+    yrTo: 2027,
     tipo: '',
     reg: '',
     q: '',
@@ -72,11 +72,20 @@
     indAdHocQ: '',
     indAdHocGov: '',
     indLobbyOnlyHigh: false,
+    tesView: 'rows', // rows | recurring | hist_odg
     tesQ: '',
     tesCat: '',
     tesLaw: '',
+    tesYrFrom: 2025,
+    tesYrTo: 2027,
+    tesHistFrom: 2016,
+    tesHistTo: 2025,
+    tesHistGrp: '',
+    tesHistOnlyEur: false,
     tesOnlyZ5: false,
     tesOnlyHighRatio: false,
+    tesOnlyNeoRunts: false,
+    tesOnlyCancRunts: false,
     tesSortCol: 'tot',
     tesSortDir: 'desc',
     tesPage: 1,
@@ -674,12 +683,14 @@
       r.y25 ? `2025: ${fmtEur(r.y25)}` : null,
       r.y26 ? `2026: ${fmtEur(r.y26)}` : null,
       r.y27 ? `2027: ${fmtEur(r.y27)}` : null,
+      r.y28 ? `2028: ${fmtEur(r.y28)}` : null,
     ].filter(Boolean);
+    const isCam27 = (r.law || '').includes('2027') || (r.url || '').includes('camera.it');
 
     head.innerHTML = `
       <div style="flex:1; min-width:0;">
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
-          <span style="padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; background:#e0f2fe; color:#0369a1;">Tesoretto / Fondo OdG</span>
+          <span style="padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; background:${isCam27 ? '#dbeafe;color:#1e40af' : '#e0f2fe;color:#0369a1'};">${isCam27 ? 'OdG Camera Manovra 2027' : 'Tesoretto / Fondo OdG'}</span>
           <span class="pol-pill">${esc(r.law || 'Decreto DAIT')}</span>
           <span class="pol-pill">${esc(r.cat || 'Ente')}</span>
           ${r.pr ? `<span class="pol-pill">Prov. ${esc(r.pr)}</span>` : ''}
@@ -687,7 +698,8 @@
           ${r.ratio5 != null && r.ratio5 >= 5 ? `<span style="padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; background:#fef3c7; color:#92400e;">Sproporzione ${r.ratio5}× vs 5×1000</span>` : ''}
         </div>
         <h3 style="margin:0; font-size:18px; color:var(--navy-900); line-height:1.25;">${esc(r.ben)}</h3>
-        ${cfs.length ? `<div style="font-size:12px; color:var(--slate-500); margin-top:4px;">CF / P.IVA ufficiale da Decreto DAIT: ${cfs.map(c => `<code style="background:#f1f5f9; padding:1px 5px; border-radius:4px; color:#0f172a;">${esc(c)}</code>`).join(' ')}</div>` : ''}
+        ${r.odg ? `<div style="font-size:12px; color:#1e40af; font-weight:600; margin-top:3px;">Atto &amp; Firmatario: ${esc(r.odg)}${r.min ? ` · ${esc(r.min)}` : ''}</div>` : ''}
+        ${cfs.length ? `<div style="font-size:12px; color:var(--slate-500); margin-top:4px;">CF / P.IVA ufficiale: ${cfs.map(c => `<code style="background:#f1f5f9; padding:1px 5px; border-radius:4px; color:#0f172a;">${esc(c)}</code>`).join(' ')}</div>` : ''}
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pol-dr-close" style="font-size:15px; line-height:1; padding:5px 10px;">✕</button>
     `;
@@ -707,24 +719,26 @@
           <div class="kpi-sub">${r.eur5 != null ? `${fmtInt(r.sc5)} scelte · Rapporto ${r.ratio5 ?? '—'}×` : (r.z5 ? 'Assente nell\'elenco nazionale AdE' : 'Non applicabile / CF assente')}</div>
         </div>
         <div class="kpi-card" style="padding:9px 11px;">
-          <div class="kpi-lbl">APPALTI ANAC (10 ANNI)</div>
-          <div class="kpi-val" style="font-size:17px; color:${r.anac ? '#0f766e' : '#64748b'};">${r.anac ? fmtEur(r.anac) : '—'}</div>
-          <div class="kpi-sub">${r.anac ? 'Incrocio diretto su CF/P.IVA' : 'Verifica completa in Vista Aleph'}</div>
+          <div class="kpi-lbl">REGISTRO RUNTS (175.130 ETS)</div>
+          <div class="kpi-val" style="font-size:16px; color:${r.runts && r.runts.canc ? '#b91c1c' : (r.runts ? '#047857' : '#64748b')};">
+            ${r.runts ? (r.runts.canc ? 'CANCELLATO' : `Iscritto ${esc(r.runts.dt || '—')}`) : (r.anac ? fmtEur(r.anac) + ' ANAC' : 'Non in RUNTS')}
+          </div>
+          <div class="kpi-sub">${r.runts ? `Rep. #${esc(r.runts.rep)} · ${esc((r.runts.sez || '').slice(0, 32))}${r.runts.canc ? ' · ' + esc(r.runts.canc) : ''}` : (r.anac ? 'Appalti ANAC 10 anni' : 'Ente pubblico o non ETS')}</div>
         </div>
       </div>
 
       <div class="pol-sec">
-        <div class="pol-sec-title"><span>Finalità ufficiale da Decreto Attuativo DAIT (Ministero dell'Interno)</span></div>
+        <div class="pol-sec-title"><span>Finalità ufficiale da ${isCam27 ? 'Ordine del Giorno Camera (accolto 22/12/2026)' : 'Decreto Attuativo DAIT (Ministero dell\'Interno)'}</span></div>
         <div style="font-size:13px; line-height:1.55; color:#1e293b; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:11px 13px;">
           ${esc(r.fin || 'Finalità non specificata nell\'allegato estratto.')}
         </div>
         <div style="font-size:11.5px; color:var(--slate-500); margin-top:6px;">
-          Norma di riferimento: <strong>${esc(r.law || '—')}</strong>${T.coverage_note ? ` · ${esc(T.coverage_note)}` : ''}
+          Norma: <strong>${esc(r.law || '—')}</strong>${r.min ? ` · Amministrazione: <strong>${esc(r.min)}</strong>` : ''}${r.odg ? ` · Atto: <strong>${esc(r.odg)}</strong>` : ''}
         </div>
       </div>
 
       <div class="pol-sec" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Apri Decreto DAIT PDF ↗</a>` : ''}
+        ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">${isCam27 ? 'Apri Atto Camera Ufficiale ↗' : 'Apri Decreto DAIT PDF ↗'}</a>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="tes-dr-aleph">Incrocia in Vista Aleph (Ctrl+K)</button>
         <button type="button" class="btn btn-outline btn-sm" id="tes-dr-ai">Chiedi dossier all'AI ✦</button>
         <button type="button" class="btn btn-outline btn-sm" id="tes-dr-rep">+ Aggiungi al Report</button>
@@ -777,7 +791,7 @@
   function getFilteredAllocs(D) {
     const q = (st.q || '').trim().toLowerCase();
     const yFrom = Number(st.yrFrom || 2019);
-    const yTo = Number(st.yrTo || 2026);
+    const yTo = Number(st.yrTo || 2027);
     return (D.allocs || []).filter(x => {
       if (st.gov && x.gov !== st.gov) return false;
       const xYr = Number(x.yr);
@@ -823,15 +837,15 @@
       <div style="display:grid; grid-template-columns:1.15fr 1fr; gap:12px; margin-bottom:12px;">
         <div class="card" style="padding:12px 14px;">
           <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
-            Stanziamenti nominali &amp; micro-contributi (&le; € 2M) per Legge di Bilancio (2019–2026)
+            Stanziamenti nominali &amp; micro-contributi (&le; € 2M) per Legge di Bilancio (2016–2027)
             ${qDot('Confronta anno per anno quanti commi di Articolo 1 assegnano fondi a un beneficiario esplicitamente nominato (barra colorata per Governo) e quanti sono micro-stanziamenti fino a € 2M (barra gialla).', 'Grafico per Manovra')}
           </div>
           <div style="height:200px;"><canvas id="pol-ch-laws"></canvas></div>
         </div>
         <div class="card" style="padding:12px 14px;">
           <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">
-            Stanziamenti territoriali espliciti nelle 8 Manovre (€ pro-capite per Regione)
-            ${qDot('Somma gli stanziamenti nominali 2019–2026 attribuiti esplicitamente a una singola Regione o a suoi Comuni/enti, divisi per la popolazione regionale. Non include i fondi nazionali indivisi.', '€ pro-capite per Regione')}
+            Stanziamenti territoriali espliciti nelle 12 Manovre (€ pro-capite per Regione)
+            ${qDot('Somma gli stanziamenti nominali 2016–2027 attribuiti esplicitamente a una singola Regione o a suoi Comuni/enti, divisi per la popolazione regionale. Non include i fondi nazionali indivisi.', '€ pro-capite per Regione')}
           </div>
           <div style="height:200px;"><canvas id="pol-ch-regs"></canvas></div>
         </div>
@@ -840,10 +854,10 @@
       <div class="card" style="padding:12px 14px; margin-bottom:12px;">
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px;">
           <span style="font-size:11px; font-weight:700; color:var(--slate-500); text-transform:uppercase;">Governo:</span>
-          ${['', 'Conte I', 'Conte II', 'Draghi', 'Meloni'].map(g => {
-            const lbl = g || 'Tutti i 4 Governi';
+          ${['', 'Renzi', 'Gentiloni', 'Conte I', 'Conte II', 'Draghi', 'Meloni'].map(g => {
+            const lbl = g || 'Tutti i 6 Governi';
             const cnt = g ? (D.byGov || []).find(x => x.gov === g)?.cnt || 0 : (D.meta?.totalNamedAllocs || 0);
-            const gTip = g ? GOV_TIPS[g] : 'Mostra tutte le 8 Leggi di Bilancio dal 2019 al 2026 su tutti e 4 i Governi.';
+            const gTip = g ? (GOV_TIPS[g] || `Leggi di Bilancio approvate sotto il Governo ${g}.`) : 'Mostra tutte le 12 Leggi di Bilancio dal 2016 al 2027 su tutti e 6 i Governi.';
             return `<button type="button" class="preset-chip pol-gov-btn ${st.gov === g ? 'active' : ''}" data-gov="${esc(g)}" ${tip(gTip, g || 'Confronto Bipartisan')}>${esc(lbl)} (${cnt})</button>`;
           }).join('')}
           <button type="button" class="preset-chip ${st.showRecurring ? 'active' : ''}" id="pol-btn-rec" ${tip('Mostra la classifica degli enti, territori e società che compaiono in 2 o più Leggi di Bilancio (2019–2026). Clicca una riga per aprire la scheda completa.', 'Beneficiari Ricorrenti')} style="margin-left:auto; border-color:#7c3aed; color:${st.showRecurring ? '#fff' : '#6d28d9'};">
@@ -2042,14 +2056,119 @@
       return;
     }
     const sm = T.summary || {};
+    const tView = st.tesView || 'rows';
     const qLow = (st.tesQ || '').trim().toLowerCase();
+
+    // Customizable view switch: 1) Beneficiari Tesoretto (2025-27), 2) Abbonati Multi-Anno, 3) Tutti gli OdG Camera (2016-2025)
+    if (tView === 'recurring' || tView === 'hist_odg') {
+      const recList = (T.recurring || []).filter(r => !qLow || `${r.ben} ${(r.cfs || []).join(' ')} ${r.cat} ${r.pr}`.toLowerCase().includes(qLow));
+      const ho = T.historicalOdgs || {};
+      const hoGroups = (ho.byGruppo || []).map(g => g.grp);
+      const hoRows = (ho.topRecent || []).filter(r => {
+        if (r.yr < st.tesHistFrom || r.yr > st.tesHistTo) return false;
+        if (st.tesHistGrp && r.grp !== st.tesHistGrp) return false;
+        if (st.tesHistOnlyEur && !(r.nAmts > 0)) return false;
+        if (qLow && !`${r.doc} ${r.firm} ${r.grp} ${r.gov} ${r.obj} ${r.yr}`.toLowerCase().includes(qLow)) return false;
+        return true;
+      });
+      body.innerHTML = `
+        <div class="card" style="padding:10px 12px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
+          <div class="seg-control" style="flex-wrap:wrap;">
+            <button type="button" class="seg-btn tes-view-btn" data-tv="rows">Beneficiari Tesoretto (${fmtInt(sm.total_rows)} · 2025–27)</button>
+            <button type="button" class="seg-btn tes-view-btn ${tView === 'recurring' ? 'active' : ''}" data-tv="recurring">Abbonati Multi-Anno (${fmtInt(sm.recurring_multi_year || (T.recurring || []).length)})</button>
+            <button type="button" class="seg-btn tes-view-btn ${tView === 'hist_odg' ? 'active' : ''}" data-tv="hist_odg">Tutti gli OdG Camera 2016–2025 (${fmtInt(sm.historical_odg_accolti_2016_2025 || 1450)})</button>
+          </div>
+          <span style="font-size:11.5px;color:var(--slate-500);">Vista personalizzabile · Range 2016–2027</span>
+        </div>
+
+        <div class="card" style="padding:12px 14px; margin-bottom:12px;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <input type="text" id="tes-q" value="${esc(st.tesQ)}" placeholder="${tView === 'recurring' ? 'Filtra beneficiario ricorrente, CF/P.IVA, categoria...' : 'Cerca OdG, firmatario, gruppo, testo impegno (interroga tutti i 1.450 atti 2016–2025)...'}" style="flex:1; min-width:240px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
+            ${tView === 'hist_odg' ? `
+              <label style="font-size:11.5px;font-weight:700;color:var(--slate-600);">Da
+                <select id="tes-h-from" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">${[2016,2017,2018,2019,2020,2021,2022,2023,2024,2025].map(y => `<option value="${y}" ${st.tesHistFrom === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+              </label>
+              <label style="font-size:11.5px;font-weight:700;color:var(--slate-600);">A
+                <select id="tes-h-to" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">${[2016,2017,2018,2019,2020,2021,2022,2023,2024,2025].map(y => `<option value="${y}" ${st.tesHistTo === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+              </label>
+              <select id="tes-h-grp" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;"><option value="">Tutti i gruppi</option>${hoGroups.map(g => `<option value="${esc(g)}" ${st.tesHistGrp === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+              <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="tes-h-eur" ${st.tesHistOnlyEur ? 'checked' : ''}> Solo con €</label>
+              <button type="button" id="tes-h-full" class="btn btn-primary btn-sm">Cerca in tutti i 1.450 OdG →</button>
+            ` : ''}
+          </div>
+          ${tView === 'hist_odg' && (ho.byYear || []).length ? `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;font-size:11px;">
+              ${(ho.byYear || []).map(y => `<span style="padding:2px 7px;border-radius:6px;background:#f1f5f9;border:1px solid #cbd5e1;"><strong>${y.yr}</strong> (${esc(y.gov)}): ${y.accolti} accolti</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div id="tes-h-full-box"></div>
+
+        <div class="card" style="padding:0; overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12px; border-collapse:collapse;">
+            <thead>
+              ${tView === 'recurring' ? `
+                <tr><th style="text-align:left;padding:9px 10px;">Beneficiario Multi-Anno &amp; CF</th><th style="text-align:left;padding:9px 10px;">Categoria</th><th style="text-align:center;padding:9px 10px;">Manovre</th><th style="text-align:right;padding:9px 10px;">Cumulato (€)</th><th style="text-align:left;padding:9px 10px;">Dettaglio Annuale &amp; RUNTS / 5×1000</th></tr>
+              ` : `
+                <tr><th style="text-align:left;padding:9px 10px;">Anno / Atto</th><th style="text-align:left;padding:9px 10px;">Firmatario &amp; Gruppo</th><th style="text-align:right;padding:9px 10px;">Importo citato</th><th style="text-align:left;padding:9px 10px;">Impegno al Governo</th><th style="text-align:left;padding:9px 10px;">Atto</th></tr>
+              `}
+            </thead>
+            <tbody>
+              ${tView === 'recurring' ? (recList.length ? recList.map(r => `
+                <tr style="border-top:1px solid #e2e8f0;">
+                  <td style="padding:8px 10px;"><strong>${esc(r.ben)}</strong>${(r.cfs || []).length ? `<div style="font-family:monospace;font-size:10.5px;color:var(--slate-500);">CF ${esc(r.cfs[0])}</div>` : ''}</td>
+                  <td style="padding:8px 10px;">${esc(r.cat)}</td>
+                  <td style="padding:8px 10px;text-align:center;"><span style="padding:2px 7px;border-radius:99px;font-weight:800;font-size:11px;background:#fef3c7;color:#92400e;">${r.nYears} anni (${(r.years || []).join('+')})</span></td>
+                  <td style="padding:8px 10px;text-align:right;font-weight:800;color:#0284c7;white-space:nowrap;">${fmtEur(r.tot)}</td>
+                  <td style="padding:8px 10px;font-size:11.5px;">${esc((r.acts || []).join(' · '))}${r.z5 ? ' · <strong style="color:#b91c1c;">€ 0 nel 5×1000</strong>' : ''}${r.runts ? ` · <span style="color:#047857;">RUNTS #${esc(r.runts.rep)} (${esc(r.runts.dt)})</span>` : ''}</td>
+                </tr>
+              `).join('') : `<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--slate-500);">Nessun beneficiario ricorrente trovato.</td></tr>`) : (hoRows.length ? hoRows.slice(0, 80).map(r => `
+                <tr style="border-top:1px solid #e2e8f0;">
+                  <td style="padding:8px 10px;white-space:nowrap;"><strong>${r.yr}</strong> (${esc(r.gov)})<div style="font-family:monospace;font-size:10.5px;color:var(--slate-500);">${esc(r.doc)}</div></td>
+                  <td style="padding:8px 10px;"><strong>${esc(r.firm || '—')}</strong><div style="font-size:10.5px;color:var(--slate-500);">${esc(r.grp)}</div></td>
+                  <td style="padding:8px 10px;text-align:right;font-weight:700;color:#0284c7;white-space:nowrap;">${r.maxEur ? fmtEur(r.maxEur) : '—'}</td>
+                  <td style="padding:8px 10px;max-width:430px;font-size:11.5px;">${esc(r.obj || '—')}</td>
+                  <td style="padding:8px 10px;white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">Camera ↗</a></td>
+                </tr>
+              `).join('') : `<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--slate-500);">Nessun OdG nei top recenti — premi <strong>"Cerca in tutti i 1.450 OdG →"</strong>!</td></tr>`)}
+            </tbody>
+          </table>
+        </div>
+      `;
+      body.querySelectorAll('.tes-view-btn').forEach(b => { b.onclick = () => { st.tesView = b.dataset.tv; st.tesPage = 1; renderTabBody(body, D, hooks); }; });
+      const fq2 = body.querySelector('#tes-q');
+      if (fq2) { let tm2; fq2.oninput = () => { clearTimeout(tm2); tm2 = setTimeout(() => { st.tesQ = fq2.value; renderTabBody(body, D, hooks); }, 200); }; }
+      const hf = body.querySelector('#tes-h-from'), ht = body.querySelector('#tes-h-to'), hg = body.querySelector('#tes-h-grp'), he = body.querySelector('#tes-h-eur'), hb = body.querySelector('#tes-h-full');
+      if (hf) hf.onchange = e => { st.tesHistFrom = Number(e.target.value); if (st.tesHistTo < st.tesHistFrom) st.tesHistTo = st.tesHistFrom; renderTabBody(body, D, hooks); };
+      if (ht) ht.onchange = e => { st.tesHistTo = Number(e.target.value); if (st.tesHistFrom > st.tesHistTo) st.tesHistFrom = st.tesHistTo; renderTabBody(body, D, hooks); };
+      if (hg) hg.onchange = e => { st.tesHistGrp = e.target.value; renderTabBody(body, D, hooks); };
+      if (he) he.onchange = e => { st.tesHistOnlyEur = e.target.checked; renderTabBody(body, D, hooks); };
+      if (hb && window.FULL_ARCHIVES) {
+        hb.onclick = async () => {
+          const box = body.querySelector('#tes-h-full-box');
+          box.innerHTML = `<div class="card" style="padding:10px;margin-bottom:10px;">Ricerca nei 1.450 OdG Camera 2016–2025...</div>`;
+          const res = await window.FULL_ARCHIVES.searchOdgStorici(st.tesQ || '', { yrFrom: st.tesHistFrom, yrTo: st.tesHistTo, grp: st.tesHistGrp, onlyEur: st.tesHistOnlyEur, limit: 80 });
+          box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #0284c7;background:#f0f9ff;">
+            <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale OdG Camera (${st.tesHistFrom}–${st.tesHistTo}): <strong>${fmtInt(res.total)}</strong> atti su ${fmtInt(res.indexedTotal)}</div>
+            <div style="max-height:280px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #bae6fd;"><strong>${x.yr}</strong> · <code>${esc(x.doc)}</code> · <strong>${esc(x.firm || '—')}</strong> (${esc(x.grp)})${x.maxEur ? ` · <strong>${fmtEur(x.maxEur)}</strong>` : ''} — ${esc((x.obj || '').slice(0, 150))} <a href="${esc(x.url)}" target="_blank" rel="noopener">Camera ↗</a></div>`).join('') || 'Nessun riscontro.'}</div>
+          </div>`;
+        };
+      }
+      return;
+    }
+
     let rows = T.rows.filter(r => {
+      const mYr = Number(r.manYr || 2026);
+      if (mYr < st.tesYrFrom || mYr > st.tesYrTo) return false;
       if (st.tesCat && r.cat !== st.tesCat) return false;
       if (st.tesLaw && !(r.law || '').includes(st.tesLaw)) return false;
       if (st.tesOnlyZ5 && !r.z5) return false;
       if (st.tesOnlyHighRatio && !(r.ratio5 != null && r.ratio5 >= 5)) return false;
+      if (st.tesOnlyNeoRunts && !(r.runts && !r.runts.canc && /^202[56]-/.test(r.runts.dt || ''))) return false;
+      if (st.tesOnlyCancRunts && !(r.runts && r.runts.canc)) return false;
       if (qLow) {
-        const hay = `${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.act || ''}`.toLowerCase();
+        const hay = `${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.act || ''} ${r.odg || ''} ${r.min || ''}`.toLowerCase();
         if (!hay.includes(qLow)) return false;
       }
       return true;
@@ -2082,23 +2201,35 @@
     };
 
     body.innerHTML = `
-      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-        <div class="kpi-card" style="padding:11px 13px;" ${tip('Beneficiari ufficiali estratti dai decreti attuativi DAIT Ministero dell\'Interno per il Fondo Mancette / Tesoretto Parlamentare (L. 199/2025 c.772 e L. 207/2024 c.898).', 'Tesoretto & OdG (DAIT)')}>
-          <div class="kpi-lbl">BENEFICIARI TESORETTO (DAIT)</div>
-          <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(sm.total_rows)} · ${fmtEur(sm.total_eur)}</div>
-          <div class="kpi-sub">L. 199/2025 c.772: ${fmtInt(sm.l199_2025_rows)} (${fmtEur(sm.l199_2025_eur)}) · L. 207/2024 c.898: ${fmtInt(sm.l207_2024_rows)}</div>
+      <div class="card" style="padding:10px 12px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
+        <div class="seg-control" style="flex-wrap:wrap;">
+          <button type="button" class="seg-btn tes-view-btn active" data-tv="rows">Beneficiari Tesoretto (${fmtInt(sm.total_rows)} · 2025–27)</button>
+          <button type="button" class="seg-btn tes-view-btn" data-tv="recurring">Abbonati Multi-Anno (${fmtInt(sm.recurring_multi_year || (T.recurring || []).length)})</button>
+          <button type="button" class="seg-btn tes-view-btn" data-tv="hist_odg">Tutti gli OdG Camera 2016–2025 (${fmtInt(sm.historical_odg_accolti_2016_2025 || 1450)})</button>
         </div>
-        <div class="kpi-card" style="padding:11px 13px;" ${tip('Enti privati, Associazioni, ETS, Fondazioni e Parrocchie con Codice Fiscale pubblicato nei decreti DAIT e incrociati con tutti gli 80.610 enti del 5×1000 Agenzia Entrate.', 'Enti Privati / ETS / Fondazioni')}>
-          <div class="kpi-lbl">PRIVATI / ETS / FONDAZIONI / PARROCCHIE</div>
-          <div class="kpi-val" style="font-size:21px; color:#7c3aed;">${fmtInt(sm.non_comuni_with_cf)} con CF</div>
-          <div class="kpi-sub">${fmtInt(sm.matched_5x1000_count)} presenti nel 5×1000 · ${fmtInt(sm.zero_5x1000_count)} assenti</div>
+        <div style="display:flex;gap:8px;align-items:center;font-size:12px;">
+          <label style="font-weight:700;color:var(--slate-600);">Da <select id="tes-yr-from" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">${[2025,2026,2027].map(y => `<option value="${y}" ${st.tesYrFrom === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+          <label style="font-weight:700;color:var(--slate-600);">A <select id="tes-yr-to" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">${[2025,2026,2027].map(y => `<option value="${y}" ${st.tesYrTo === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Beneficiari ufficiali estratti dagli 8 OdG Omnibus Camera Manovra 2027 (A.C. 3174-bis-AR), dai 4 OdG Senato Manovra 2026 (G/1689/137–140/5 = 96,3% del fondo c.772 su tutti i Ministeri) e dai decreti attuativi DAIT 2025–26.', 'Tesoretto & OdG (2025–2027)')}>
+          <div class="kpi-lbl">BENEFICIARI TESORETTO &amp; OdG (2025–27)</div>
+          <div class="kpi-val" style="font-size:21px; color:#0284c7;">${fmtInt(sm.total_rows)} · ${fmtEur(sm.total_eur)}</div>
+          <div class="kpi-sub">OdG Camera 27: ${fmtInt(sm.manovra_2027_rows || 0)} · OdG Senato+DAIT 26: ${fmtInt(sm.l199_2025_rows || 0)} (96,3%) · DAIT 25: ${fmtInt(sm.l207_2024_rows || 0)}</div>
+        </div>
+        <div class="kpi-card" style="padding:11px 13px;" ${tip('Enti privati, Associazioni, ETS, Fondazioni e Parrocchie con Codice Fiscale incrociati contro tutti gli 80.610 enti del 5×1000 AdE e tutti i 175.130 enti del Registro Ufficiale RUNTS (agg. 30/12/2026).', 'Enti Privati / ETS × RUNTS 175k')}>
+          <div class="kpi-lbl">PRIVATI / ETS × RUNTS (175.130 ENTI)</div>
+          <div class="kpi-val" style="font-size:21px; color:#7c3aed;">${fmtInt(sm.non_comuni_with_cf)} con CF · ${fmtInt(sm.runts_matched_count || 0)} RUNTS</div>
+          <div class="kpi-sub">${fmtInt(sm.runts_neo_count || 0)} Neo-ETS 2025–26 · ${fmtInt(sm.runts_canc_count || 0)} Cancellati RUNTS</div>
         </div>
         <div class="kpi-card" style="padding:11px 13px; border-left:4px solid #dc2626;" ${tip('Enti privati/ETS/Fondazioni/Parrocchie che hanno ricevuto fondi dal Tesoretto con CF pubblicato, ma risultano ASSENTI dall\'intero elenco nazionale del 5×1000 (80.610 enti AdE 2023): possibili enti neonati, non iscritti o privi di base fiscale diffusa.', 'Segnale € 0 nel 5×1000')}>
           <div class="kpi-lbl">ASSENTI DAL 5×1000 (€ 0 su 80.610 enti)</div>
           <div class="kpi-val" style="font-size:21px; color:#dc2626;">${fmtInt(sm.zero_5x1000_count)} enti · ${fmtEur(sm.zero_5x1000_eur)}</div>
           <div class="kpi-sub">Esclusi Comuni/Regioni/Enti pubblici</div>
         </div>
-        <div class="kpi-card" style="padding:11px 13px; border-left:4px solid #d97706;" ${tip('Enti presenti nel 5×1000 che ricevono dal Tesoretto un contributo pari ad almeno 5 volte il proprio 5×1000 annuo (fino a 235× per associazioni e 200× per fondazioni).', 'Sproporzione Tesoretto / 5×1000')}>
+        <div class="kpi-card" style="padding:11px 13px; border-left:4px solid #d97706;" ${tip('Enti presenti nel 5×1000 che ricevono dal Tesoretto un contributo pari ad almeno 5 volte il proprio 5×1000 annuo (fino a 5.752× per associazioni e 200× per fondazioni).', 'Sproporzione Tesoretto / 5×1000')}>
           <div class="kpi-lbl">SPROPORZIONE &ge; 5× SUL 5×1000</div>
           <div class="kpi-val" style="font-size:21px; color:#b45309;">${fmtInt(sm.high_ratio_5x_count)} enti</div>
           <div class="kpi-sub">Rapporto Contributo OdG / 5×1000 AdE</div>
@@ -2108,28 +2239,34 @@
       <div class="card" style="padding:12px 14px; margin-bottom:12px; background:#f8fafc; border-left:4px solid #0284c7; font-size:12.5px; line-height:1.5;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
           <div style="flex:1; min-width:260px;">
-            <strong style="color:var(--navy-900);">Cos'è il Fondo "Tesoretto / Mancette" (Comma 772 L. 199/2025 &amp; Comma 898 L. 207/2024) e perimetro di copertura:</strong><br>
-            I contributi a singoli beneficiari non compaiono più direttamente nel testo di Normattiva ma vengono smistati tramite <strong>Ordini del Giorno parlamentari</strong> (es. Senato <code>G/1689/137-140/5</code> e <code>G/1718/2/8</code>) e decreti interministeriali MEF.
-            Qui sono indicizzati tutti i <strong>${fmtInt(sm.total_rows)} beneficiari ufficiali (${fmtEur(sm.total_eur)})</strong> dei decreti open-access del <strong>Ministero dell'Interno (DAIT)</strong> — pari al <strong>52,1%</strong> dell'intero Fondo Comma 772 (€ 136,45M nel 2026–27).
-            <span style="color:#475569;">Le quote residue gestite da altri Ministeri (<strong>MUR Università/Ricerca, MiC Cultura, MIT Infrastrutture, Sport, Lavoro</strong>) sono pubblicate separatamente dai rispettivi dicasteri e possono essere verificate o richieste con Istanza FOIA PEC.</span>
+            <strong style="color:var(--navy-900);">Fondo "Tesoretto / Mancette" Parlamentari (Manovre 2025, 2026 &amp; 2027) — 100% Atti Ufficiali Camera, Senato &amp; DAIT:</strong><br>
+            Include <strong>tutti gli 8 OdG Omnibus accolti dalla Camera sulla Manovra 2027</strong> (<code>A.C. 3174-bis-AR</code>: <strong>${fmtInt(sm.manovra_2027_rows || 0)} beneficiari · ${fmtEur(sm.manovra_2027_eur || 0)}</strong>) + <strong>tutti i 4 OdG Senato della Manovra 2026</strong> (<code>G/1689/137–140/5</code> + DAIT Interno: <strong>${fmtInt(sm.l199_2025_rows || 0)} beneficiari · ${fmtEur(sm.l199_2025_eur || 0)} = 96,3% del fondo c. 772</strong> su tutti i Ministeri: Interno, MUR, MiC, MIT, Sport, Salute, MASE, MAECI) + <strong>DAIT 2025</strong> (<code>L. 207/2024 c.898</code>).
+            Ogni ente privato con CF/P.IVA è incrociato automaticamente contro tutti gli <strong>80.610 enti del 5×1000</strong> e tutto il <strong>Registro Ufficiale RUNTS (175.130 ETS, agg. 30/12/2026)</strong>.
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-            ${(T.sources || []).map((s, i) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:11px;">PDF Ufficiale ${i + 1} (${s.n}) ↗</a>`).join('')}
+          <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; max-width:460px;">
+            ${(T.sources || []).map((s, i) => {
+              const sid = s.id || '';
+              const shortLbl = sid.startsWith('AC3174')
+                ? `OdG Cam. ${sid.split('_').pop()} (${s.n})`
+                : (sid.startsWith('AS1689') ? `OdG Sen. ${sid.split('_').pop()}/5 (${s.n})` : `PDF DAIT (${s.n})`);
+              return `<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:3px 7px;" title="${esc(s.act || s.odg)}">${esc(shortLbl)} ↗</a>`;
+            }).join('')}
           </div>
         </div>
       </div>
 
       <div class="card" style="padding:12px 14px; margin-bottom:12px;">
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:9px;">
-          <input type="text" id="tes-q" value="${esc(st.tesQ)}" placeholder="Cerca beneficiario, CF/P.IVA 11 cifre, finalità, provincia (es. Fondazione, Parrocchia, Napoli, Pianificazione strategica)..." style="flex:1; min-width:240px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
+          <input type="text" id="tes-q" value="${esc(st.tesQ)}" placeholder="Cerca beneficiario, CF/P.IVA (es. 17727061008), firmatario (Pella, Ottaviani, Bignami), Ministero, provincia..." style="flex:1; min-width:240px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
           <select id="tes-cat" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
             <option value="">Tutte le categorie (${fmtInt(sm.total_rows)})</option>
             ${cats.map(c => `<option value="${esc(c)}" ${st.tesCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
           </select>
           <select id="tes-law" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:7px; font-size:12.5px;">
-            <option value="">Tutte le Manovre</option>
-            <option value="199/2025" ${st.tesLaw === '199/2025' ? 'selected' : ''}>L. 199/2025 c.772 (Manovra 2026)</option>
-            <option value="207/2024" ${st.tesLaw === '207/2024' ? 'selected' : ''}>L. 207/2024 c.898 (Manovra 2025)</option>
+            <option value="">Tutte le Manovre (${fmtInt(sm.total_rows)})</option>
+            <option value="Manovra 2027" ${st.tesLaw === 'Manovra 2027' ? 'selected' : ''}>Manovra 2027 · 8 OdG Camera (${fmtInt(sm.manovra_2027_rows || 0)})</option>
+            <option value="199/2025" ${st.tesLaw === '199/2025' ? 'selected' : ''}>L. 199/2025 c.772 · OdG Senato + DAIT 2026 (${fmtInt(sm.l199_2025_rows || 0)})</option>
+            <option value="207/2024" ${st.tesLaw === '207/2024' ? 'selected' : ''}>L. 207/2024 c.898 · DAIT 2025 (${fmtInt(sm.l207_2024_rows || 0)})</option>
           </select>
           <button type="button" id="tes-csv" class="btn btn-outline btn-sm" style="font-size:11.5px;">Esporta CSV</button>
           <button type="button" id="tes-add-rep" class="btn btn-docx btn-sm" style="font-size:11.5px;">+ Aggiungi al Report</button>
@@ -2137,10 +2274,16 @@
         <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; font-size:12px;">
           <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
             <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#b91c1c;">
-              <input type="checkbox" id="tes-z5" ${st.tesOnlyZ5 ? 'checked' : ''}> Solo enti privati con € 0 nel 5×1000 (${fmtInt(sm.zero_5x1000_count)})
+              <input type="checkbox" id="tes-z5" ${st.tesOnlyZ5 ? 'checked' : ''}> Solo € 0 nel 5×1000 (${fmtInt(sm.zero_5x1000_count)})
             </label>
             <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#92400e;">
-              <input type="checkbox" id="tes-hr" ${st.tesOnlyHighRatio ? 'checked' : ''}> Solo sproporzione &ge; 5× sul 5×1000 (${fmtInt(sm.high_ratio_5x_count)})
+              <input type="checkbox" id="tes-hr" ${st.tesOnlyHighRatio ? 'checked' : ''}> Solo sproporzione &ge; 5× (${fmtInt(sm.high_ratio_5x_count)})
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#047857;">
+              <input type="checkbox" id="tes-neo" ${st.tesOnlyNeoRunts ? 'checked' : ''}> Solo Neo-ETS RUNTS 2025–26 (${fmtInt(sm.runts_neo_count || 0)})
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#991b1b;">
+              <input type="checkbox" id="tes-canc" ${st.tesOnlyCancRunts ? 'checked' : ''}> Solo Cancellati RUNTS (${fmtInt(sm.runts_canc_count || 0)})
             </label>
           </div>
           <div style="color:var(--slate-600);">
@@ -2168,6 +2311,7 @@
                 r.y25 ? `2025: ${fmtEur(r.y25)}` : '',
                 r.y26 ? `2026: ${fmtEur(r.y26)}` : '',
                 r.y27 ? `2027: ${fmtEur(r.y27)}` : '',
+                r.y28 ? `2028: ${fmtEur(r.y28)}` : '',
               ].filter(Boolean).join(' · ');
               let x5Html = '<span style="color:#64748b;">Ente pubblico</span>';
               if (r.z5) {
@@ -2180,6 +2324,11 @@
                 x5Html = '<span style="color:#94a3b8;">CF non indicato in PDF</span>';
               }
               const anacTag = r.anac ? `<div style="margin-top:3px; font-size:10.5px; color:#0f766e; font-weight:600;">ANAC 10a: ${fmtEur(r.anac)}</div>` : '';
+              const runtsTag = r.runts
+                ? (r.runts.canc
+                  ? `<div style="margin-top:3px;"><span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:800; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">CANCELLATO RUNTS (${esc(r.runts.canc)})</span></div>`
+                  : `<div style="margin-top:3px; font-size:10.5px; color:#047857;">RUNTS #${esc(r.runts.rep)} · Isc. <strong>${esc(r.runts.dt || '—')}</strong>${/^202[56]-/.test(r.runts.dt || '') ? ' <span style="padding:0 4px; border-radius:3px; font-size:9.5px; font-weight:800; background:#fef3c7; color:#92400e;">NEO-ETS</span>' : ''}</div>`)
+                : '';
               return `
                 <tr class="pol-row-click pol-tes-row" data-tidx="${tidx}" style="border-top:1px solid #e2e8f0; cursor:pointer;" title="Clicca per aprire la scheda completa del beneficiario">
                   <td style="padding:8px 10px; vertical-align:top; max-width:300px;">
@@ -2197,12 +2346,12 @@
                     <div style="font-size:10.5px; color:var(--slate-500); margin-top:2px;">${esc(yrDetail)}</div>
                   </td>
                   <td style="padding:8px 10px; vertical-align:top; min-width:160px;">
-                    ${x5Html}${anacTag}
+                    ${x5Html}${runtsTag}${anacTag}
                   </td>
                   <td style="padding:8px 10px; vertical-align:top; max-width:310px;">
                     <div style="color:#1e293b; line-height:1.35;">${esc(r.fin || '—')}</div>
                     <div style="font-size:10.5px; color:var(--slate-500); margin-top:3px;">
-                      ${esc(r.law)} · <a href="${esc(r.url)}" target="_blank" rel="noopener" class="pol-no-row" style="color:#0284c7; font-weight:600;">PDF DAIT ↗</a>
+                      ${esc(r.odg || r.law)}${r.min ? ` · ${esc(r.min)}` : ''} · <a href="${esc(r.url)}" target="_blank" rel="noopener" class="pol-no-row" style="color:#0284c7; font-weight:600;">${(r.url || '').includes('camera.it') ? 'Atto Camera ↗' : ((r.url || '').includes('senato.it') ? 'OdG Senato ↗' : 'PDF DAIT ↗')}</a>
                     </div>
                   </td>
                 </tr>
@@ -2221,6 +2370,10 @@
       </div>
     `;
 
+    body.querySelectorAll('.tes-view-btn').forEach(b => { b.onclick = () => { st.tesView = b.dataset.tv; st.tesPage = 1; renderTabBody(body, D, hooks); }; });
+    const tyf = body.querySelector('#tes-yr-from'), tyt = body.querySelector('#tes-yr-to');
+    if (tyf) tyf.onchange = (e) => { st.tesYrFrom = Number(e.target.value); if (st.tesYrTo < st.tesYrFrom) st.tesYrTo = st.tesYrFrom; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    if (tyt) tyt.onchange = (e) => { st.tesYrTo = Number(e.target.value); if (st.tesYrFrom > st.tesYrTo) st.tesYrFrom = st.tesYrTo; st.tesPage = 1; renderTabBody(body, D, hooks); };
     const fq = body.querySelector('#tes-q');
     let tmr;
     if (fq) fq.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { st.tesQ = fq.value; st.tesPage = 1; renderTabBody(body, D, hooks); }, 200); };
@@ -2228,6 +2381,10 @@
     body.querySelector('#tes-law').onchange = (e) => { st.tesLaw = e.target.value; st.tesPage = 1; renderTabBody(body, D, hooks); };
     body.querySelector('#tes-z5').onchange = (e) => { st.tesOnlyZ5 = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
     body.querySelector('#tes-hr').onchange = (e) => { st.tesOnlyHighRatio = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    const neoCb = body.querySelector('#tes-neo');
+    if (neoCb) neoCb.onchange = (e) => { st.tesOnlyNeoRunts = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
+    const cancCb = body.querySelector('#tes-canc');
+    if (cancCb) cancCb.onchange = (e) => { st.tesOnlyCancRunts = e.target.checked; st.tesPage = 1; renderTabBody(body, D, hooks); };
     body.querySelectorAll('[data-tsort]').forEach(th => {
       th.onclick = () => {
         const col = th.dataset.tsort;
@@ -2425,7 +2582,7 @@
   function jumpToSubtab(ptab, q, sec) {
     if (ptab) st.tab = ptab;
     _didCheckUrlPtab = true;
-    if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; st.yrFrom = 2019; st.yrTo = 2026; }
+    if (ptab === 'allocs' && q != null) { st.q = q; st.page = 1; st.hideCentral = false; st.yrFrom = 2019; st.yrTo = 2027; }
     else if (ptab === 'tesoretto' && q != null) { st.tesQ = q; st.tesPage = 1; st.tesCat = ''; st.tesOnlyZ5 = false; st.tesOnlyHighRatio = false; }
     else if (ptab === 'lobby' && q != null) { st.lobbyQ = q; st.lobbyPage = 1; }
     else if (window.POLITICA_EXTRA_UI && window.POLITICA_EXTRA_UI.setTabSearch) {

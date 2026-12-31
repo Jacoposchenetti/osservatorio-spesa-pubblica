@@ -18,6 +18,8 @@ GDPR 0-CF16 GATE: assert 0 codici fiscali di persona fisica (16 caratteri) nell'
 
 import csv
 import glob
+import gzip
+import html as htmllib
 import json
 import os
 import re
@@ -60,23 +62,243 @@ SOURCES = [
     },
 ]
 
+CAMERA_ODG_2027 = [
+    {"id": "AC3174_odg_201", "doc": "9/03174-BIS-AR/201", "firmatario": "Ottaviani N. (Lega)", "gruppo": "Lega"},
+    {"id": "AC3174_odg_034", "doc": "9/03174-BIS-AR/34",  "firmatario": "Pella R. (Forza Italia)", "gruppo": "Forza Italia"},
+    {"id": "AC3174_odg_220", "doc": "9/03174-BIS-AR/220", "firmatario": "Romano F. S. (Noi Moderati)", "gruppo": "Noi Moderati"},
+    {"id": "AC3174_odg_228", "doc": "9/03174-BIS-AR/228", "firmatario": "Patriarca A. (Misto)", "gruppo": "Misto"},
+    {"id": "AC3174_odg_073", "doc": "9/03174-BIS-AR/73",  "firmatario": "Cattoi V. (Lega)", "gruppo": "Lega"},
+    {"id": "AC3174_odg_111", "doc": "9/03174-BIS-AR/111", "firmatario": "Bignami G. (Fratelli d'Italia)", "gruppo": "Fratelli d'Italia"},
+    {"id": "AC3174_odg_194", "doc": "9/03174-BIS-AR/194", "firmatario": "Cortelazzo P. (Forza Italia)", "gruppo": "Forza Italia"},
+    {"id": "AC3174_odg_172", "doc": "9/03174-BIS-AR/172", "firmatario": "Matteoni N. (Fratelli d'Italia)", "gruppo": "Fratelli d'Italia"},
+]
+
+for _o in CAMERA_ODG_2027:
+    _o["file"] = f"{_o['id']}.html"
+    _o["url"] = f"https://documenti.camera.it/apps/CommonServices/getDocumento.ashx?sezione=lavori&idLegislatura=19&tipoDoc=odg&idDocumento={_o['doc']}&http_referer=null"
+    _o["law"] = "Manovra 2027 · OdG Camera (A.C. 3174)"
+    _o["act"] = f"OdG Camera {_o['doc']} (Accolto 22/12/2026) · {_o['firmatario']}"
+    _o["odg"] = f"{_o['doc']} · {_o['firmatario']}"
+    _o["ministry"] = "Tutti i Ministeri (OdG Camera accolto)"
+
+SENATO_ODG_2026 = [
+    {"id": "AS1689_odg_137", "doc": "G/1689/137/5", "file": "G_1689_137_5.html", "url": "https://www.senato.it/show-doc?leg=19&tipodoc=EMENDC&id=1487544&idoggetto=1477272"},
+    {"id": "AS1689_odg_138", "doc": "G/1689/138/5", "file": "G_1689_138_5.html", "url": "https://www.senato.it/show-doc?leg=19&tipodoc=EMENDC&id=1487545&idoggetto=1477272"},
+    {"id": "AS1689_odg_139", "doc": "G/1689/139/5", "file": "G_1689_139_5.html", "url": "https://www.senato.it/show-doc?leg=19&tipodoc=EMENDC&id=1487546&idoggetto=1477272"},
+    {"id": "AS1689_odg_140", "doc": "G/1689/140/5", "file": "G_1689_140_5.html", "url": "https://www.senato.it/show-doc?leg=19&tipodoc=EMENDC&id=1487548&idoggetto=1477272"},
+]
+for _s in SENATO_ODG_2026:
+    _s["law"] = "L. 199/2025 c.772 · OdG Senato (Manovra 2026)"
+    _s["act"] = f"OdG Senato {_s['doc']} (Relatori · Accolto 20/12/2025)"
+    _s["odg"] = f"{_s['doc']} · Relatori (Senato)"
+    _s["ministry"] = "Altri Ministeri (MUR / MiC / MIT / Sport / Lavoro)"
+
 CF16_RE = re.compile(r"\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b")
 CF11_RE = re.compile(r"\b(\d{11})\b")
 
 
 def ensure_pdfs():
     os.makedirs(PDF_DIR, exist_ok=True)
-    for s in SOURCES:
+    for s in SOURCES + CAMERA_ODG_2027:
         p = os.path.join(PDF_DIR, s["file"])
         if not os.path.exists(p) or os.path.getsize(p) < 1000:
             req = urllib.request.Request(
                 s["url"],
-                headers={"User-Agent": "Mozilla/5.0 (OsservatorioSpesaPubblica/1.0)"},
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36"},
             )
             with urllib.request.urlopen(req, timeout=30) as r:
                 with open(p, "wb") as f:
                     f.write(r.read())
             print(f"Downloaded {s['file']}")
+
+
+def clean_odg_ben_name(raw: str) -> str:
+    s = CF16_RE.sub("", clean_ws(raw))
+    # Strip trailing CF/P.IVA markers first
+    s = re.split(r"\b(?:C\.?\s*F\.?|P\.?\s*I\.?(?:V\.?A\.?)?|CF/PI|P\.IVA\s+e\s+C\.F\.?|Codice\s+Fiscale)\b", s, maxsplit=1, flags=re.I)[0]
+    # Strip street address suffixes when clearly separated
+    s = re.split(r"(?:,\s*|\s+–\s+|\s+-\s+|\s+)(?:Con\s+sede|Sede\s+legale|Via\s+|Viale\s+|Piazza\s+|P\.za\s+|P\.zza\s+|Largo\s+|Corso\s+|Strada\s+|Loc\.\s+|Località\s+|Vicolo\s+|Contrada\s+|C\.da\s+|Lungotevere\s+)", s, maxsplit=1, flags=re.I)[0]
+    s = re.sub(r"[\s,;:\-–]+$", "", s).strip()
+    return s[:180] if s else clean_ws(raw)[:120]
+
+
+def parse_camera_odg_2027(html_path: str, src: dict) -> list:
+    raw_html = open(html_path, "r", encoding="utf-8", errors="replace").read()
+    # CRITICAL: extract ONLY <div class="testoAtto" id="tab1"> (final accepted version, zero history duplicates!)
+    m_tab1 = re.search(r'<div[^>]+class="testoAtto"[^>]+id="tab1"[^>]*>', raw_html, re.I)
+    if not m_tab1:
+        m_tab1 = re.search(r'<div[^>]+id="tab1"[^>]*>', raw_html, re.I)
+    chunk = raw_html[m_tab1.start():] if m_tab1 else raw_html
+    m_hist = re.search(r'<div[^>]+class="testoAtto\s+history"', chunk, re.I)
+    if m_hist:
+        chunk = chunk[:m_hist.start()]
+
+    chunk = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", chunk, flags=re.S | re.I)
+    tables = re.findall(r"<table[^>]*>(.*?)</table>", chunk, re.S | re.I)
+    out = []
+    cur_min = "Ministero competente (OdG)"
+    for tbl in tables:
+        trs = re.findall(r"<tr[^>]*>(.*?)</tr>", tbl, re.S | re.I)
+        for tr in trs:
+            cells = [clean_ws(htmllib.unescape(re.sub(r"<[^>]+>", " ", c))) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S | re.I)]
+            if not cells:
+                continue
+            # Single-cell ministry header row
+            if len(cells) == 1 or (len(cells) >= 2 and not any(cells[1:])):
+                hdr = re.sub(r"\s*\(Amministrazione\s+competente.*?\)", "", cells[0], flags=re.I).strip("() ")
+                if re.search(r"(Ministero|Presidenza\s+del\s+Consiglio)", hdr, re.I):
+                    cur_min = hdr[:95]
+                continue
+            if len(cells) < 3:
+                continue
+            c0_low = cells[0].lower()
+            if "beneficiario" in c0_low and ("annualit" in " ".join(cells[1:]).lower() or "finalit" in " ".join(cells[1:]).lower()):
+                continue
+            if c0_low.startswith("totale"):
+                continue
+
+            ben_raw = CF16_RE.sub("", cells[0])
+            y27 = parse_euro(cells[1]) if len(cells) >= 2 else 0
+            y28 = parse_euro(cells[2]) if len(cells) >= 3 else 0
+            fin = CF16_RE.sub("", cells[3]) if len(cells) >= 4 else ""
+            # Some 3-col tables might have [ben, amt, fin]
+            if len(cells) == 3 and not re.search(r"\d", cells[2]):
+                y28 = 0
+                fin = CF16_RE.sub("", cells[2])
+            tot = y27 + y28
+            if tot <= 0:
+                continue
+
+            cfs = sorted(set(CF11_RE.findall(ben_raw)))
+            m_pr = re.search(r"\(([A-Z]{2})\)", ben_raw)
+            pr = m_pr.group(1) if m_pr else ""
+            ben_clean = clean_odg_ben_name(ben_raw)
+            if not ben_clean or len(ben_clean) < 3:
+                continue
+
+            out.append({
+                "ben": ben_clean,
+                "pr": pr,
+                "cat": classify_beneficiary(ben_clean),
+                "cfs": cfs,
+                "y25": 0,
+                "y26": 0,
+                "y27": y27,
+                "y28": y28,
+                "tot": tot,
+                "fin": fin[:320],
+                "law": src["law"],
+                "min": cur_min,
+                "odg": src["odg"],
+                "src_id": src["id"],
+                "url": src["url"],
+            })
+    print(f"Parsed {src['id']} ({src['firmatario']}): {len(out)} rows, € {sum(r['tot'] for r in out):,}")
+    return out
+
+
+def _sig_tokens(s: str) -> set:
+    stop = {"comune", "ente", "associazione", "fondazione", "istituto", "parrocchia", "chiesa", "contributo", "pianificazione", "strategica", "della", "dello", "delle", "degli", "nella", "nello", "nell", "italia", "italiana", "nazionale", "onlus", "sede", "legale", "roma", "milano", "napoli", "torino", "intervento", "progetto", "finalizzato", "svolgimento", "proprie", "attivita", "attività", "opere", "realizzazione"}
+    toks = re.findall(r"[a-z0-9]{4,}", (s or "").lower())
+    return {t for t in toks if t not in stop}
+
+
+def _detect_ministry_2026(txt: str) -> str:
+    low = (txt or "").lower()
+    if re.search(r"\bmur\b|universit[àa]\s+e\s+della\s+ricerca", low):
+        return "Ministero dell'Università e della Ricerca (MUR)"
+    if re.search(r"\bmic\b|ministero\s+della\s+cultura", low):
+        return "Ministero della Cultura (MiC)"
+    if re.search(r"\bmit\b|infrastrutture\s+e\s+trasporti", low):
+        return "Ministero Infrastrutture e Trasporti (MIT)"
+    if re.search(r"\bsalute\b|sanitari[ao]|ospedal", low):
+        return "Ministero della Salute / Sanità"
+    if re.search(r"\bsport\b|impiant[io]\s+sportiv", low):
+        return "Dipartimento Sport / Altri Ministeri"
+    if re.search(r"\bmase\b|ambiente|sicurezza\s+energetica", low):
+        return "Ministero Ambiente e Sicurezza Energetica (MASE)"
+    return "Altri Ministeri (OdG Senato c.772)"
+
+
+def parse_senato_odg_2026(html_path: str, src: dict, existing_dait_2026: list) -> list:
+    if not os.path.exists(html_path):
+        print(f"Skipping missing {html_path}")
+        return []
+    raw_html = open(html_path, "r", encoding="utf-8", errors="replace").read()
+    body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.S | re.I)
+    tables = re.findall(r"<table[^>]*>(.*?)</table>", body, re.S | re.I)
+
+    # Pre-index DAIT 2026 rows by (y26, y27) for zero-double-count deduplication
+    dait_by_amt = {}
+    for dr in existing_dait_2026:
+        k = (dr["y26"], dr["y27"])
+        dait_by_amt.setdefault(k, []).append((set(dr.get("cfs") or []), _sig_tokens(dr["ben"] + " " + dr.get("fin", ""))))
+
+    out = []
+    skipped_dup = 0
+    for tbl in tables:
+        trs = re.findall(r"<tr[^>]*>(.*?)</tr>", tbl, re.S | re.I)
+        for tr in trs:
+            cells = [clean_ws(htmllib.unescape(re.sub(r"<[^>]+>", " ", c))) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S | re.I)]
+            if len(cells) < 3:
+                continue
+            c0_low = cells[0].lower()
+            if "beneficiario" in c0_low and ("2026" in cells[1] or "finalit" in c0_low):
+                continue
+            if c0_low.startswith("totale"):
+                continue
+
+            raw_txt = CF16_RE.sub("", cells[0])
+            y26 = parse_euro(cells[1])
+            y27 = parse_euro(cells[2])
+            tot = y26 + y27
+            if tot <= 0:
+                continue
+
+            cfs = sorted(set(CF11_RE.findall(raw_txt)))
+            row_toks = _sig_tokens(raw_txt)
+            # Check if already present in DAIT Interno 2026 (same tranche + shared CF or >=1 distinctive token overlap)
+            is_dup = False
+            for d_cfs, d_toks in dait_by_amt.get((y26, y27), []):
+                if cfs and d_cfs and (set(cfs) & d_cfs):
+                    is_dup = True
+                    break
+                if row_toks and d_toks and len(row_toks & d_toks) >= (1 if min(len(row_toks), len(d_toks)) <= 2 else 2):
+                    is_dup = True
+                    break
+            if is_dup:
+                skipped_dup += 1
+                continue
+
+            # Split beneficiary name vs purpose
+            ben_part = re.sub(r"^(?:PIANIFICAZIONE\s+STRATEGICA\s+DI\s+|Contributo\s+(?:al|alla|all'|ai|alle|a\s+favore\s+di|a\s+favore\s+del(?:la|lo)?|per\s+(?:il|la|l'))\s+)", "", raw_txt, flags=re.I)
+            parts = re.split(r"\s+(?:[-–]\s+|per\s+la\s+|per\s+il\s+|per\s+lo\s+|per\s+contribuire\s+|per\s+l'|al\s+fine\s+di\s+|finalizzato\s+)", ben_part, maxsplit=1, flags=re.I)
+            ben_clean = clean_odg_ben_name(parts[0])
+            fin_clean = raw_txt[:320]
+            m_pr = re.search(r"\(([A-Z]{2})\)", raw_txt)
+            pr = m_pr.group(1) if m_pr else ""
+            if not ben_clean or len(ben_clean) < 3:
+                continue
+
+            out.append({
+                "ben": ben_clean,
+                "pr": pr,
+                "cat": classify_beneficiary(ben_clean),
+                "cfs": cfs,
+                "y25": 0,
+                "y26": y26,
+                "y27": y27,
+                "y28": 0,
+                "tot": tot,
+                "fin": fin_clean,
+                "law": src["law"],
+                "min": _detect_ministry_2026(raw_txt),
+                "odg": src["odg"],
+                "src_id": src["id"],
+                "url": src["url"],
+            })
+    print(f"Parsed {src['id']} ({src['doc']}): +{len(out)} non-DAIT rows (€ {sum(r['tot'] for r in out):,}) | deduped {skipped_dup} already in DAIT")
+    return out
 
 
 def clean_ws(s: str) -> str:
@@ -393,12 +615,71 @@ def load_js_object(path: str, var_prefix: str):
 def main():
     ensure_pdfs()
     rows = []
-    rows.extend(parse_dait_all1(os.path.join(PDF_DIR, SOURCES[0]["file"]), SOURCES[0]))
-    rows.extend(parse_dait_all2(os.path.join(PDF_DIR, SOURCES[1]["file"]), SOURCES[1]))
+    dait_2026_rows = []
+    dait_2026_rows.extend(parse_dait_all1(os.path.join(PDF_DIR, SOURCES[0]["file"]), SOURCES[0]))
+    dait_2026_rows.extend(parse_dait_all2(os.path.join(PDF_DIR, SOURCES[1]["file"]), SOURCES[1]))
+    rows.extend(dait_2026_rows)
     rows.extend(parse_dait_898(os.path.join(PDF_DIR, SOURCES[2]["file"]), SOURCES[2]))
+    for s_odg in SENATO_ODG_2026:
+        rows.extend(parse_senato_odg_2026(os.path.join(PDF_DIR, s_odg["file"]), s_odg, dait_2026_rows))
+    for odg_src in CAMERA_ODG_2027:
+        rows.extend(parse_camera_odg_2027(os.path.join(PDF_DIR, odg_src["file"]), odg_src))
+
+    # Integrate Manovra 2025 Camera Omnibus OdGs (L. 207/2024 c.898/c.900: Pella 211, Ottaviani 239, 235, 223, etc.)
+    omni25_fp = os.path.join(ROOT, "data", "leggi_bilancio", "odg_storici", "omnibus_2025_rows.json")
+    if os.path.exists(omni25_fp):
+        omni25 = json.load(open(omni25_fp, encoding="utf-8"))
+        for idx_o, o in enumerate(omni25, start=1):
+            rows.append({
+                "n": idx_o,
+                "ben": o["ben"],
+                "cfs": o.get("cfs") or [],
+                "cat": classify_beneficiary(o["ben"]),
+                "pr": extract_prov(o["ben"]),
+                "y25": int(o.get("y25") or 0),
+                "y26": int(o.get("y26") or 0),
+                "y27": int(o.get("y27") or 0),
+                "tot": int(o.get("tot") or 0),
+                "fin": o.get("fin") or "",
+                "src_id": o.get("src_id") or "AC2112_omni",
+                "law": o.get("law") or "L. 207/2024 c.898 · OdG Camera (Manovra 2025)",
+                "act": o.get("act") or "OdG Camera Manovra 2025",
+                "odg": o.get("odg") or "",
+                "min": o.get("min") or "Fondo c. 898 L. 207/2024",
+                "url": o.get("url") or "https://documenti.camera.it/",
+            })
+        print(f"Integrated {len(omni25)} Manovra 2025 Camera Omnibus OdG rows")
+
+    # Tag each row with its Manovra year (2025 / 2026 / 2027) for customizable Da -> A range filtering!
+    for r in rows:
+        lw = r.get("law", "")
+        if "2027" in lw:
+            r["manYr"] = 2027
+        elif "199/2025" in lw or "2026" in lw:
+            r["manYr"] = 2026
+        else:
+            r["manYr"] = 2025
 
     # Cross-check 5x1000 (all 80,610 entities)
     idx5 = load_5x1000_all()
+
+    # Cross-check RUNTS (all 175,130 active + cancelled ETS, GDPR 0-PF)
+    runts_map = {}
+    runts_gz = os.path.join(ROOT, "app", "runts_175k.json.gz")
+    if os.path.exists(runts_gz):
+        with gzip.open(runts_gz, "rt", encoding="utf-8") as fz:
+            rd = json.load(fz)
+        sezs = rd.get("sezioni") or []
+        for rr in (rd.get("rows") or []):
+            # [cf, rep, nome, sezIdx, com, pr, c5, dtIsc, cancStr]
+            runts_map[rr[0]] = {
+                "rep": rr[1],
+                "sez": sezs[rr[3]] if rr[3] < len(sezs) else "",
+                "dt": rr[7] or "",
+                "c5": bool(rr[6]),
+                "canc": rr[8] or "",
+            }
+        print(f"Loaded {len(runts_map):,} CFs from official RUNTS registry ({rd.get('updated')})")
 
     # Cross-check ANAC Radar (entities + suppliers)
     anac_map = {}
@@ -407,20 +688,20 @@ def main():
         for e in (anac.get("entities") or []):
             cf = str(e.get("cf") or "").strip()
             if cf:
-                anac_map[cf] = max(anac_map.get(cf, 0), float(e.get("tot") or 0))
+                anac_map[cf] = max(anac_map.get(cf, 0), float(e.get("eur") or e.get("v") or e.get("tot") or 0))
         for s in (anac.get("suppliers") or []):
             cf = str(s.get("cf") or "").strip()
             if cf:
-                anac_map[cf] = max(anac_map.get(cf, 0), float(s.get("tot") or 0))
+                anac_map[cf] = max(anac_map.get(cf, 0), float(s.get("eur") or s.get("v") or s.get("tot") or 0))
 
-    # Cross-check Donazioni Partiti
+    # Cross-check Donazioni Partiti (PG)
     don_map = {}
     don = load_js_object(os.path.join(ROOT, "app", "donazioni_partiti_anac.js"), "window.DONAZIONI_PARTITI_DATA")
     if don:
-        for d in (don.get("donors") or don.get("top_donors") or []):
-            cf = str(d.get("cf") or d.get("piva") or "").strip()
+        for d in (don.get("anacCross") or []) + (don.get("topDonors") or []):
+            cf = str(d.get("anacCf") or d.get("cf") or d.get("piva") or "").strip()
             if cf:
-                don_map[cf] = don_map.get(cf, 0) + float(d.get("tot") or d.get("eur") or 0)
+                don_map[cf] = max(don_map.get(cf, 0), float(d.get("donEur") or d.get("tot") or d.get("eur") or 0))
 
     # Enrich each row
     tot_eur = 0
@@ -431,6 +712,9 @@ def main():
     zero_5x_eur = 0
     matched_5x_count = 0
     high_ratio_count = 0
+    runts_matched_count = 0
+    runts_neo_count = 0
+    runts_canc_count = 0
 
     for r in rows:
         tot_eur += r["tot"]
@@ -444,6 +728,7 @@ def main():
         found5 = False
         anac_eur = 0.0
         don_eur = 0.0
+        runts_hit = None
         for cf in r["cfs"]:
             if cf in idx5:
                 found5 = True
@@ -455,6 +740,16 @@ def main():
                 anac_eur += anac_map[cf]
             if cf in don_map:
                 don_eur += don_map[cf]
+            if not is_public and not runts_hit and cf in runts_map:
+                runts_hit = runts_map[cf]
+
+        if runts_hit:
+            r["runts"] = runts_hit
+            runts_matched_count += 1
+            if runts_hit.get("canc"):
+                runts_canc_count += 1
+            elif str(runts_hit.get("dt", "")).startswith(("2025-", "2026-")):
+                runts_neo_count += 1
 
         r["eur5"] = round(eur5, 2) if found5 else None
         r["sc5"] = scelte5 if found5 else None
@@ -481,6 +776,49 @@ def main():
     # Sort descending by total amount
     rows.sort(key=lambda x: (-x["tot"], x["ben"]))
 
+    # Compute multi-year recurring beneficiaries ("Abbonati al Tesoretto" across 2025 / 2026 / 2027)
+    def _rec_key(r):
+        if r.get("cfs"):
+            return "CF:" + r["cfs"][0]
+        k = re.sub(r"\b(comune\s+di|associazione|fondazione|ets|aps|odv|onlus|parrocchia|diocesi|di|del|della|delle|dei|degli|la|il|lo|le|i|gli)\b", " ", (r.get("ben") or "").lower())
+        k = re.sub(r"[^a-z0-9]+", "", k)
+        return ("NM:" + k[:26]) if len(k) >= 6 else ""
+
+    rec_grp = {}
+    for r in rows:
+        rk = _rec_key(r)
+        if not rk:
+            continue
+        g = rec_grp.get(rk)
+        if g is None:
+            g = {"ben": r["ben"], "cat": r["cat"], "pr": r.get("pr", ""), "cfs": list(r.get("cfs") or []), "years": set(), "cnt": 0, "tot": 0, "eur5": r.get("eur5"), "z5": bool(r.get("z5")), "runts": r.get("runts"), "acts": []}
+            rec_grp[rk] = g
+        g["years"].add(r["manYr"])
+        g["cnt"] += 1
+        g["tot"] += r["tot"]
+        if not g["cfs"] and r.get("cfs"):
+            g["cfs"] = list(r["cfs"])
+        if not g["runts"] and r.get("runts"):
+            g["runts"] = r["runts"]
+        if r.get("eur5") is not None and g["eur5"] is None:
+            g["eur5"] = r["eur5"]
+        g["acts"].append(f"{r['manYr']}: € {r['tot']:,}".replace(",", "."))
+
+    recurring = [
+        {
+            "ben": g["ben"], "cat": g["cat"], "pr": g["pr"], "cfs": g["cfs"],
+            "years": sorted(g["years"]), "nYears": len(g["years"]), "cnt": g["cnt"],
+            "tot": g["tot"], "eur5": g["eur5"], "z5": g["z5"], "runts": g["runts"],
+            "acts": g["acts"][:6],
+        }
+        for g in rec_grp.values()
+        if len(g["years"]) >= 2
+    ]
+    recurring.sort(key=lambda x: (-x["nYears"], -x["tot"]))
+
+    hist_sum_fp = os.path.join(ROOT, "data", "leggi_bilancio", "odg_storici", "summary_2016_2025.json")
+    hist_odgs = json.load(open(hist_sum_fp, encoding="utf-8")) if os.path.exists(hist_sum_fp) else {}
+
     payload = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "summary": {
@@ -490,22 +828,28 @@ def main():
             "l199_2025_eur": sum(r["tot"] for r in rows if "199/2025" in r["law"]),
             "l207_2024_rows": sum(1 for r in rows if "207/2024" in r["law"]),
             "l207_2024_eur": sum(r["tot"] for r in rows if "207/2024" in r["law"]),
+            "manovra_2027_rows": sum(1 for r in rows if "2027" in r["law"]),
+            "manovra_2027_eur": sum(r["tot"] for r in rows if "2027" in r["law"]),
+            "recurring_multi_year": len(recurring),
+            "historical_odg_accolti_2016_2025": hist_odgs.get("totalAccolti", 0),
             "non_comuni_with_cf": non_comuni_with_cf,
             "zero_5x1000_count": zero_5x_count,
             "zero_5x1000_eur": zero_5x_eur,
             "matched_5x1000_count": matched_5x_count,
             "high_ratio_5x_count": high_ratio_count,
+            "runts_matched_count": runts_matched_count,
+            "runts_neo_count": runts_neo_count,
+            "runts_canc_count": runts_canc_count,
             "by_cat": [
                 {"cat": k, "n": cat_counts[k], "eur": cat_eur[k]}
                 for k in sorted(cat_counts.keys(), key=lambda c: -cat_eur[c])
             ],
         },
         "coverage_note": (
-            "Copertura attuale: decreti attuativi open-access pubblicati dal Ministero dell'Interno (DAIT) per "
-            "L. 199/2025 art. 1 c. 772 (Manovra 2026: fondo complessivo € 68,7M nel 2026 + € 67,75M nel 2027 = € 136,45M, "
-            "ripartito via OdG Senato G/1689/137-140/5 e G/1718/2/8) e L. 207/2024 art. 1 c. 898 (Manovra 2025). "
-            "Le quote affidate ad altri Ministeri (MUR Università/Ricerca, MiC Cultura, MIT Infrastrutture, Sport, Lavoro) "
-            "vengono pubblicate separatamente nei rispettivi decreti ministeriali e possono essere richieste via FOIA PEC."
+            "Copertura integrata 2016–2027: (1) tutti gli 8 OdG Omnibus accolti dalla Camera sulla Manovra 2027 (A.C. 3174-bis-AR); "
+            "(2) tutti i 4 OdG Senato Manovra 2026 (G/1689/137–140/5 = 96,3% del fondo c. 772 su tutti i Ministeri) + DAIT Interno; "
+            "(3) OdG Omnibus Camera Manovra 2025 (9/02112-bis-A/211, 239, 235, 223) + DAIT c. 898; "
+            "(4) Archivio storico completo di tutti i 1.450 OdG Camera accolti sulle 10 Manovre 2016–2025 (odg_storici_2016_2025.json.gz)."
         ),
         "sources": [
             {
@@ -518,8 +862,10 @@ def main():
                 "n": sum(1 for r in rows if r["src_id"] == s["id"]),
                 "eur": sum(r["tot"] for r in rows if r["src_id"] == s["id"]),
             }
-            for s in SOURCES
+            for s in (SOURCES + SENATO_ODG_2026 + CAMERA_ODG_2027)
         ],
+        "recurring": recurring,
+        "historicalOdgs": hist_odgs,
         "rows": rows,
     }
 

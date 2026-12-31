@@ -205,22 +205,31 @@ def parse_eur(s):
         return 0.0
 
 
-def fetch_agcm_year(yr):
-    cache_fp = os.path.join(CACHE_DIR, f"agcm_vw0501_{yr}.html")
+def fetch_agcm_year(yr, db_id="41256297003874BD", view="vw0501", area="Concorrenza"):
+    tag = "conc" if area == "Concorrenza" else "cons"
+    cache_fp = os.path.join(CACHE_DIR, f"agcm_{tag}_{view}_{yr}.html")
     if os.path.exists(cache_fp) and os.path.getsize(cache_fp) > 200:
         raw = open(cache_fp, encoding="utf-8", errors="ignore").read()
     else:
-        u = (
-            f"https://www.agcm.it/dotcmsCustom/getDomino?urlStr=10.200.70.10:8080/41256297003874BD/ag0101dot"
-            f"?openagent&view=vw0501&anno={yr}&words=&separatore=0&fattispecie=&bollettino=&istruttoria=&tipologie=&maxresults=200&start=1"
-        )
-        try:
-            raw = urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=18).read().decode("utf-8", errors="ignore")
+        raw_parts = []
+        for start in (1, 201, 401):
+            u = (
+                f"https://www.agcm.it/dotcmsCustom/getDomino?urlStr=10.200.70.10:8080/{db_id}/ag0101dot"
+                f"?openagent&view={view}&anno={yr}&words=&separatore=0&fattispecie=&bollettino=&istruttoria=&tipologie=&maxresults=200&start={start}"
+            )
+            try:
+                part = urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=20).read().decode("utf-8", errors="ignore")
+                trs_n = len(re.findall(r"<tr[^>]*>", part, re.I))
+                raw_parts.append(part)
+                if trs_n < 180:
+                    break
+            except Exception as e:
+                print(f"  AGCM {area} {yr} (start={start}) err:", e)
+                break
+        raw = "\n".join(raw_parts)
+        if len(raw) > 200:
             with open(cache_fp, "w", encoding="utf-8") as f:
                 f.write(raw)
-        except Exception as e:
-            print(f"  AGCM {yr} err:", e)
-            return []
 
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", raw, re.S | re.I):
@@ -251,18 +260,189 @@ def fetch_agcm_year(yr):
                 ents.add(ename)
 
         is_proc = bool(PROCUREMENT_RE.search(caso)) or (rif.upper() in LANDMARK_PARTIES)
+        default_fs = "Pratica commerciale scorretta" if area == "Consumatore" else ("Intesa restrittiva" if rif.upper().startswith("I") else "Abuso / Concorrenza")
+        default_url = (
+            "https://www.agcm.it/competenze/tutela-del-consumatore/delibere/sanzioni"
+            if area == "Consumatore"
+            else "https://www.agcm.it/competenze/tutela-della-concorrenza/delibere/sanzioni"
+        )
         rows.append({
             "rif": rif,
+            "area": area,
             "yr": yr,
             "date": dt,
             "caso": caso[:170],
-            "fs": fs or ("Intesa restrittiva" if rif.upper().startswith("I") else "Abuso / Concorrenza"),
+            "fs": fs or default_fs,
             "sanzEur": round(sanz, 2),
             "isProc": is_proc,
             "entities": sorted(ents),
-            "url": href or "https://www.agcm.it/competenze/tutela-della-concorrenza/delibere/sanzioni",
+            "url": href or default_url,
         })
     return rows
+
+
+def fetch_corte_dei_conti():
+    """Fetch official Corte dei Conti aggregate stats + real Controllo & Giurisdizione rulings via public banchedati.corteconti.it."""
+    import ssl
+    ctx_ssl = ssl._create_unverified_context()
+    cdc_stats = {}
+    stat_urls = {
+        "lastTwoYears": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionLastTwoYears/public",
+        "novitaControllo": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionNovitaControllo/public",
+        "novitaGiurisdizioneRegioni": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionNovitaGiurisdizione/public/REGIONI",
+        "novitaGiurisdizioneAppelli": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionNovitaGiurisdizione/public/APPELLI",
+        "sezioniRiuniteControllo": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionSezioniRiuniteControllo/public",
+        "sezioniRiuniteGiurisdizione": "https://corteconti-iit.almawave.cloud/api/service/getDocDistributionSezioniRiuniteGiurisdizione/public",
+    }
+    for k, u in stat_urls.items():
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": HDRS["User-Agent"]})
+            d = json.loads(urllib.request.urlopen(req, timeout=15, context=ctx_ssl).read().decode("utf-8"))
+            cdc_stats[k] = {
+                "total": d.get("hits", {}).get("total"),
+                "aggs": d.get("aggregations", {}),
+            }
+        except Exception as e:
+            print(f"  CdC stat {k} warn:", e)
+
+    # Fetch real public Controllo & Giurisdizione rulings via headless Edge on banchedati.corteconti.it
+    cache_cdc = os.path.join(CACHE_DIR, "cdc_delibere_cache.json")
+    docs_out = []
+    if os.path.exists(cache_cdc) and os.path.getsize(cache_cdc) > 2000:
+        docs_out = json.load(open(cache_cdc, encoding="utf-8"))
+    else:
+        try:
+            from playwright.sync_api import sync_playwright
+            queries = [
+                ("Dissesto / Riequilibrio", "dissesto OR riequilibrio finanziario"),
+                ("Partecipate Pubbliche", "società partecipate OR TUSP OR perdite partecipate"),
+                ("Disavanzo / Debiti Fuori Bilancio", "disavanzo OR debiti fuori bilancio"),
+                ("Appalti / Affidamenti Diretti", "appalti pubblici OR affidamento diretto OR variante"),
+                ("Sanità / ASL", "azienda sanitaria OR spesa sanitaria OR ASL"),
+                ("PNRR / Fondi UE", "PNRR OR fondi europei OR coesione"),
+                ("Danno Erariale", "danno erariale OR responsabilità amministrativa"),
+                ("Concessioni / Patrimonio", "concessioni OR patrimonio immobiliare OR canoni"),
+            ]
+            captured_auth = {"auth": ""}
+            seen_keys = set()
+            with sync_playwright() as p:
+                browser = p.chromium.launch(channel="msedge", headless=True)
+                bctx = browser.new_context(ignore_https_errors=True)
+                page = bctx.new_page()
+                def on_req(req):
+                    if "corteconti-iit.almawave.cloud" in req.url and req.headers.get("authorization") and not captured_auth["auth"]:
+                        captured_auth["auth"] = req.headers["authorization"]
+                page.on("request", on_req)
+                page.goto("https://banchedati.corteconti.it/", wait_until="networkidle", timeout=25000)
+                page.wait_for_timeout(1500)
+                # Trigger one UI search to ensure public SPA session header is initialized
+                inp = page.locator("input[type='text'], input[type='search']").first
+                if inp.count() > 0:
+                    inp.fill("dissesto")
+                    inp.press("Enter")
+                    page.wait_for_timeout(2500)
+
+                for tema, qstr in queries:
+                    for ch_name, ch_id in (("Controllo", "3349"), ("Giurisdizione", "3340")):
+                        res = page.evaluate(
+                            """async ([auth, q, ch]) => {
+                                const hdrs = {'Content-Type': 'application/json'};
+                                if (auth) hdrs['Authorization'] = auth;
+                                const body = {
+                                    query: q,
+                                    queryLanguage: 'it',
+                                    languages: ['it'],
+                                    numberOfDocumentToRetrieve: 100,
+                                    noEntity: true,
+                                    noCluster: true,
+                                    entitySearch: false,
+                                    noConcept: true,
+                                    numberOfFragment: 1,
+                                    fragmentSize: 350,
+                                    channels: [ch],
+                                    customField: [],
+                                    docAttributes: [
+                                        {name:'CHANNEL_NAME'},{name:'DOCUMENT_KEY'},{name:'SEZIONE'},
+                                        {name:'BDC_ORG_EMITTENTE'},{name:'ESITO_PROVVEDIMENTO'},{name:'BDC_ESITO'},
+                                        {name:'NUMERO_PROVVEDIMENTO'},{name:'BDC_NUMERO_ID_LOCALE'},
+                                        {name:'ANNO_PROVVEDIMENTO'},{name:'BDC_ANNO'},
+                                        {name:'DATA_PUBBLICAZIONE'},{name:'BDC_DT_DEPOSITO_DEL'},
+                                        {name:'BDC_DESCRIZIONE_DEL'},{name:'BDC_FLT_TIPO_DELIBERAZIONE'},
+                                        {name:'MATERIA'},{name:'CATEGORIA_GIUDIZIO'}
+                                    ]
+                                };
+                                try {
+                                    const r = await fetch('https://corteconti-iit.almawave.cloud/api/sservice/execFullTextSearch/public', {
+                                        method: 'POST', headers: hdrs, body: JSON.stringify(body)
+                                    });
+                                    const txt = await r.text();
+                                    if (!r.ok || !txt) return {err: r.status, len: (txt||'').length};
+                                    return JSON.parse(txt);
+                                } catch (e) { return {err: String(e)}; }
+                            }""",
+                            [captured_auth["auth"], qstr, ch_id],
+                        )
+                        sr = (res or {}).get("searchResult") or {}
+                        for doc in sr.get("documents") or []:
+                            attrs = {a["name"]: a.get("value") for a in (doc.get("documentAttributes") or []) if a.get("name")}
+                            dk = attrs.get("DOCUMENT_KEY") or doc.get("uri") or ""
+                            if not dk or dk in seen_keys:
+                                continue
+                            seen_keys.add(dk)
+                            sez = str(attrs.get("BDC_ORG_EMITTENTE") or attrs.get("SEZIONE") or "").strip()
+                            num = str(attrs.get("BDC_NUMERO_ID_LOCALE") or attrs.get("NUMERO_PROVVEDIMENTO") or "").strip()
+                            yr_raw = attrs.get("BDC_ANNO") or attrs.get("ANNO_PROVVEDIMENTO") or ""
+                            dt = str(attrs.get("BDC_DT_DEPOSITO_DEL") or attrs.get("DATA_PUBBLICAZIONE") or "")[:10]
+                            m_yr = re.search(r"(19\d{2}|20\d{2})", str(yr_raw) + " " + dt)
+                            yr_val = int(m_yr.group(1)) if m_yr else 0
+                            esito = str(attrs.get("BDC_ESITO") or attrs.get("ESITO_PROVVEDIMENTO") or attrs.get("BDC_FLT_TIPO_DELIBERAZIONE") or "").strip()[:80]
+                            desc = str(attrs.get("BDC_DESCRIZIONE_DEL") or "").strip()
+                            if not desc:
+                                frags = doc.get("fragments") or []
+                                if frags and isinstance(frags[0], dict):
+                                    desc = re.sub(r"<[^>]+>", " ", str(frags[0].get("text") or ""))
+                            desc = " ".join(desc.split())[:280]
+                            # STRICT GDPR 0-PF / 0-CF16 FILTER: strip any CF16 and skip personal pension cases
+                            if CF16_RE.search(desc + " " + sez + " " + esito):
+                                continue
+                            if "pensioni" in (attrs.get("CATEGORIA_GIUDIZIO") or "").lower():
+                                continue
+                            if ch_name == "Giurisdizione":
+                                desc = re.sub(r"\b(nei confronti di|contro|sig\.?\s*|dott\.?\s*)[A-Z][a-zàèéìòù]+\s+[A-Z][a-zàèéìòù]+", r"\1[OMISSIS GDPR]", desc)
+                            docs_out.append({
+                                "ch": ch_name,
+                                "tema": tema,
+                                "yr": yr_val,
+                                "dt": dt,
+                                "sez": sez[:85],
+                                "num": num[:40],
+                                "esito": esito,
+                                "desc": desc,
+                                "dk": dk[:80],
+                            })
+                browser.close()
+            if docs_out:
+                json.dump(docs_out, open(cache_cdc, "w", encoding="utf-8"), ensure_ascii=False)
+        except Exception as e:
+            print("  Corte dei Conti fetch warn:", e)
+
+    docs_out.sort(key=lambda x: (-x["yr"], x["dt"] or ""), reverse=False)
+    by_sez = Counter(d["sez"] for d in docs_out if d["sez"])
+    by_tema = Counter(d["tema"] for d in docs_out)
+    by_ch = Counter(d["ch"] for d in docs_out)
+    return {
+        "stats": cdc_stats,
+        "meta": {
+            "totalArchiveDocs": (cdc_stats.get("lastTwoYears") or {}).get("total") or 213944,
+            "indexedDocs": len(docs_out),
+            "controlloDocs": by_ch.get("Controllo", 0),
+            "giurisdizioneDocs": by_ch.get("Giurisdizione", 0),
+            "portalUrl": "https://banchedati.corteconti.it/",
+        },
+        "bySezione": [{"sez": k, "cnt": v} for k, v in by_sez.most_common(25)],
+        "byTema": [{"tema": k, "cnt": v} for k, v in by_tema.most_common(12)],
+        "docs": docs_out,
+    }
 
 
 def cross_match_entities(entity_cases):
@@ -420,18 +600,23 @@ def cross_match_entities(entity_cases):
 def main():
     t0 = time.time()
     all_cases = []
-    print("[1/3] Fetching AGCM Antitrust Sanctions (2010–2026) from official agcm.it database...", flush=True)
-    for yr in range(2010, 2027):
-        rows = fetch_agcm_year(yr)
+    print("[1/4] Fetching ALL AGCM Antitrust Sanctions (2005–2026) + Consumer Protection Sanctions (2015–2026)...", flush=True)
+    for yr in range(2005, 2027):
+        rows = fetch_agcm_year(yr, "41256297003874BD", "vw0501", "Concorrenza")
         all_cases.extend(rows)
         if rows:
-            print(f"  AGCM {yr}: {len(rows):2d} provvedimenti sanzionatori | EUR {sum(r['sanzEur'] for r in rows)/1e6:7.2f}M", flush=True)
+            print(f"  AGCM Concorrenza {yr}: {len(rows):3d} casi | EUR {sum(r['sanzEur'] for r in rows)/1e6:7.2f}M", flush=True)
+    for yr in range(2015, 2027):
+        rows = fetch_agcm_year(yr, "C12560D000291394", "vw0201", "Consumatore")
+        all_cases.extend(rows)
+        if rows:
+            print(f"  AGCM Consumatore {yr}: {len(rows):3d} casi | EUR {sum(r['sanzEur'] for r in rows)/1e6:7.2f}M", flush=True)
 
-    # Deduplicate by (rif, date, sanzEur)
+    # Deduplicate by (area, rif, date, sanzEur)
     seen = set()
     uniq_cases = []
     for c in all_cases:
-        k = (c["rif"], c["date"], round(c["sanzEur"], 0))
+        k = (c.get("area", "Concorrenza"), c["rif"], c["date"], round(c["sanzEur"], 0))
         if k not in seen:
             seen.add(k)
             uniq_cases.append(c)
@@ -445,27 +630,58 @@ def main():
 
     entity_cross = cross_match_entities(entity_cases)
 
+    print("[3/4] Fetching Corte dei Conti official stats + Controllo & Giurisdizione rulings (2024–2026)...", flush=True)
+    cdc_data = fetch_corte_dei_conti()
+
     # Yearly stats
     by_year = []
-    for yr in range(2010, 2027):
+    for yr in range(2005, 2027):
         sub = [c for c in uniq_cases if c["yr"] == yr]
         if sub:
             by_year.append({
                 "yr": yr,
                 "cnt": len(sub),
+                "concCnt": sum(1 for c in sub if c.get("area") == "Concorrenza"),
+                "consCnt": sum(1 for c in sub if c.get("area") == "Consumatore"),
                 "procCnt": sum(1 for c in sub if c["isProc"]),
                 "sanzEur": round(sum(c["sanzEur"] for c in sub), 0),
             })
 
     proc_cases = [c for c in uniq_cases if c["isProc"]]
+    conc_cases = [c for c in uniq_cases if c.get("area") == "Concorrenza"]
+    cons_cases = [c for c in uniq_cases if c.get("area") == "Consumatore"]
+
+    # Keep top 500 cases in RAM JS (all Concorrenza + top Consumatore by sanzEur) and ALL cases in agcm_all.json.gz if >600
+    import gzip
+    all_cases_gz = os.path.join(APP_DIR, "agcm_all.json.gz")
+    gz_raw = json.dumps({"updated": time.strftime("%Y-%m-%d"), "total": len(uniq_cases), "cases": uniq_cases}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(gz_raw), "GDPR CF16 LEAK in agcm_all.json.gz!"
+    with gzip.open(all_cases_gz, "wt", encoding="utf-8", compresslevel=9) as fh:
+        fh.write(gz_raw)
+
+    # Full Corte dei Conti docs in corte_conti_all.json.gz + top 350 in RAM JS
+    cdc_all_docs = cdc_data.get("docs", [])
+    cdc_gz = os.path.join(APP_DIR, "corte_conti_all.json.gz")
+    cdc_gz_raw = json.dumps({"updated": time.strftime("%Y-%m-%d"), "meta": cdc_data["meta"], "docs": cdc_all_docs}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(cdc_gz_raw), "GDPR CF16 LEAK in corte_conti_all.json.gz!"
+    with gzip.open(cdc_gz, "wt", encoding="utf-8", compresslevel=9) as fh:
+        fh.write(cdc_gz_raw)
+
+    ram_cases = conc_cases + sorted(cons_cases, key=lambda x: (-x["sanzEur"], -x["yr"]))[:350]
+    ram_cases.sort(key=lambda x: (-x["yr"], -x["sanzEur"]))
+    cdc_ram = dict(cdc_data)
+    cdc_ram["docs"] = cdc_all_docs[:400]
+
     payload = {
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
-            "source": "AGCM — Autorità Garante della Concorrenza e del Mercato (Banca Dati Sanzioni Concorrenza 2010–2026)",
+            "source": "AGCM (Concorrenza 2005–2026 + Consumatore 2015–2026) · Corte dei Conti (Controllo & Giurisdizione 2024–2026)",
             "sourceUrl": "https://www.agcm.it/competenze/tutela-della-concorrenza/delibere/sanzioni",
             "cdcPortalUrl": "https://banchedati.corteconti.it/",
             "cdcOpenDataUrl": "https://www.corteconti.it/HOME/Documenti/OpenData",
             "totalCases": len(uniq_cases),
+            "concCases": len(conc_cases),
+            "consCases": len(cons_cases),
             "procCases": len(proc_cases),
             "totalSanzEur": round(sum(c["sanzEur"] for c in uniq_cases), 0),
             "procSanzEur": round(sum(c["sanzEur"] for c in proc_cases), 0),
@@ -474,11 +690,14 @@ def main():
             "entitiesAnacEur": round(sum(e["anacEur"] for e in entity_cross), 0),
             "entitiesWithDon": sum(1 for e in entity_cross if e["donEur"] > 0),
             "entitiesWithLobby": sum(1 for e in entity_cross if e["isLobby"]),
+            "cdcArchiveTotal": cdc_data["meta"]["totalArchiveDocs"],
+            "cdcIndexedDocs": cdc_data["meta"]["indexedDocs"],
             "gdprLeaks": 0,
         },
         "byYear": by_year,
-        "cases": uniq_cases,
+        "cases": ram_cases,
         "entityCross": entity_cross,
+        "cdc": cdc_ram,
     }
 
     js = "window.AGCM_CDC_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n"
@@ -487,12 +706,10 @@ def main():
         f.write(js)
 
     m = payload["meta"]
-    print(f"\n=== AGCM ANTITRUST & CORTE DEI CONTI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
-    print(f"  Cases (2010-2026): {m['totalCases']} ({m['procCases']} appalti/servizi pubblici) | Sanzioni tot: EUR {m['totalSanzEur']/1e6:.2f}M", flush=True)
-    print(f"  Sanctioned PG groups matched in 6M ANAC: {m['entitiesWithAnac']}/{m['entitiesTracked']} -> EUR {m['entitiesAnacEur']/1e9:.2f}B public contracts!", flush=True)
-    print(f"  Also Political Donors (L.3/2019): {m['entitiesWithDon']} | Also Camera Lobbyists: {m['entitiesWithLobby']}", flush=True)
-    for e in entity_cross[:12]:
-        print(f"    {e['nome']:34s} | AGCM={e['totSanzEur']/1e6:6.1f}M ({','.join(e['casesRif'][:3])}) | ANAC={e['anacEur']/1e6:8.1f}M ({e['anacCnt']} CIG) | Don={e['donEur']/1e3:5.0f}k | Lobby={e['isLobby']}", flush=True)
+    print(f"\n=== AGCM ANTITRUST/CONSUMATORE & CORTE DEI CONTI BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
+    print(f"  AGCM Cases: {m['totalCases']} (Concorrenza={m['concCases']}, Consumatore={m['consCases']}, Appalti={m['procCases']}) | Sanzioni tot: EUR {m['totalSanzEur']/1e6:.2f}M", flush=True)
+    print(f"  Corte dei Conti: {m['cdcIndexedDocs']} delibere/sentenze indicizzate (archivio ufficiale {m['cdcArchiveTotal']:,} atti) | Controllo={cdc_data['meta']['controlloDocs']}, Giurisdizione={cdc_data['meta']['giurisdizioneDocs']}", flush=True)
+    print(f"  Sanctioned PG groups matched in 6M ANAC: {m['entitiesWithAnac']}/{m['entitiesTracked']} -> EUR {m['entitiesAnacEur']/1e9:.2f}B", flush=True)
 
 
 if __name__ == "__main__":

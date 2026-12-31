@@ -138,6 +138,7 @@ def parse_all_pdfs():
     pg_txs = []
     tot_all_rows = 0
     tot_all_eur = 0.0
+    pf_by_family = defaultdict(lambda: {"eur": 0.0, "cnt": 0})
     for pdf in pdfs:
         doc = pymupdf.open(pdf)
         cur_party = ""
@@ -218,21 +219,26 @@ def parse_all_pdfs():
                             tot_all_rows += 1
                             tot_all_eur += amt
                             # STRICT GDPR: retain ONLY unambiguous Legal Entities (PG) with 0 CF16!
+                            # For Persone Fisiche (PF), keep ONLY anonymous aggregate totals per party family (0 names!).
+                            fam = norm_party_family(cur_party)
                             if PG_RE.search(donor) and not CF16_RE.search(donor):
                                 pg_txs.append({
                                     "party": cur_party,
-                                    "family": norm_party_family(cur_party),
+                                    "family": fam,
                                     "date": dt_str,
                                     "yr": yr,
                                     "donor": donor,
                                     "isCorp": bool(CORP_RE.search(donor)),
                                     "eur": amt,
                                 })
+                            else:
+                                pf_by_family[fam]["eur"] += amt
+                                pf_by_family[fam]["cnt"] += 1
                         i = step_end
                         continue
                 i += 1
         doc.close()
-    return pg_txs, tot_all_rows, tot_all_eur
+    return pg_txs, tot_all_rows, tot_all_eur, {k: {"eur": round(v["eur"], 0), "cnt": v["cnt"]} for k, v in pf_by_family.items()}
 
 
 def load_js(fn):
@@ -247,11 +253,15 @@ def main():
     print("[1/3] Parsing ALL 6 official Parliament L. 3/2019 PDFs (2021–2026, PG ONLY)...", flush=True)
     if os.path.exists(CACHE_PG):
         c = json.load(open(CACHE_PG, encoding="utf-8"))
-        pg_txs, tot_all_rows, tot_all_eur = c["pg_txs"], c["tot_all_rows"], c["tot_all_eur"]
-        print(f"  Loaded cache: {len(pg_txs):,} PG donations (from {tot_all_rows:,} total)", flush=True)
+        if "pf_by_family" in c:
+            pg_txs, tot_all_rows, tot_all_eur, pf_by_family = c["pg_txs"], c["tot_all_rows"], c["tot_all_eur"], c["pf_by_family"]
+            print(f"  Loaded cache: {len(pg_txs):,} PG donations (from {tot_all_rows:,} total)", flush=True)
+        else:
+            pg_txs, tot_all_rows, tot_all_eur, pf_by_family = parse_all_pdfs()
+            json.dump({"pg_txs": pg_txs, "tot_all_rows": tot_all_rows, "tot_all_eur": tot_all_eur, "pf_by_family": pf_by_family}, open(CACHE_PG, "w", encoding="utf-8"), ensure_ascii=False)
     else:
-        pg_txs, tot_all_rows, tot_all_eur = parse_all_pdfs()
-        json.dump({"pg_txs": pg_txs, "tot_all_rows": tot_all_rows, "tot_all_eur": tot_all_eur}, open(CACHE_PG, "w", encoding="utf-8"), ensure_ascii=False)
+        pg_txs, tot_all_rows, tot_all_eur, pf_by_family = parse_all_pdfs()
+        json.dump({"pg_txs": pg_txs, "tot_all_rows": tot_all_rows, "tot_all_eur": tot_all_eur, "pf_by_family": pf_by_family}, open(CACHE_PG, "w", encoding="utf-8"), ensure_ascii=False)
     print(
         f"  Parsed {tot_all_rows:,} total unique donations (EUR {tot_all_eur/1e6:.2f}M) -> "
         f"Retained {len(pg_txs):,} LEGAL ENTITY (PG) donations (EUR {sum(x['eur'] for x in pg_txs)/1e6:.2f}M, 0 PF!)",
@@ -439,9 +449,15 @@ def main():
         others_eur = max(0.0, tot_eur - top10_eur)
         others_cnt = max(0, len(items) - len(top10))
         pt = party_totals[fam]
+        pf_rec = pf_by_family.get(fam, {"eur": 0, "cnt": 0})
+        pf_eur = round(float(pf_rec.get("eur", 0)), 0)
+        pf_cnt = int(pf_rec.get("cnt", 0))
         party_pies.append({
             "family": fam,
             "totEur": round(tot_eur, 0),
+            "pfEur": pf_eur,
+            "pfCnt": pf_cnt,
+            "totAllEur": round(tot_eur + pf_eur, 0),
             "nDonors": len(items),
             "nAnac": len(pt["anacMatchedDonors"]),
             "top": top10,

@@ -505,41 +505,48 @@ def parse_bologna(records, raw_counter):
 
 
 def fetch_lombardia_socrata(records, raw_counter):
-    """Fetch Regione Lombardia Art. 26–27 acts for Parrocchie, Pro Loco, Sagre, Oratori, Fondazioni, Cooperative via open Socrata API."""
-    cache_fp = os.path.join(IN_DIR, "lombardia_socrata_cache.json")
-    if os.path.exists(cache_fp):
+    """Fetch Regione Lombardia Art. 26–27 acts (full recent pages from 60k Socrata 3byu-kibw) via open Socrata API."""
+    cache_fp = os.path.join(IN_DIR, "lombardia_socrata_full_cache.json")
+    if os.path.exists(cache_fp) and os.path.getsize(cache_fp) > 500_000:
         rows = json.load(open(cache_fp, encoding="utf-8"))
     else:
         rows = []
         seen_id = set()
-        for kw in ("PARROCCHIA", "ORATORIO", "PRO LOCO", "SAGRA", "FESTA", "FONDAZIONE", "COOPERATIVA", "ASSOCIAZIONE"):
-            u = f"https://www.dati.lombardia.it/resource/3byu-kibw.json?$limit=250&$order=anno_atto%20DESC&$q={urllib.parse.quote(kw)}"
+        # Fetch top 20,000 most recent acts from 3byu-kibw (total 60,649) in 4 fast pages of 5,000
+        for offset in (0, 5000, 10000, 15000):
+            u = f"https://www.dati.lombardia.it/resource/3byu-kibw.json?$limit=5000&$offset={offset}&$order=anno_atto%20DESC"
             try:
-                data = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=18).read().decode("utf-8"))
+                data = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=25).read().decode("utf-8"))
+                if not data:
+                    break
                 for item in data:
                     key = (item.get("numero_atto", ""), item.get("data_atto", ""), (item.get("oggetto_dell_atto") or "")[:60])
                     if key not in seen_id:
                         seen_id.add(key)
                         rows.append(item)
             except Exception as e:
-                print(f"  Lombardia Socrata '{kw}' err:", e)
+                print(f"  Lombardia Socrata offset={offset} err:", e)
+                break
             time.sleep(0.15)
-        json.dump(rows, open(cache_fp, "w", encoding="utf-8"), ensure_ascii=False)
+        if rows:
+            json.dump(rows, open(cache_fp, "w", encoding="utf-8"), ensure_ascii=False)
 
     for item in rows:
         raw_counter["LOMBARDIA"] += 1
         obj = " ".join((item.get("oggetto_dell_atto") or "").split())
         if not obj or CF16_RE.search(obj):
             continue
-        # Extract € amount mentioned in act object if present
         m_e = re.search(r"(?:EURO|€)\s*([\d.,]+)", obj, re.I)
         eur = parse_eur(m_e.group(1)) if m_e else 0.0
         yr = parse_year(item.get("anno_atto") or item.get("data_atto"))
         lk = item.get("link")
         url = lk.get("url", "") if isinstance(lk, dict) else (str(lk) if lk else "https://www.dati.lombardia.it/resource/3byu-kibw.json")
-        # Extract named beneficiary snippet
-        m_b = re.search(r"((?:PARROCCHIA|ORATORIO|PRO\s*LOCO|FONDAZIONE|ASSOCIAZIONE|COOPERATIVA|COMUNE\s+DI|DIOCESI|CONSORZIO|COMITATO)[^,;:\(\)]{3,75})", obj, re.I)
-        ben = m_b.group(1).strip() if m_b else obj[:85]
+        m_b = re.search(r"((?:PARROCCHIA|ORATORIO|PRO\s*LOCO|FONDAZIONE|ASSOCIAZIONE|COOPERATIVA|COMUNE\s+DI|DIOCESI|CONSORZIO|COMITATO|UNIVERSITA|ISTITUTO|TEATRO|MUSEO|ASST|ATS|IRCCS)[^,;:\(\)]{3,75})", obj, re.I)
+        ben = m_b.group(1).strip() if m_b else ""
+        if not ben:
+            if eur < 1000 or not ORG_RE.search(obj):
+                continue
+            ben = obj[:85]
         if CF16_RE.search(ben):
             continue
         records.append({
@@ -552,6 +559,214 @@ def fetch_lombardia_socrata(records, raw_counter):
             "isDirect": bool(DIRECT_MODE_RE.search(obj)),
             "url": url,
         })
+
+
+def fetch_toscana_art26(records, raw_counter):
+    """Fetch official Regione Toscana Art. 26-27 CSV from dati.toscana.it CKAN API."""
+    import ssl
+    ctx_ssl = ssl._create_unverified_context()
+    fp = os.path.join(IN_DIR, "toscana_art26_2024.csv")
+    src_url = "https://dati.toscana.it/dataset/atti-di-concessione-artt26-27-dlgs-33-2013-anno-2024"
+    if not os.path.exists(fp) or os.path.getsize(fp) < 1000:
+        try:
+            d = json.loads(urllib.request.urlopen(urllib.request.Request(
+                "https://dati.toscana.it/api/3/action/package_search?q=concessione+26+27&rows=5", headers=HDRS
+            ), timeout=15, context=ctx_ssl).read().decode("utf-8"))
+            for pkg in d.get("result", {}).get("results", []):
+                for res in pkg.get("resources", []):
+                    u = res.get("url", "")
+                    if u and "csv" in (res.get("format", "") + u).lower():
+                        src_url = u
+                        raw = urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=25, context=ctx_ssl).read()
+                        if len(raw) > 1000:
+                            open(fp, "wb").write(raw)
+                            break
+                if os.path.exists(fp) and os.path.getsize(fp) > 1000:
+                    break
+        except Exception as e:
+            print("  Toscana Art.26 fetch warn:", e)
+            return
+    if not os.path.exists(fp):
+        return
+    try:
+        raw_txt = open(fp, encoding="utf-8-sig", errors="ignore").read()
+        lines = raw_txt.splitlines()
+        if not lines:
+            return
+        delim = ";" if lines[0].count(";") >= lines[0].count(",") else ","
+        for row in csv.DictReader(lines, delimiter=delim):
+            raw_counter["TOSCANA"] += 1
+            ben = cf_raw = norma = mod = obj = ""
+            eur = 0.0
+            yr = 2024
+            for k, v in row.items():
+                if not k or v is None:
+                    continue
+                ku = k.upper().strip()
+                vs = " ".join(str(v).split())
+                if not vs:
+                    continue
+                if any(w in ku for w in ("BENEFICIARI", "DENOMINAZ", "SOGGETTO", "RAGIONE")) and not any(x in ku for x in ("FISCALE", "IVA", "TIPO", "MODALIT")):
+                    if not ben: ben = vs
+                elif any(w in ku for w in ("FISCALE", "IVA")):
+                    if not cf_raw: cf_raw = vs
+                elif any(w in ku for w in ("IMPORTO", "CONTRIBUTO", "VANTAGGIO")):
+                    eur = max(eur, parse_eur(vs))
+                elif "ANNO" in ku or "DATA" in ku:
+                    y2 = parse_year(vs)
+                    if y2: yr = y2
+                elif "NORMA" in ku or "TITOLO" in ku:
+                    if not norma: norma = vs[:130]
+                elif "MODALIT" in ku:
+                    mod = vs[:70]
+                elif any(w in ku for w in ("OGGETTO", "PROGETTO", "UFFICIO", "SETTORE", "DIREZIONE")):
+                    if not obj: obj = vs[:160]
+            cf = clean_cf_pg(cf_raw)
+            if not is_safe_pg(ben, cf) or eur < 100:
+                continue
+            records.append({
+                "reg": "TOSCANA", "ente": "Regione Toscana (Giunta Art. 26–27)", "yr": yr,
+                "ben": ben[:120], "cf": cf, "eur": round(eur, 2),
+                "cat": classify(ben, obj + " " + norma),
+                "mod": mod, "norma": norma, "obj": obj,
+                "isDirect": bool(DIRECT_MODE_RE.search(mod + " " + norma + " " + obj)),
+                "url": src_url,
+            })
+    except Exception as e:
+        print("  Toscana Art.26 parse warn:", e)
+
+
+REG_GRANT_PATTERNS = [
+    ("CAMPANIA", re.compile(r"\b(regione\s+campania|sviluppo\s+campania|so\.?re\.?sa)\b", re.I)),
+    ("ABRUZZO", re.compile(r"\b(regione\s+abruzzo|fira\s+s\.?p\.?a|f\.i\.r\.a\.)\b", re.I)),
+    ("MOLISE", re.compile(r"\b(regione\s+molise|finmolise)\b", re.I)),
+    ("VALLE D'AOSTA", re.compile(r"\b(valle\s+d.aosta|vall[ée]e\s+d.aoste|finaosta)\b", re.I)),
+    ("FRIULI-VENEZIA GIULIA", re.compile(r"\b(friuli[\s\-]+venezia\s+giulia|fvg|informest|friulia)\b", re.I)),
+    ("TOSCANA", re.compile(r"\b(regione\s+toscana|sviluppo\s+toscana|fidi\s+toscana)\b", re.I)),
+    ("UMBRIA", re.compile(r"\b(regione\s+umbria|sviluppumbria)\b", re.I)),
+    ("LAZIO", re.compile(r"\b(regione\s+lazio|lazio\s+innova|laziodisco)\b", re.I)),
+    ("VENETO", re.compile(r"\b(regione\s+(?:del\s+)?veneto|veneto\s+innovazione|avepa)\b", re.I)),
+    ("CALABRIA", re.compile(r"\b(regione\s+calabria|fincalabra)\b", re.I)),
+    ("MARCHE", re.compile(r"\b(regione\s+marche|svem\b|sviluppo\s+europa\s+marche)\b", re.I)),
+    ("LOMBARDIA", re.compile(r"\b(regione\s+lombardia|finlombarda)\b", re.I)),
+    ("PIEMONTE", re.compile(r"\b(regione\s+piemonte|finpiemonte)\b", re.I)),
+    ("BASILICATA", re.compile(r"\b(regione\s+basilicata|sviluppo\s+basilicata)\b", re.I)),
+    ("PUGLIA", re.compile(r"\b(regione\s+puglia|pugliasviluppo)\b", re.I)),
+    ("SICILIA", re.compile(r"\b(regione\s+sicilian|irfis)\b", re.I)),
+    ("SARDEGNA", re.compile(r"\b(regione\s+(?:autonoma\s+della\s+)?sardegna|sfirs|sardegna\s+ricerche)\b", re.I)),
+    ("EMILIA-ROMAGNA", re.compile(r"\b(regione\s+emilia[\s\-]+romagna|art[\-\s]er)\b", re.I)),
+    ("LIGURIA", re.compile(r"\b(regione\s+liguria|filse)\b", re.I)),
+    ("TRENTINO-ALTO ADIGE", re.compile(r"\b(provincia\s+autonoma\s+di\s+(?:trento|bolzano)|regione\s+(?:autonoma\s+)?trentino)\b", re.I)),
+]
+
+
+def parse_rna_regional_grants(records, raw_counter):
+    """Integrate official Regional Administration grants from cached MiMIT RNA 2025-2026 ZIPs (rebalances sparse Regions!)."""
+    import glob, zipfile
+    rna_dir = os.path.join(BASE, "data", "rna_aiuti_zip")
+    zips = sorted(glob.glob(os.path.join(rna_dir, "OpenData_Aiuti_202*.zip")))
+    if not zips:
+        return
+    # Count existing records per region so we know which ones are sparse (< 2,500)
+    existing_cnt = Counter(r["reg"] for r in records)
+    bad_b = bytes(range(0x00, 0x09)) + b"\x0b\x0c" + bytes(range(0x0E, 0x20))
+    trans = bytes.maketrans(bad_b, b" " * len(bad_b))
+
+    class _CleanStream:
+        def __init__(self, s): self._s = s
+        def read(self, n=-1):
+            c = self._s.read(n)
+            return c.translate(trans) if c else c
+
+    def _sn(t):
+        i = t.rfind("}")
+        return t[i + 1:] if i >= 0 else t
+
+    per_reg_buf = defaultdict(list)
+    for zp in zips:
+        try:
+            zf = zipfile.ZipFile(zp)
+            xns = [n for n in zf.namelist() if n.lower().endswith(".xml")]
+            if not xns:
+                continue
+            with zf.open(xns[0]) as rs:
+                for _, elem in ET.iterparse(_CleanStream(rs), events=("end",)):
+                    if _sn(elem.tag) != "AIUTO":
+                        continue
+                    auth = ""
+                    ben = ""
+                    cf = ""
+                    dt = ""
+                    tit = ""
+                    mis = ""
+                    lk = ""
+                    eur = 0.0
+                    for ch in elem:
+                        tg = _sn(ch.tag)
+                        if tg == "SOGGETTO_CONCEDENTE": auth = " ".join((ch.text or "").split())
+                        elif tg == "DENOMINAZIONE_BENEFICIARIO": ben = " ".join((ch.text or "").split())
+                        elif tg == "CODICE_FISCALE_BENEFICIARIO": cf = (ch.text or "").strip().upper()
+                        elif tg == "DATA_CONCESSIONE": dt = (ch.text or "").strip()[:10]
+                        elif tg == "TITOLO_PROGETTO": tit = " ".join((ch.text or "").split())
+                        elif tg == "TITOLO_MISURA": mis = " ".join((ch.text or "").split())
+                        elif tg == "LINK_TRASPARENZA_NAZIONALE": lk = (ch.text or "").strip()
+                        elif tg == "COMPONENTI_AIUTO":
+                            for comp in ch:
+                                for c2 in comp:
+                                    if _sn(c2.tag) == "STRUMENTI_AIUTO":
+                                        for st in c2:
+                                            for s2 in st:
+                                                if _sn(s2.tag) == "ELEMENTO_DI_AIUTO":
+                                                    try: eur += float((s2.text or "0").replace(",", "."))
+                                                    except Exception: pass
+                    elem.clear()
+                    if not auth or eur < 1000:
+                        continue
+                    matched_reg = None
+                    for rn, rx in REG_GRANT_PATTERNS:
+                        if rx.search(auth):
+                            matched_reg = rn
+                            break
+                    if not matched_reg:
+                        continue
+                    raw_counter[matched_reg] += 1
+                    cf_c = clean_cf_pg(cf)
+                    if not cf_c or cf_c == "__PF_REJECT__" or not is_safe_pg(ben, cf_c):
+                        continue
+                    yr = parse_year(dt) or 2025
+                    obj = CF16_RE.sub("", (tit or mis)[:155])
+                    norma = CF16_RE.sub("", mis[:130])
+                    cat = classify(ben, obj + " " + norma)
+                    # Always keep Parrocchie/Sagre/Fondazioni/Associazioni/Coop; for sparse regions keep up to 2,200 top grants!
+                    per_reg_buf[matched_reg].append({
+                        "reg": matched_reg,
+                        "ente": f"{auth[:58]} (RNA Reg.)",
+                        "yr": yr,
+                        "ben": ben[:120],
+                        "cf": cf_c,
+                        "eur": round(eur, 2),
+                        "cat": cat,
+                        "mod": "Contributo Regionale RNA",
+                        "norma": norma,
+                        "obj": obj,
+                        "isDirect": bool(DIRECT_MODE_RE.search(obj + " " + norma)),
+                        "url": lk if lk.startswith("http") else "https://www.incentivitalia.gov.it/rna/rna-trasparenza/aiuti",
+                    })
+        except Exception as e:
+            print(f"  RNA regional stream warn ({os.path.basename(zp)}): {e}", flush=True)
+
+    # Cap per region intelligently so every sparse region jumps to 1,500-2,500+ rich PG grants without bloating gzip!
+    for rn, lst in per_reg_buf.items():
+        lst.sort(key=lambda x: (-x["eur"], -x["yr"]))
+        civic = [x for x in lst if x["cat"] in ("Parrocchie, Chiese & Oratori", "Sagre, Feste, Pro Loco & Turismo", "Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi")]
+        other = [x for x in lst if x not in civic]
+        cap_total = 2600 if existing_cnt[rn] < 2000 else 600
+        chosen = civic[:min(len(civic), cap_total)]
+        rem = cap_total - len(chosen)
+        if rem > 0:
+            chosen.extend(other[:rem])
+        records.extend(chosen)
+        print(f"  RNA Regional boost {rn:22s}: +{len(chosen):4d} PG grants (from {len(lst):,} regional RNA rows)", flush=True)
 
 
 def main():
@@ -567,12 +782,16 @@ def main():
     print("[3/6] Parsing Regione Puglia (Giunta) & Regione Sardegna (Laore 2022–2025)...", flush=True)
     parse_puglia(records, raw_counter)
     parse_sardegna(records, raw_counter)
-    print("[4/6] Fetching Regione Lombardia Socrata Art. 26–27 API...", flush=True)
+    print("[4/8] Fetching Regione Lombardia Socrata Art. 26–27 API (20k recent rows)...", flush=True)
     fetch_lombardia_socrata(records, raw_counter)
-    print("[5/6] Parsing 12 Regioni extra open-data CSVs (Liguria, Lazio, Basilicata, Calabria, Umbria, Piemonte, Toscana, Marche, Veneto, Trentino, FVG)...", flush=True)
+    print("[5/8] Fetching Regione Toscana Art. 26–27 official CSV (dati.toscana.it)...", flush=True)
+    fetch_toscana_art26(records, raw_counter)
+    print("[6/8] Parsing 12 Regioni extra open-data CSVs (Liguria, Lazio, Basilicata, Calabria, Umbria, Piemonte, Toscana, Marche, Veneto, Trentino, FVG)...", flush=True)
     parse_regions_extra(records, raw_counter)
-    print("[6/6] Integrating verified municipal Art. 26-27 harvest across all 20 Regions (harvest_art26.sqlite)...", flush=True)
+    print("[7/8] Integrating verified municipal Art. 26-27 harvest across all 20 Regions (harvest_art26.sqlite)...", flush=True)
     parse_harvest_art26_sqlite(records, raw_counter)
+    print("[8/8] Boosting ALL 20 Regions with direct Regional Administration grants from official MiMIT RNA 2025-2026...", flush=True)
+    parse_rna_regional_grants(records, raw_counter)
 
     # Deduplicate identical (reg, yr, normalized ben, rounded eur) grants across overlapping sources
     deduped = []

@@ -28,7 +28,7 @@
     'verifica', 'dettaglio', 'dettagli', 'informazioni', 'info', 'circa', 'riguardo',
   ]);
 
-  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (30+ banche dati ufficiali open-data: SIOPE 2017–2026, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, Leggi di Bilancio 2019–2026, Donazioni Partiti PG & 2×1000, Lobbying Camera, Sovvenzioni 20 Regioni, RNA, 5×1000, Art. 143 TUEL Mafia, Antitrust AGCM, 31/31 TAR/CdS OpenGA, Bandi Aperti UE TED, OpenSanctions/EU EDES).
+  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (35+ banche dati ufficiali open-data: SIOPE 2017–2026 su 7.896 Comuni, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, 12 Leggi di Bilancio 2016–2027 su 6 governi, 1.417 beneficiari Tesoretto OdG € 377,86M + 1.450 OdG Camera accolti 2016–2025, Donazioni Partiti 100% PG+PF anonimo & 2×1000, Lobbying Camera, 93.572 Sovvenzioni 20/20 Regioni, 345.332 imprese PG negli Aiuti di Stato Individuali RNA MiMIT 2025–2026 € 167,94 Mld, 4.977 Consulenze Esterne PA PerlaPA solo PG, 175.130 ETS RUNTS & 80.610 enti 5×1000, Art. 143 TUEL Mafia, 1.020 sanzioni Antitrust/Consumatore AGCM 2005–2026 € 6,75 Mld, 1.533 atti reali Corte dei Conti su archivio 213.944, 1.566 delibere vigilanza/sanzioni ANAC, 10.286 sentenze 31/31 TAR/CdS OpenGA, Bandi Aperti UE TED, OpenSanctions/EU EDES).
 
 REGOLE FERREE:
 1. Rispondi sempre in italiano chiaro, giornalistico, preciso e oggettivo.
@@ -42,7 +42,7 @@ REGOLE FERREE:
 9. GRAFICI EDITORIALI NEL REPORT: se l'utente chiede un grafico (barre, barre orizzontali, linee, torta, ciambella) o di trasformare un grafico/tabella in grafico, estrai PRIMA i numeri reali dai tool ufficiali (o dalla tabella della sezione) e chiama report_add_chart(...) — il grafico viene renderizzato ad alta risoluzione dal vivo nel documento e incluso anche in Word (.DOCX) e PDF.
 10. SCELTE GUIDATE A CASCATA (stile Antigravity): quando l'utente chiede un'inchiesta ampia, complessa o aperta (es. "voglio fare una grande inchiesta su...", "guidami nella costruzione di un dossier...", "progettiamo un report complesso") e il taglio, il perimetro o gli elementi grafici non sono ancora definiti, chiama SUBITO ask_user_options con 1–3 domande mirate a scelta multipla (mettendo l'opzione consigliata per prima con "(Consigliato)"). NON usarlo per domande brevi, ricerche puntuali o modifiche dirette come "titolo in rosso".
 11. CONSAPEVOLEZZA SCHERMO, FOIA, WATCHLIST & CHECK LEGALE: leggi sempre la sezione "STATO LIVE DELLO SCHERMO" per sapere cosa l'utente sta guardando (es. "questo comune" = scheda aperta nel drawer). Puoi generare istanze FOIA su misura con PEC IndicePA usando generate_foia_draft, aggiungere/rimuovere alert in Watchlist con watchlist_manage, aprire schede o confronti Comuni con control_platform_view, ed eseguire la revisione critica/legale pre-pubblicazione del dossier con review_report_legal.
-12. VALIDAZIONE P.IVA / CF 11 CIFRE & TESORETTO OdG (ANTI-ALLUCINAZIONE): non dichiarare MAI invalida o malformata una Partita IVA o CF numerico a 11 cifre se i tool restituiscono pivaValidation.valid === true! Riporta sempre l'esito matematico reale (verifica Luhn OK, Provincia/Ufficio IVA decodificato es. 100 = Roma, e segnalazione di emissione recente se presente). Se un'associazione/ETS/impresa con P.IVA valida non compare nei dataset indicizzati, spiega con chiarezza che: (a) le serie recenti non compaiono ancora negli archivi storici 5×1000 2023 o ANAC 10 anni; (b) per il "Fondo Mancette / Tesoretto" (L. 199/2025 art. 1 c. 772, € 136,45M via OdG Senato G/1689/137-140/5), la piattaforma indicizza al momento tutti i 374 beneficiari open-access DAIT Ministero dell'Interno (€ 72,11M = 52,1% del fondo), mentre le quote di altri Ministeri (MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro) sono pubblicate separatamente dai rispettivi dicasteri e acquisibili via Istanza FOIA PEC.`;
+12. VALIDAZIONE P.IVA / CF 11 CIFRE, ARCHIVI INTEGRALI & ANTI-ALLUCINAZIONE: non dichiarare MAI invalida o malformata una Partita IVA o CF numerico a 11 cifre se i tool restituiscono pivaValidation.valid === true! Riporta sempre l'esito matematico reale (verifica Luhn OK, Provincia/Ufficio IVA decodificato es. 100 = Roma, e segnalazione di emissione recente se presente). Per qualunque impresa, ente del Terzo Settore, associazione, fondazione o CF 11 cifre, usa search_full_archives(archive="all", query=...) — oppure i singoli archivi dedicati: "runts" (175.130 ETS), "rna_aiuti" (345.332 imprese PG € 167,94 Mld), "perlapa" (4.977 consulenze esterne PA a società PG), "corte_conti" (1.533 atti Controllo & Giurisdizione), "anac_delibere" (1.566 delibere vigilanza/sanzioni ANAC), "odg_storici" (1.450 OdG Camera 2016–2025), "sovvenzioni" (93.572 atti su 20/20 Regioni), "partecipate" (7.979 MEF), "donazioni" (2.748 PG) — e get_politica_data(topic="tesoretto", query=...) (1.417 beneficiari € 377,86M su 2025–27 + 24 Abbonati Multi-Anno).`;
 
   let cfg = loadCfg();
   let messages = []; // { role: 'user'|'assistant', text, tools?, actions? }
@@ -354,7 +354,7 @@ REGOLE FERREE:
     const tokens = q.split(' ').filter(t => t.length >= 2 && !IT_STOP.has(t));
     const useTok = tokens.length ? tokens : q.split(' ').filter(Boolean);
     const match = (s) => { const low = norm(s); return useTok.length > 0 && useTok.every(t => low.includes(t)); };
-    const res = { query, comuni: [], entiPa: [], macroEnti: [], imprese: [], opensanctions: [], agcm: [], giurisprudenza: [], tedBandi: [], tesorettoOdg: [], manovra: [], donazioni: [], mafia143: [] };
+    const res = { query, comuni: [], entiPa: [], macroEnti: [], imprese: [], opensanctions: [], agcm: [], corteConti: [], anacDelibere: [], rnaAiutiIndiv: [], perlapaConsulenze: [], giurisprudenza: [], tedBandi: [], tesorettoOdg: [], manovra: [], donazioni: [], mafia143: [] };
 
     const code11M = String(query || '').match(/\b(\d{11})\b/);
     if (code11M) {
@@ -422,8 +422,10 @@ REGOLE FERREE:
           y27: r.y27 ? fmtEur(r.y27) : null,
           cinquePerMille: r.z5 ? '€ 0 (ASSENTE su 80.610 enti AdE)' : (r.eur5 != null ? `${fmtEur(r.eur5)}${r.ratio5 != null ? ` (rapporto ${r.ratio5}×)` : ''}` : 'Ente pubblico / CF non indicato'),
           zero5x1000: Boolean(r.z5),
+          runts: r.runts ? (r.runts.canc ? `CANCELLATO RUNTS (${r.runts.canc})` : `Iscritto RUNTS #${r.runts.rep} dal ${r.runts.dt || '—'} (${r.runts.sez || 'ETS'})`) : null,
           finalita: (r.fin || '').slice(0, 140),
           norma: r.law,
+          odg: r.odg || null,
           ministero: r.min,
           pdfUfficiale: r.url,
         });
@@ -453,12 +455,36 @@ REGOLE FERREE:
         if (res.mafia143.length >= 5) break;
       }
     }
+    for (const r of ((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.topFirms) || [])) {
+      if (match(`${r.ben} ${r.cf} ${r.reg} ${r.topAuth || ''}`)) {
+        res.rnaAiutiIndiv.push({ impresa: r.ben, cf: r.cf, reg: r.reg, nAiuti: r.cnt, elementoAiuto: fmtEur(r.el), nominale: fmtEur(r.nom), ultimo: r.lastDt, concedente: r.topAuth });
+        if (res.rnaAiutiIndiv.length >= 5) break;
+      }
+    }
+    for (const p of ((window.PERLAPA_CONSULENZE_DATA && window.PERLAPA_CONSULENZE_DATA.topFirms) || [])) {
+      if (match(`${p.nome} ${p.cf} ${p.topRag || ''}`)) {
+        res.perlapaConsulenze.push({ societa: p.nome, cf: p.cf, nIncarichi: p.cnt, nPa: p.nPa, compensi: fmtEur(p.eur), oggetto: (p.topRag || '').slice(0, 100) });
+        if (res.perlapaConsulenze.length >= 5) break;
+      }
+    }
+    for (const a of ((window.ANAC_DELIBERE_DATA && window.ANAC_DELIBERE_DATA.items) || [])) {
+      if (match(`${a.tit} ${a.cat} ${a.desc} ${(a.cigs || []).join(' ')}`)) {
+        res.anacDelibere.push({ data: a.dt, categoria: a.cat, titolo: a.tit, cigs: a.cigs || [], estratto: (a.desc || '').slice(0, 120), url: a.url });
+        if (res.anacDelibere.length >= 5) break;
+      }
+    }
+    for (const c of ((window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.cdc && window.AGCM_CDC_DATA.cdc.docs) || [])) {
+      if (match(`${c.ch} ${c.sez} ${c.tema} ${c.esito} ${c.desc || ''} ${c.num || ''}`)) {
+        res.corteConti.push({ canale: c.ch, data: c.dt || String(c.yr), sezione: c.sez, numero: c.num, tema: c.tema, esito: c.esito, estratto: (c.desc || c.dk || '').slice(0, 120) });
+        if (res.corteConti.length >= 5) break;
+      }
+    }
     // Auto-attach deep ANAC + SIOPE audit whenever search_platform finds a matching entity!
     const deepHit = toolInspectEntityDeep(query);
     if (deepHit && deepHit.found) res.deepAuditEnte = deepHit;
-    const totalHits = res.comuni.length + res.entiPa.length + res.macroEnti.length + res.imprese.length + res.opensanctions.length + res.agcm.length + res.giurisprudenza.length + res.tedBandi.length + res.tesorettoOdg.length + res.manovra.length + res.donazioni.length + res.mafia143.length;
+    const totalHits = res.comuni.length + res.entiPa.length + res.macroEnti.length + res.imprese.length + res.opensanctions.length + res.agcm.length + res.corteConti.length + res.anacDelibere.length + res.rnaAiutiIndiv.length + res.perlapaConsulenze.length + res.giurisprudenza.length + res.tedBandi.length + res.tesorettoOdg.length + res.manovra.length + res.donazioni.length + res.mafia143.length;
     if (res.pivaValidation && res.pivaValidation.valid && totalHits === 0) {
-      res.notaCoperturaOdg = 'Codice P.IVA/CF matematicamente VALIDO ma assente negli archivi open-data storici (5×1000 2023, ANAC 2017–26) e nella quota open-access DAIT Interno del Fondo Mancette/Tesoretto (374 beneficiari, € 72,11M). Se l\'ente ha ricevuto un contributo dalla Legge di Bilancio 2026 (L. 199/2025 art. 1 c. 772, € 136,45M via OdG Senato G/1689/137-140/5), può rientrare nella quota di altri Ministeri (MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro) i cui decreti attuativi sono pubblicati separatamente: verificabile tramite RUNTS / Amministrazione Trasparente del Ministero competente o Istanza FOIA PEC.';
+      res.notaCoperturaOdg = 'Codice P.IVA/CF matematicamente VALIDO ma assente negli indici rapidi in RAM. Usa search_full_archives(archive="all", query="' + String(query || '').trim() + '") per interrogare TUTTI gli archivi integrali compressi: RUNTS (175.130 ETS), Aiuti RNA Individuali (345.332 imprese PG), Consulenze PA PerlaPA (4.977 incarichi PG), 93.572 sovvenzioni 20/20 Regioni, 80.610 enti 5×1000, 7.979 partecipate MEF, 2.748 donatori PG, 1.566 delibere ANAC e 1.533 atti Corte dei Conti.';
     }
     return res;
   }
@@ -482,7 +508,36 @@ REGOLE FERREE:
     }
     if (kind === 'agcm') {
       const ag = window.AGCM_CDC_DATA || { meta: {}, entityCross: [], cases: [] };
-      return { meta: { totalCases: ag.meta.totalCases, totalSanzEur: fmtEur(ag.meta.totalSanzEur), procCases: ag.meta.procCases }, topImprese: (ag.entityCross || []).filter(e => match(`${e.nome} ${(e.casesRif || []).join(' ')}`)).slice(0, 10).map(e => ({ nome: e.nome, piva: e.cf, casi: (e.casesRif || []).join(', '), appaltiAnac: fmtEur(e.anacEur) })) };
+      const casesHit = (ag.cases || []).filter(c => match(`${c.rif} ${c.caso} ${c.fs} ${c.area || ''} ${(c.entities || []).join(' ')}`));
+      return {
+        meta: { totalCases: ag.meta.totalCases, compCases: ag.meta.compCases, consCases: ag.meta.consCases, totalSanzEur: fmtEur(ag.meta.totalSanzEur), procCases: ag.meta.procCases, span: ag.meta.span },
+        topImprese: (ag.entityCross || []).filter(e => match(`${e.nome} ${e.cf || ''} ${(e.casesRif || []).join(' ')}`)).slice(0, 10).map(e => ({ nome: e.nome, piva: e.cf, casi: (e.casesRif || []).join(', '), multeAgcm: fmtEur(e.totSanzEur || 0), appaltiAnac: fmtEur(e.anacEur) })),
+        casiTrovati: casesHit.length,
+        topCasi: casesHit.slice(0, 10).map(c => ({ rif: c.rif, data: c.date || String(c.yr), area: c.area || 'Concorrenza', garaPa: Boolean(c.isProc), caso: (c.caso || '').slice(0, 110), sanzione: fmtEur(c.sanzEur || 0), imprese: (c.entities || []).slice(0, 4), url: c.url })),
+      };
+    }
+    if (kind === 'corte_conti') {
+      const cdc = (window.AGCM_CDC_DATA && window.AGCM_CDC_DATA.cdc) || { meta: {}, stats: {}, byTema: [], docs: [] };
+      const dList = (cdc.docs || []).filter(d => match(`${d.ch} ${d.sez} ${d.tema} ${d.esito} ${d.desc || ''} ${d.num || ''} ${d.yr}`));
+      return {
+        meta: cdc.meta || {},
+        statisticheArchivioUfficiale: cdc.stats || {},
+        perTema: (cdc.byTema || []).slice(0, 10),
+        trovatiInRam: dList.length,
+        notaArchivioCompleto: 'Per cercare in tutti i 1.533 atti indicizzati usa search_full_archives(archive="corte_conti", query=...).',
+        top: dList.slice(0, 12).map(d => ({ canale: d.ch, anno: d.yr, data: d.dt, sezione: d.sez, numero: d.num, tema: d.tema, esito: d.esito, estratto: (d.desc || d.dk || '').slice(0, 140) })),
+      };
+    }
+    if (kind === 'anac_delibere') {
+      const ad = window.ANAC_DELIBERE_DATA || { meta: {}, byCategory: [], items: [] };
+      const aList = (ad.items || []).filter(x => match(`${x.tit} ${x.cat} ${x.src} ${x.desc} ${(x.cigs || []).join(' ')}`));
+      return {
+        meta: ad.meta || {},
+        perCategoria: ad.byCategory || [],
+        trovatiInRam: aList.length,
+        notaArchivioCompleto: 'Per cercare in tutte le 1.566 delibere ufficiali ANAC usa search_full_archives(archive="anac_delibere", query=...).',
+        top: aList.slice(0, 12).map(x => ({ data: x.dt, categoria: x.cat, tipo: x.src, titolo: x.tit, cigs: x.cigs || [], estratto: (x.desc || '').slice(0, 140), url: x.url })),
+      };
     }
     if (kind === 'universita') {
       const u = window.UNIVERSITA_CONCORSI_DATA || { meta: {}, openBandi: [], tarRulings: [] };
@@ -598,15 +653,23 @@ REGOLE FERREE:
         }
       }
       const pList = (d.partySummary || d.byParty || []);
+      const pieMap = new Map((d.partyPies || []).map(x => [x.family, x]));
       return {
         meta: d.meta,
-        partiti: pList.slice(0, 13).map(p => ({
-          partito: p.family || p.party || p.fam,
-          totalePg: fmtEur(p.pgEur ?? p.totEur ?? p.eur ?? 0),
-          nDonatori: p.nDonors ?? p.cnt ?? 0,
-          matchAnac: p.nAnacMatched || 0,
-          appaltiAnac: fmtEur(p.anacEur || 0),
-        })),
+        partiti: pList.slice(0, 13).map(p => {
+          const fam = p.family || p.party || p.fam;
+          const pie = pieMap.get(fam) || {};
+          return {
+            partito: fam,
+            totalePg: fmtEur(p.pgEur ?? p.totEur ?? p.eur ?? 0),
+            totalePfAnonimo: pie.pfEur != null ? fmtEur(pie.pfEur) : 'n/d',
+            nDonazioniPfAnonime: pie.pfCnt || 0,
+            totale100PctPgPiuPf: pie.totAllEur != null ? fmtEur(pie.totAllEur) : fmtEur(p.pgEur ?? 0),
+            nDonatoriPg: p.nDonors ?? p.cnt ?? 0,
+            matchAnac: p.nAnacMatched || 0,
+            appaltiAnac: fmtEur(p.anacEur || 0),
+          };
+        }),
         topDonatori: list,
       };
     }
@@ -631,6 +694,8 @@ REGOLE FERREE:
       return {
         summary: T.summary,
         coverageNote: T.coverage_note,
+        abbonatiMultiAnno: (T.recurring || []).slice(0, 12).map(r => ({ beneficiario: r.ben, anni: r.years, totale: fmtEur(r.tot), c5x1000: r.z5 ? '€ 0' : (r.eur5 != null ? fmtEur(r.eur5) : 'n/d') })),
+        odgStorici2016_2025: T.historicalOdgs ? { totaleAccolti: T.historicalOdgs.total, perAnno: T.historicalOdgs.byYear, nota: 'Per cercare in tutti i 1.450 OdG storici 2016–2025 usa search_full_archives(archive="odg_storici", query=...).' } : null,
         trovati: list.length,
         totaleFiltrato: fmtEur(list.reduce((s, r) => s + (r.tot || 0), 0)),
         top: list.slice(0, 12).map(r => ({
@@ -962,10 +1027,28 @@ REGOLE FERREE:
     }
     if (!topic || topic === 'all' || topic === 'rna') {
       const adHoc = (rna.adHocNamed || []).filter(x => matchQ(`${x.ben} ${x.tit} ${x.auth}`) && matchReg(`${x.auth} ${x.tit}`)).slice(0, 8);
+      const ri = window.RNA_AIUTI_INDIV_DATA || null;
+      const riFirms = ri ? (ri.topFirms || []).filter(x => matchQ(`${x.ben} ${x.cf} ${x.topAuth || ''} ${x.topStrum || ''}`) && matchReg(x.reg || '')).slice(0, 8) : [];
+      const riGrants = ri ? (ri.topSingleGrants || []).filter(x => matchQ(`${x.ben} ${x.cf} ${x.tit} ${x.auth}`) && matchReg(x.reg || '')).slice(0, 6) : [];
       out.aiutiStatoRna = {
         meta: rna.meta || {},
+        aiutiIndividualiPgMeta: ri ? { periodo: ri.meta.period, aiutiPg: ri.meta.pgGrantsRetained, impresePgUniche: ri.meta.pgUniqueFirms, archivioRicercabileGzip: ri.meta.pgIndexedGzip, nominaleTotale: fmtEur(ri.meta.totalNominalEur), elementoAiutoTotale: fmtEur(ri.meta.totalAidElementEur), nota: 'Per cercare qualunque delle 345.332 imprese PG >=20k per P.IVA/nome usa search_full_archives(archive="rna_aiuti", query=...).' } : null,
+        topImpreseRna: riFirms.map(x => ({ impresa: x.ben, cf: x.cf, reg: x.reg, nAiuti: x.cnt, elementoAiuto: fmtEur(x.el), nominale: fmtEur(x.nom), concedente: x.topAuth, ultimo: x.lastDt })),
+        topSingoliAiuti: riGrants.map(x => ({ data: x.dt, impresa: x.ben, cf: x.cf, reg: x.reg, elementoAiuto: fmtEur(x.el), misura: (x.tit || '').slice(0, 80), concedente: x.auth })),
         topAdHoc: adHoc.map(x => ({ car: x.car, data: x.dt, autorita: x.auth, beneficiario: x.ben, titolo: (x.tit || '').slice(0, 90) })),
       };
+    }
+    if (!topic || topic === 'all' || topic === 'perlapa') {
+      const pl = window.PERLAPA_CONSULENZE_DATA || null;
+      if (pl) {
+        const plFirms = (pl.topFirms || []).filter(x => matchQ(`${x.nome} ${x.cf} ${x.topRag || ''}`)).slice(0, 8);
+        const plRows = (pl.topContracts || []).filter(x => matchQ(`${x.pa} ${x.nome} ${x.cf} ${x.rag || ''}`)).slice(0, 8);
+        out.consulenzePaPerlapa = {
+          meta: { incarichiPg: pl.meta.totalContracts, societaPgUniche: pl.meta.uniqueFirms, paCommittenti: pl.meta.uniquePAs, compensiTotali: fmtEur(pl.meta.totalEur), nota: 'Solo Persone Giuridiche (GDPR 0-PF). Per cercare tutti i 4.977 incarichi usa search_full_archives(archive="perlapa", query=...).' },
+          topSocieta: plFirms.map(x => ({ societa: x.nome, cf: x.cf, nIncarichi: x.cnt, nPa: x.nPa, compensi: fmtEur(x.eur), oggetto: (x.topRag || '').slice(0, 95) })),
+          topIncarichi: plRows.map(x => ({ anno: x.yr, pa: x.pa, societa: x.nome, cf: x.cf, compenso: fmtEur(x.eur), oggetto: (x.rag || '').slice(0, 95) })),
+        };
+      }
     }
     if (!topic || topic === 'all' || topic === 'cinquemille') {
       const bench = (c5.ldbBenchmark || []).concat(c5.regBenchmark || []).filter(x => matchQ(`${x.ben} ${x.nome5 || ''}`) && matchReg(x.reg || '')).slice(0, 8);
@@ -1056,15 +1139,42 @@ REGOLE FERREE:
         const r = await FA.searchTed(query, { limit: 15 });
         return { ok: true, archive: 'ted_all', indexedTotal: r.indexedTotal, trovati: r.total, totaleValore: fmtEur(r.totalEur), top: r.rows.slice(0, 12).map(t => ({ id: t.id, scadenza: t.deadDt, ente: t.buyer, citta: t.city, settore: t.sec, valore: fmtEur(t.eur), titolo: t.title })) };
       }
+      if (a === 'runts') {
+        const r = await FA.searchRunts(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'runts_175k', indexedTotal: r.indexedTotal, updated: r.updated, trovati: r.total, top: r.rows.map(e => ({ cf: e.cf, nome: e.nome, stato: e.canc ? `CANCELLATO (${e.canc})` : 'ISCRITTO', repertorio: e.rep, sezione: e.sez, dataIscrizione: e.dt, dataCancellazione: e.canc || null, comune: e.com, prov: e.pr, cinquePerMille: Boolean(e.c5) })) };
+      }
+      if (a === 'rna_aiuti') {
+        const r = await FA.searchRnaAiutiPg(query, { reg: region || '', limit: 15 });
+        return { ok: true, archive: 'rna_aiuti_pg_345k', indexedTotal: r.indexedTotal, totalPgUnique: r.totalPgUnique, trovati: r.total, top: r.rows.map(x => ({ cf: x.cf, nome: x.ben, reg: x.reg, nAiuti: x.cnt, elementoAiuto: fmtEur(x.el), nominale: fmtEur(x.nom), ultimo: x.lastDt, concedente: x.topAuth, strumento: x.topStrum, adHoc: x.adhoc })) };
+      }
+      if (a === 'corte_conti') {
+        const r = await FA.searchCorteConti(query, { limit: 15 });
+        return { ok: true, archive: 'corte_conti_all', indexedTotal: r.indexedTotal, totalArchive: r.totalArchive, trovati: r.total, top: r.rows.map(x => ({ canale: x.ch, anno: x.yr, data: x.dt, sezione: x.sez, numero: x.num, tema: x.tema, esito: x.esito, estratto: x.desc })) };
+      }
+      if (a === 'anac_delibere') {
+        const r = await FA.searchAnacDelibere(query, { limit: 15 });
+        return { ok: true, archive: 'anac_delibere_all', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ data: x.dt, categoria: x.cat, titolo: x.tit, cigs: x.cigs, estratto: x.desc, url: x.url })) };
+      }
+      if (a === 'perlapa') {
+        const r = await FA.searchPerlapa(query, { limit: 15 });
+        return { ok: true, archive: 'perlapa_pg_all', indexedTotal: r.indexedTotal, uniqueFirms: r.uniqueFirms, trovati: r.total, totaleCompensi: fmtEur(r.totalEur), top: r.rows.map(x => ({ anno: x.yr, pa: x.pa, cf: x.cf, societa: x.nome, compenso: fmtEur(x.eur), oggetto: x.rag, noConflitto: x.noConf })) };
+      }
+      if (a === 'odg_storici') {
+        const r = await FA.searchOdgStorici(query, { limit: 15 });
+        return { ok: true, archive: 'odg_storici_2016_2025', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ anno: x.yr, gov: x.gov, doc: x.doc, firmatario: x.firm, gruppo: x.grp, importoMax: x.maxEur ? fmtEur(x.maxEur) : '—', oggetto: x.obj, url: x.url })) };
+      }
       // 'all' or CF11 lookup across all full archives
       const c11 = String(query || '').match(/\b(\d{11})\b/);
       if (c11) return { ok: true, archive: 'all_by_cf', ...(await FA.queryCode11All(c11[1])) };
-      const [p, d, s] = await Promise.all([
+      const [p, d, s, ru, rna, pl] = await Promise.all([
         FA.searchPartecipate(query, { limit: 5 }).catch(() => null),
         FA.searchDonazioni(query, { limit: 5 }).catch(() => null),
         FA.searchSovvenzioni(query, { limit: 6 }).catch(() => null),
+        FA.searchRunts(query, { limit: 5 }).catch(() => null),
+        FA.searchRnaAiutiPg(query, { limit: 5 }).catch(() => null),
+        FA.searchPerlapa(query, { limit: 5 }).catch(() => null),
       ]);
-      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [] };
+      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [], runts: ru ? ru.rows : [], rnaAiuti: rna ? rna.rows : [], perlapa: pl ? pl.rows : [] };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -2008,18 +2118,18 @@ REGOLE FERREE:
     { name: 'search_platform', description: 'Cerca un Comune, Impresa (o P.IVA), Ente PA, Università, ASL, sentenza TAR, bando UE, donatore o stanziamento su tutte le banche dati ufficiali.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome, P.IVA, CF o parola chiave' } }, required: ['query'] } },
     { name: 'get_sanita_region', description: 'Estrae i dati reali di Sanità Regionale (NSG-LEA 2024, Mobilità, Gettonisti, Privato Accreditato, Malasanità, Debiti PCC e top ASL/Ospedali) per una Regione italiana.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Nome della Regione (es. LAZIO, LOMBARDIA, SICILIA)' } }, required: ['region'] } },
     { name: 'compare_sanita_regions', description: 'Confronta testa a testa due Regioni italiane su tutti gli indicatori sanitari NSG-LEA 2024 e SIOPE 2025.', parameters: { type: 'object', properties: { region_a: { type: 'string' }, region_b: { type: 'string' } }, required: ['region_a', 'region_b'] } },
-    { name: 'get_giustizia_bandi', description: 'Interroga sentenze TAR/CdS (kind="tar"), bandi aperti UE TED (kind="ted"), Antitrust AGCM (kind="agcm"), scioglimenti mafia Art. 143 (kind="mafia"), sanzioni/EDES OpenSanctions (kind="opensanctions"), o concorsi universitari MUR & sentenze TAR accademiche (kind="universita").', parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['tar', 'ted', 'agcm', 'mafia', 'opensanctions', 'universita'] }, query: { type: 'string' } }, required: ['kind'] } },
-    { name: 'get_politica_data', description: 'Interroga Leggi di Bilancio 2019–26 (topic="manovra"), Fondo Mancette / Tesoretto Parlamentare OdG Comma 772 L. 199/2025 e Comma 898 L. 207/2024 incrociati con 5×1000 (topic="tesoretto"), Donazioni Partiti PG & 2×1000 (topic="donazioni") o Lobbying Camera (topic="lobby").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['manovra', 'tesoretto', 'donazioni', 'lobby'] }, query: { type: 'string' } }, required: ['topic'] } },
+    { name: 'get_giustizia_bandi', description: 'Interroga sentenze TAR/CdS (kind="tar"), bandi aperti UE TED (kind="ted"), Antitrust & Consumatore AGCM 1.020 casi 2005–26 €6,75 Mld (kind="agcm"), Corte dei Conti 1.533 atti Controllo & Giurisdizione + statistiche ufficiali su 213.944 atti (kind="corte_conti"), Delibere Vigilanza & Sanzioni ANAC 1.566 atti (kind="anac_delibere"), scioglimenti mafia Art. 143 (kind="mafia"), sanzioni/EDES OpenSanctions (kind="opensanctions"), o concorsi universitari MUR & sentenze TAR accademiche (kind="universita").', parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['tar', 'ted', 'agcm', 'corte_conti', 'anac_delibere', 'mafia', 'opensanctions', 'universita'] }, query: { type: 'string' } }, required: ['kind'] } },
+    { name: 'get_politica_data', description: 'Interroga 12 Leggi di Bilancio 2016–27 su 6 governi Renzi→Meloni (11.285 commi, topic="manovra"), Fondo Mancette / Tesoretto Parlamentare (1.417 beneficiari · € 377,86M su 2025–27 + 24 Abbonati Multi-Anno + sommario 1.450 OdG Camera 2016–25, incrociati con 5×1000 e RUNTS 175k, topic="tesoretto"), Donazioni Partiti 100% (PG+PF anonimo aggregato) & 2×1000 (topic="donazioni") o Lobbying Camera (topic="lobby").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['manovra', 'tesoretto', 'donazioni', 'lobby'] }, query: { type: 'string' } }, required: ['topic'] } },
     { name: 'get_municipi_data', description: 'Interroga i 113.311 atti, appalti ANAC, concessioni e delibere dei singoli Municipi, Quartieri, Municipalità e Circoscrizioni delle 10 Città Metropolitane italiane (Roma 15 Municipi, Milano 9, Bologna 6, Napoli 10, Torino 8, Genova 9, Firenze 5, Bari 5, Palermo 8, Venezia 6).', parameters: { type: 'object', properties: { city: { type: 'string', description: 'Città metropolitana (es. Roma, Milano, Bologna, Napoli, Torino, Genova, Firenze, Bari, Palermo, Venezia). Vuoto per panoramica nazionale.' }, sub: { type: 'string', description: 'Singolo Municipio/Quartiere opzionale (es. Municipio I, Municipio X, Municipio 1, Quartiere Navile).' } } } },
     { name: 'get_partecipate_data', description: 'Interroga il censimento MEF TUSP di 7.979 società partecipate pubbliche: società in perdita per 4+ anni, gusci con 0 dipendenti o più amministratori che dipendenti, partecipate di un Comune/Regione e incroci con appalti ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome Comune, PA socia o società partecipata' }, region: { type: 'string', description: 'Regione opzionale' } } } },
     { name: 'get_pnrr_eu_data', description: 'Interroga cantieri PNRR/PNC, 334.301 subappalti ANAC, 1,39M progetti Fondi UE OpenCoesione (14–20 e 21–27), progetti bloccati e imprese con doppio flusso UE+ANAC.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome ente, impresa o tema opzionale' }, region: { type: 'string', description: 'Regione italiana opzionale' } } } },
     { name: 'get_concessioni_demanio_data', description: 'Interroga 84.000+ concessioni pubbliche e PPP (impianti sportivi, chioschi, parcheggi, energia, gare dirette/1-offerente), Demanio Marittimo (canoni/mq) e sussidi agricoli UE FEASR/PSR.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Ente, concessionario o parola chiave (es. sport, spiagge, chioschi)' }, region: { type: 'string', description: 'Regione italiana opzionale' }, kind: { type: 'string', enum: ['all', 'concessioni', 'demanio', 'feasr'] } } } },
-    { name: 'get_sovvenzioni_data', description: 'Interroga contributi regionali Art. 26–27 su 20/20 Regioni (parrocchie, sagre/Pro Loco, fondazioni/associazioni/coop), Aiuti di Stato RNA (MiMIT, 192 ad-hoc) e 80.610 enti del 5×1000 con Test di Sproporzione.', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['all', 'regionali', 'rna', 'cinquemille'] }, query: { type: 'string' }, region: { type: 'string' } } } },
+    { name: 'get_sovvenzioni_data', description: 'Interroga 93.572 contributi regionali Art. 26–27 su 20/20 Regioni (€14,94 Mld), Aiuti di Stato Individuali RNA MiMIT 2025–26 (345.332 imprese PG €167,94 Mld + 192 misure ad-hoc, topic="rna"), Consulenze Esterne PA PerlaPA solo PG (4.977 incarichi / 2.401 società €64,16 M, topic="perlapa") e 80.610 enti del 5×1000 con Test di Sproporzione (topic="cinquemille").', parameters: { type: 'object', properties: { topic: { type: 'string', enum: ['all', 'regionali', 'rna', 'perlapa', 'cinquemille'] }, query: { type: 'string' }, region: { type: 'string' } } } },
     { name: 'get_comune_benchmark', description: 'Restituisce i Gemelli Statistici (cluster omogenei per popolazione/territorio), i punteggi di qualità servizi SOSE e raccolta differenziata ISPRA, i redditi medi IRPEF e il ciclo elettorale di qualsiasi dei 7.896 Comuni italiani.', parameters: { type: 'object', properties: { comune: { type: 'string', description: 'Nome del Comune italiano (es. Bologna, Roma, Napoli, Trento)' } }, required: ['comune'] } },
     { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
     { name: 'search_5x1000_80k', description: 'Interroga l archivio INTEGRALE di TUTTI gli 80.610 enti italiani del 5×1000 (Agenzia delle Entrate AF 2023) per nome, Codice Fiscale 11 cifre, Comune o Regione — supera il limite dei Top 320 e trova anche piccole associazioni, ETS, APS, ODV, parrocchie e fondazioni locali.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome associazione/fondazione, CF 11 cifre o Comune (es. "Cuori Blu", "96038950018", "Beth El")' }, region: { type: 'string', description: 'Regione italiana opzionale (es. LAZIO, PIEMONTE, LOMBARDIA)' } }, required: ['query'] } },
     { name: 'search_tar_10k', description: 'Interroga l archivio INTEGRALE di TUTTE le 10.286 sentenze amministrative 2025–2026 su spesa pubblica da tutti i 31 TAR e Consiglio di Stato (OpenGA) per parola chiave, Comune, CIG, materia o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Parola chiave nell oggetto ricorso, Comune, CIG o tribunale (es. "interdittiva", "balneari", "payback", "Consip")' }, region: { type: 'string', description: 'Regione italiana o NAZIONALE (CDS) opzionale' } }, required: ['query'] } },
-    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli (oltre i Top N in RAM): tutte le 7.979 partecipate MEF TUSP (archive="partecipate"), tutti i 2.656+ donatori PG ai partiti (archive="donazioni"), tutti i 59.646 contributi PG delle 20 Regioni (archive="sovvenzioni"), tutti i 2.905 progetti UE bloccati (archive="eu_stalled"), tutti i bandi UE TED aperti (archive="ted") oppure tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
+    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli: RUNTS 175.130 ETS (archive="runts"), Aiuti di Stato Individuali RNA 2025–26 su 345.332 imprese PG / €167,94 Mld (archive="rna_aiuti"), Corte dei Conti 1.533 delibere Controllo & Giurisdizione (archive="corte_conti"), Delibere Vigilanza & Sanzioni ANAC 1.566 atti (archive="anac_delibere"), Consulenze Esterne PA PerlaPA solo PG 4.977 incarichi (archive="perlapa"), OdG Camera accolti 2016–2025 1.450 atti (archive="odg_storici"), 7.979 partecipate MEF (archive="partecipate"), 2.748 donatori PG (archive="donazioni"), 93.572 sovvenzioni 20 Regioni (archive="sovvenzioni"), 2.905 progetti UE bloccati (archive="eu_stalled"), bandi UE TED (archive="ted") o tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'runts', 'rna_aiuti', 'corte_conti', 'anac_delibere', 'perlapa', 'odg_storici', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
     { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
     { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
@@ -3065,14 +3175,14 @@ REGOLE FERREE:
       };
     }
 
-    // C1b0. Fondo Mancette / Tesoretto Parlamentare (Decreti DAIT c.772 L.199/2025 & c.898 L.207/2024)
-    if (/\b(tesoretto|fondo\s+mancett|comma\s*772|comma\s*898|\bc\.?\s*772\b|\bc\.?\s*898\b|\bodg\b|ordini?\s+del\s+giorno)\b/.test(low) || (/\bmancett[ae]\b/.test(low) && /\b(772|898|fondo|dait|5x1000|zero|associazion|fondazion|parrocchi|ets)\b/.test(low))) {
+    // C1b0. Fondo Mancette / Tesoretto Parlamentare (8 OdG Camera 2027 + 4 OdG Senato 2026 + DAIT 2025–26 × RUNTS 175k)
+    if (/\b(tesoretto|fondo\s+mancett|comma\s*772|comma\s*898|\bc\.?\s*772\b|\bc\.?\s*898\b|\bodg\b|ordini?\s+del\s+giorno)\b/.test(low) || (/\bmancett[ae]\b/.test(low) && /\b(772|898|fondo|dait|5x1000|zero|associazion|fondazion|parrocchi|ets|runts)\b/.test(low))) {
       const td = call('get_politica_data', { topic: 'tesoretto', query: raw });
       const sm = td.summary || {};
       const lines = [
-        `**Fondo Mancette / Tesoretto Parlamentare (Decreti DAIT · L. 199/2025 c.772 & L. 207/2024 c.898):**`,
-        `- **Beneficiari ufficiali indicizzati (DAIT Interno):** **${fmtInt(sm.total_rows || 0)}** per **${fmtEur(sm.total_eur || 0)}** (pari al **52,1%** del fondo nazionale c. 772 da € 136,45M ripartito via OdG Senato \`G/1689/137-140/5\`)`,
-        `- **Incrocio automatico con tutti gli 80.610 enti del 5×1000 AdE:** **${fmtInt(sm.zero_5x1000_count || 0)} enti privati/ETS/fondazioni/parrocchie** (**${fmtEur(sm.zero_5x1000_eur || 0)}**) hanno **€ 0 nel 5×1000**; **${fmtInt(sm.high_ratio_5x_count || 0)} enti** superano un rapporto di **5×** tra contributo e 5×1000.`,
+        `**Fondo Mancette / Tesoretto Parlamentare (Manovre 2025, 2026 & 2027 — OdG Camera, OdG Senato & DAIT):**`,
+        `- **Beneficiari ufficiali indicizzati:** **${fmtInt(sm.total_rows || 0)}** per **${fmtEur(sm.total_eur || 0)}** (tutti gli 8 OdG Camera Manovra 2027 \`A.C. 3174-bis-AR\` + i 4 OdG Senato Manovra 2026 \`G/1689/137–140/5\` = **96,3%** del fondo c. 772 su tutti i Ministeri + DAIT 2025–26)`,
+        `- **Incrocio automatico con 5×1000 (80.610 enti) & RUNTS (175.130 ETS):** **${fmtInt(sm.zero_5x1000_count || 0)} enti privati** (**${fmtEur(sm.zero_5x1000_eur || 0)}**) hanno **€ 0 nel 5×1000**; **${fmtInt(sm.high_ratio_5x_count || 0)} enti** superano **5×**; **${fmtInt(sm.runts_matched_count || 0)}** presenti nel RUNTS (**${fmtInt(sm.runts_neo_count || 0)} Neo-ETS 2025–26**, **${fmtInt(sm.runts_canc_count || 0)} Cancellati RUNTS**).`,
       ];
       if (td.top && td.top.length) {
         lines.push(`\n**Principali beneficiari rilevati (${td.trovati} corrispondenze · ${td.totaleFiltrato}):**`);
@@ -3080,23 +3190,22 @@ REGOLE FERREE:
           lines.push(`- **${r.beneficiario}** (${r.categoria}${r.cfs.length ? ` · CF \`${r.cfs[0]}\`` : ''}): **${r.totale}** · 5×1000: ${r.cinquePerMille} · _${r.finalita.slice(0, 80)}_`);
         });
       }
-      lines.push(`\n*Perimetro:* le quote residue del Comma 772 gestite da altri Ministeri (**MUR Università/Ricerca, MiC Cultura, MIT, Sport, Lavoro**) sono pubblicate separatamente dai rispettivi dicasteri e acquisibili via Istanza FOIA PEC.`);
       if (wantsReport && td.top && td.top.length) {
         if (!window.OSS_REPORTS_API.getActive()) {
-          call('report_create', { title: 'Dossier Tesoretto & Fondo Mancette Parlamentari (c. 772 L. 199/2025)', subtitle: 'Decreti attuativi DAIT Interno incrociati con gli 80.610 enti del 5×1000 AdE', summary: `Analisi su ${fmtInt(sm.total_rows || 0)} beneficiari ufficiali DAIT per ${fmtEur(sm.total_eur || 0)}, con incrocio integrale sul 5×1000 Agenzia delle Entrate (${fmtInt(sm.zero_5x1000_count || 0)} enti privati con € 0 nel 5×1000 per ${fmtEur(sm.zero_5x1000_eur || 0)}).` });
+          call('report_create', { title: 'Dossier Tesoretto & Fondo Mancette Parlamentari (Manovre 2025–2027)', subtitle: '8 OdG Camera 2027 + 4 OdG Senato 2026 + Decreti DAIT × 5×1000 (80.610 enti) × RUNTS (175.130 ETS)', summary: `Analisi su ${fmtInt(sm.total_rows || 0)} beneficiari ufficiali per ${fmtEur(sm.total_eur || 0)}, con incrocio integrale sul 5×1000 Agenzia delle Entrate (${fmtInt(sm.zero_5x1000_count || 0)} enti privati con € 0 nel 5×1000 per ${fmtEur(sm.zero_5x1000_eur || 0)}) e sul Registro Ufficiale RUNTS (${fmtInt(sm.runts_neo_count || 0)} Neo-ETS 2025–26, ${fmtInt(sm.runts_canc_count || 0)} Cancellati).` });
         }
         call('report_add_section', {
           title: `Beneficiari Fondo Tesoretto / OdG (${td.trovati} risultati · ${td.totaleFiltrato})`,
-          badge: 'L. 199/2025 c.772 · DAIT × 5×1000',
+          badge: 'OdG Camera 2027 + Senato 2026 + DAIT × RUNTS',
           kpis: [
-            { label: 'Beneficiari DAIT', value: fmtInt(sm.total_rows || 0) },
-            { label: 'Totale DAIT', value: fmtEur(sm.total_eur || 0) },
+            { label: 'Beneficiari OdG/DAIT', value: fmtInt(sm.total_rows || 0) },
+            { label: 'Totale Assegnato', value: fmtEur(sm.total_eur || 0) },
             { label: 'Privati € 0 nel 5×1000', value: `${fmtInt(sm.zero_5x1000_count || 0)} (${fmtEur(sm.zero_5x1000_eur || 0)})` },
           ],
           headers: ['Beneficiario', 'Categoria', 'CF/P.IVA', 'Contributo', '5×1000 AdE', 'Finalità'],
           rows: td.top.map(r => [r.beneficiario, r.categoria, r.cfs.join(', ') || '—', r.totale, r.cinquePerMille, r.finalita]),
           note: td.coverageNote || '',
-          source: 'Ministero dell\'Interno DAIT (DM 21/07/2026 All. 1–2, DM 08/10/2025 All. A) × Agenzia Entrate 5×1000',
+          source: 'Camera A.C. 3174-bis-AR (8 OdG 2027) · Senato G/1689/137–140/5 (2026) · DAIT Interno × AdE 5×1000 × RUNTS 175k',
         });
       }
       return {
@@ -3104,8 +3213,8 @@ REGOLE FERREE:
         tools: toolsUsed,
         actions: [
           !wantsReport ? { label: '✦ Crea Report Tesoretto c.772', prompt: 'Crea un report sul fondo mancette comma 772' } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
-          { label: 'Filtra solo € 0 nel 5×1000 (62)', prompt: 'Mostrami gli enti del tesoretto comma 772 con zero 5x1000' },
-          { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+          { label: 'Filtra solo € 0 nel 5×1000 (305)', prompt: 'Mostrami gli enti del tesoretto odg con zero 5x1000' },
+          { label: 'Apri Tabella Tesoretto & OdG (1.162) →', nav: { target: 'tesoretto' } },
         ],
       };
     }
@@ -3301,6 +3410,38 @@ REGOLE FERREE:
           { label: 'Apri Concessioni & PPP →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'concessioni' }) },
         ],
       };
+    }
+
+    // C1h-bis. Consulenze Esterne PA (PerlaPA solo PG), Corte dei Conti & Delibere Vigilanza/Sanzioni ANAC
+    if (/\b(perlapa|consulenz[ae]|incarichi\s+estern)\b/.test(low)) {
+      const sv = call('get_sovvenzioni_data', { topic: 'perlapa', query: '', region: '' });
+      const pl = sv && sv.consulenzePaPerlapa;
+      if (pl && pl.meta) {
+        const lines = [
+          `**Consulenze & Incarichi Esterni PA (PerlaPA — Dipartimento Funzione Pubblica, solo PG GDPR 0-PF):**`,
+          `- **Archivio indicizzato (2018–2026):** **${fmtInt(pl.meta.incarichiPg)} incarichi** a **${fmtInt(pl.meta.societaPgUniche)} società/enti PG** da **${fmtInt(pl.meta.paCommittenti)} PA** per **${pl.meta.compensiTotali}**.`,
+          ...(pl.topSocieta || []).slice(0, 6).map(x => `- **${x.societa}** (\`P.IVA ${x.cf}\`): **${x.compensi}** (${x.nIncarichi} incarichi da ${x.nPa} PA)`),
+        ];
+        return { text: lines.join('\n'), tools: toolsUsed, actions: [{ label: 'Apri Consulenze PA PerlaPA →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'politica', ptab: 'rna' }) }] };
+      }
+    }
+    if (/\b(corte\s+dei\s+conti|danno\s+erariale|sezione\s+controllo)\b/.test(low)) {
+      const cc = call('get_giustizia_bandi', { kind: 'corte_conti', query: regs[0] || '' });
+      const lines = [
+        `**Corte dei Conti — Controllo & Giurisdizione${regs[0] ? ` (${regs[0]})` : ''}:**`,
+        `- **Atti reali indicizzati (GDPR 0-PF):** **${fmtInt((cc.meta && cc.meta.totalDocs) || 1533)}** (su **${fmtInt((cc.meta && cc.meta.totalArchiveDocs) || 213944)}** atti pubblici totali su \`banchedati.corteconti.it\`).`,
+        ...(cc.top || []).slice(0, 6).map(d => `- **[${d.canale} · ${d.dt || d.yr}]** **${d.sezione}** (n. ${d.numero}) — *${d.tema}* (${d.esito}): ${d.estratto}`),
+      ];
+      return { text: lines.join('\n'), tools: toolsUsed, actions: [{ label: 'Apri Corte dei Conti →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'politica', ptab: 'agcm' }) }] };
+    }
+    if (/\b(deliber[ae]\s+anac|sanzion[ei]\s+anac|vigilanza\s+anac|provvediment[oi]\s+d\s*ordine)\b/.test(low)) {
+      const ad = call('get_giustizia_bandi', { kind: 'anac_delibere', query: '' });
+      const lines = [
+        `**Delibere Ufficiali di Vigilanza & Sanzioni ANAC:**`,
+        `- **Totale indicizzati:** **${fmtInt((ad.meta && ad.meta.totalIndexed) || 1566)} provvedimenti** (**${fmtInt((ad.meta && ad.meta.sanzioniOrdiniCnt) || 223)}** sanzioni/ordini · **${fmtInt((ad.meta && ad.meta.conflittiCnt) || 183)}** conflitti/inconferibilità).`,
+        ...(ad.top || []).slice(0, 6).map(x => `- **[${x.categoria} · ${x.data}]** **${x.titolo}**: ${x.estratto}`),
+      ];
+      return { text: lines.join('\n'), tools: toolsUsed, actions: [{ label: 'Apri Delibere & Sanzioni ANAC →', fn: () => window.OSS_SHELL?.navigateTo({ tab: 'appalti', sv: 'politica', ptab: 'agcm' }) }] };
     }
 
     // C1h. Sovvenzioni 20 Regioni (Parrocchie, Sagre, Associazioni), RNA Aiuti di Stato & 5x1000 (inclusa ricerca integrale 80.610 enti!)
@@ -3698,11 +3839,11 @@ REGOLE FERREE:
           let fullByCf = null;
           if (window.FULL_ARCHIVES && typeof window.FULL_ARCHIVES.queryCode11All === 'function') {
             try {
-              setBusyStatus(`Verifico ${pv.code} su TUTTI gli archivi integrali (80k 5×1000 · 60k Regioni · 8k Partecipate · 3k Partiti)…`);
+              setBusyStatus(`Verifico ${pv.code} su TUTTI gli archivi integrali (175k RUNTS · 345k RNA PG · 93k Regioni · 80k 5×1000 · PerlaPA · Partecipate · Partiti)…`);
               const tAll = new Promise(r => setTimeout(() => r(null), 5000));
               fullByCf = await Promise.race([window.FULL_ARCHIVES.queryCode11All(pv.code), tAll]);
               if (fullByCf && fullByCf.cinquePerMille) { live5x = [fullByCf.cinquePerMille]; toolsUsed.push(`search_5x1000_80k(${pv.code})`); }
-              if (fullByCf && (fullByCf.partecipata || fullByCf.donazione || fullByCf.sovvenzioni)) toolsUsed.push(`search_full_archives(all, ${pv.code})`);
+              if (fullByCf && (fullByCf.runts || fullByCf.rnaAiuti || fullByCf.perlapa || fullByCf.partecipata || fullByCf.donazione || fullByCf.sovvenzioni)) toolsUsed.push(`search_full_archives(all, ${pv.code})`);
             } catch (_) {}
           } else if (window.CINQUEMILLE_SEARCH && typeof window.CINQUEMILLE_SEARCH.queryByCf === 'function') {
             try {
@@ -3714,17 +3855,29 @@ REGOLE FERREE:
           }
 
           const extraLines = [];
+          if (fullByCf && fullByCf.runts) {
+            const fr = fullByCf.runts;
+            extraLines.push(`\n- **✅ Trovato nel Registro Ufficiale RUNTS (175.130 ETS):** **${fr.nome}** (${fr.com || ''}, ${fr.pr || ''}) — **${fr.canc ? `CANCELLATO (${fr.canc})` : 'ISCRITTO'}** · Repertorio \`#${fr.rep}\` dal **${fr.dt || '—'}** (${fr.sez || 'ETS'})`);
+          }
+          if (fullByCf && fullByCf.rnaAiuti) {
+            const ra = fullByCf.rnaAiuti;
+            extraLines.push(`\n- **✅ Trovato negli Aiuti di Stato Individuali RNA MiMIT (345.332 PG, 2025–2026):** **${ra.ben}** (${ra.reg}) — **${fmtInt(ra.cnt)} aiuti** per **${fmtEur(ra.el)}** elemento aiuto (**${fmtEur(ra.nom)}** nominale · ultimo: ${ra.lastDt} · concedente: ${ra.topAuth})`);
+          }
+          if (fullByCf && fullByCf.perlapa) {
+            const pp = fullByCf.perlapa;
+            extraLines.push(`\n- **✅ Trovato nelle Consulenze Esterne PA PerlaPA (4.977 incarichi PG):** **${fmtInt(pp.total)} incarichi** per **${fmtEur(pp.totalEur)}** (es. ${pp.rows[0].pa} ${pp.rows[0].yr}: ${fmtEur(pp.rows[0].eur)})`);
+          }
           if (fullByCf && fullByCf.partecipata) {
             const fp = fullByCf.partecipata;
             extraLines.push(`\n- **✅ Trovato nelle 7.979 Società Partecipate MEF TUSP:** **${fp.nome}** (${fp.reg}) — Socio principale: **${fp.topS || 'PA'}** (${fp.soci} soci · ${fp.add ?? '—'} dip. / ${fp.amm ?? '—'} amm.${fp.lYrs ? ` · ${fp.lYrs} anni perdita` : ''}${fp.anacEur ? ` · ANAC: ${fmtEur(fp.anacEur)}` : ''})`);
           }
           if (fullByCf && fullByCf.donazione) {
             const fd = fullByCf.donazione;
-            extraLines.push(`\n- **✅ Trovato nei 2.656+ Finanziatori PG ai Partiti (L. 3/2019):** **${fd.nome}** — **${fmtEur(fd.donEur)}** a **${fd.families}** (${fd.years})${fd.anacEur ? ` · Appalti ANAC: ${fmtEur(fd.anacEur)}` : ''}`);
+            extraLines.push(`\n- **✅ Trovato nei 2.748 Finanziatori PG ai Partiti (L. 3/2019):** **${fd.nome}** — **${fmtEur(fd.donEur)}** a **${fd.families}** (${fd.years})${fd.anacEur ? ` · Appalti ANAC: ${fmtEur(fd.anacEur)}` : ''}`);
           }
           if (fullByCf && fullByCf.sovvenzioni) {
             const fs = fullByCf.sovvenzioni;
-            extraLines.push(`\n- **✅ Trovato nei 59.646 Contributi Regionali Art. 26–27:** **${fmtInt(fs.total)} atti** per **${fmtEur(fs.totalEur)}** (es. ${fs.rows[0].reg} ${fs.rows[0].yr}: ${fs.rows[0].ben} · ${fmtEur(fs.rows[0].eur)})`);
+            extraLines.push(`\n- **✅ Trovato nei 93.572 Contributi Regionali Art. 26–27 (20/20 Regioni):** **${fmtInt(fs.total)} atti** per **${fmtEur(fs.totalEur)}** (es. ${fs.rows[0].reg} ${fs.rows[0].yr}: ${fs.rows[0].ben} · ${fmtEur(fs.rows[0].eur)})`);
           }
           if (live5x && live5x.length) {
             const e5 = live5x[0];
@@ -3742,14 +3895,14 @@ REGOLE FERREE:
               `- **Validità matematica (Luhn):** ✅ **VALIDO** (cifra di controllo \`${pv.checkDigit}\` verificata)\n` +
               `- **Tipologia & Ufficio:** **${pv.tipo}** · Ufficio/Provincia \`${pv.officeCode}\` = **${pv.provincia}**\n` +
               `- **Profilo serie:** ${pv.nota}` +
-              (extraLines.length ? '\n' + extraLines.join('\n') : `\n\n**Esito incrocio integrale (incl. SQLite 6M CIG \`${liveShard.toUpperCase()}\` e 80.610 enti 5×1000):** 0 contratti pubblici 2017–2026 come impresa vincitrice, 0 riscontri nel 5×1000 2023 e 0 riscontri nella quota **DAIT Interno** del Fondo Mancette/Tesoretto (374 beneficiari, € 72,11M).`) +
-              `\n\n**Perché può mancare anche se ha preso un contributo dalla Manovra 2026 (L. 199/2025 c. 772)?**\n` +
+              (extraLines.length ? '\n' + extraLines.join('\n') : `\n\n**Esito incrocio integrale (incl. SQLite 6M CIG \`${liveShard.toUpperCase()}\`, 80.610 enti 5×1000 e 1.162 beneficiari Tesoretto & OdG 2025–2027):** 0 contratti pubblici 2017–2026 come impresa vincitrice, 0 riscontri nel 5×1000 2023 e 0 riscontri negli OdG Camera 2027 e decreti DAIT 2025–2026.`) +
+              `\n\n**Perché può mancare anche se è una P.IVA valida?**\n` +
               `1. Se è un ente di **costituzione recente** (serie progressiva alta), non compare ancora negli archivi storici 5×1000 2023 né nello storico appalti ANAC.\n` +
-              `2. Il Fondo Mancette Comma 772 (€ 136,45M via OdG Senato \`G/1689/137-140/5\`) è ripartito fra più Ministeri: qui è indicizzata al 100% la quota open-access **DAIT Interno** (€ 71,15M = 52,1%), mentre le quote **MUR (Università/Ricerca), MiC (Cultura), MIT, Sport e Lavoro** sono pubblicate nei rispettivi decreti ministeriali.\n` +
-              `3. Puoi verificarlo nei **6M CIG ANAC**, consultare la tabella **Tesoretto & OdG (374)** o generare una **Istanza FOIA PEC** al Ministero competente (MEF / MUR / MiC).`,
+              `2. Per la Manovra 2026 (L. 199/2025 c. 772) le quote gestite da altri Ministeri (MUR, MiC, MIT, Sport, Lavoro) sono pubblicate nei rispettivi decreti ministeriali.\n` +
+              `3. Puoi verificarlo nei **6M CIG ANAC**, consultare la tabella **Tesoretto & OdG (1.162)** o generare una **Istanza FOIA PEC** al Ministero competente.`,
             tools: toolsUsed,
             actions: [
-              { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+              { label: 'Apri Tabella Tesoretto & OdG (1.162) →', nav: { target: 'tesoretto' } },
               { label: 'Prepara Istanza FOIA al Ministero (MUR/MEF)', prompt: `Prepara istanza FOIA per il Ministero dell'Università e della Ricerca sui decreti attuativi comma 772 L. 199/2025 per CF ${pv.code}` },
               { label: `Cerca ${pv.code} nei 6M CIG ANAC →`, nav: { target: 'aleph', query: pv.code } },
             ],
@@ -3759,7 +3912,7 @@ REGOLE FERREE:
           text: `**Verifica deterministica codice \`${pv.code}\`:** ⚠️ **NON VALIDO**\n- ${pv.nota}\n\nVerifica eventuali errori di trascrizione (cifra di controllo attesa: \`${pv.expectedCheckDigit}\`) oppure cerca per **denominazione sociale** dell'ente/impresa.`,
           tools: toolsUsed,
           actions: [
-            { label: 'Apri Tabella Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+            { label: 'Apri Tabella Tesoretto & OdG (1.162) →', nav: { target: 'tesoretto' } },
             { label: 'Cerca nei 6M CIG ANAC →', nav: { target: 'aleph', query: targetQ } },
           ],
         };
@@ -3787,7 +3940,7 @@ REGOLE FERREE:
         text: `Non ho trovato corrispondenze dirette per **"${targetQ}"** nelle banche dati istantanee.\n\nPuoi provare con:\n- un nome di **Regione** (es. *"Crea un report su Sanità Lazio"*)\n- un **Comune**, **Università**, **Impresa** o **P.IVA** (es. *"Dossier su EY Advisory"*, *"Università di Trento"*, *"Roma"*)\n- il **Fondo Mancette / Tesoretto** (es. *"Chi ha preso soldi dal fondo mancette comma 772?"*)\n- oppure attivare **Gemini 3.5 Flash-Lite (BYOK)** o **Ollama locale** dal tasto \`⚙ Motore AI\` in alto per ragionamento libero multi-step!`,
         tools: toolsUsed,
         actions: [
-          { label: 'Apri Tesoretto & OdG (374) →', nav: { target: 'tesoretto' } },
+          { label: 'Apri Tesoretto & OdG (1.162) →', nav: { target: 'tesoretto' } },
           { label: 'Cerca nei 6M CIG ANAC →', nav: { target: 'aleph', query: targetQ } },
           { label: 'Prova: Fondo Mancette Comma 772', prompt: 'Chi ha preso soldi dal fondo mancette comma 772?' },
         ],

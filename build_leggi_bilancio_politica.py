@@ -45,14 +45,18 @@ OUT_JS = os.path.join(APP_DIR, "leggi_bilancio_politica.js")
 CF16_RE = re.compile(r"\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b")
 
 BUDGET_LAWS = [
-    (2019, "L. 145/2018", "Conte I",  "urn:nir:stato:legge:2018-12-30;145"),
-    (2020, "L. 160/2019", "Conte II", "urn:nir:stato:legge:2019-12-27;160"),
-    (2021, "L. 178/2020", "Conte II", "urn:nir:stato:legge:2020-12-30;178"),
-    (2022, "L. 234/2021", "Draghi",   "urn:nir:stato:legge:2021-12-30;234"),
-    (2023, "L. 197/2022", "Meloni",   "urn:nir:stato:legge:2022-12-29;197"),
-    (2024, "L. 213/2023", "Meloni",   "urn:nir:stato:legge:2023-12-30;213"),
-    (2025, "L. 207/2024", "Meloni",   "urn:nir:stato:legge:2024-12-30;207"),
-    (2026, "L. 199/2025", "Meloni",   "urn:nir:stato:legge:2025-12-30;199"),
+    (2016, "L. 208/2015", "Renzi",     "urn:nir:stato:legge:2015-12-28;208"),
+    (2017, "L. 232/2016", "Gentiloni", "urn:nir:stato:legge:2016-12-11;232"),
+    (2018, "L. 205/2017", "Gentiloni", "urn:nir:stato:legge:2017-12-27;205"),
+    (2019, "L. 145/2018", "Conte I",   "urn:nir:stato:legge:2018-12-30;145"),
+    (2020, "L. 160/2019", "Conte II",  "urn:nir:stato:legge:2019-12-27;160"),
+    (2021, "L. 178/2020", "Conte II",  "urn:nir:stato:legge:2020-12-30;178"),
+    (2022, "L. 234/2021", "Draghi",    "urn:nir:stato:legge:2021-12-30;234"),
+    (2023, "L. 197/2022", "Meloni",    "urn:nir:stato:legge:2022-12-29;197"),
+    (2024, "L. 213/2023", "Meloni",    "urn:nir:stato:legge:2023-12-30;213"),
+    (2025, "L. 207/2024", "Meloni",    "urn:nir:stato:legge:2024-12-30;207"),
+    (2026, "L. 199/2025", "Meloni",    "urn:nir:stato:legge:2025-12-30;199"),
+    (2027, "A.S. 2132 (Manovra 2027)", "Meloni", "https://www.senato.it/show-doc?leg=19&tipodoc=DDLMESS&id=1536202&idoggetto=0&part=ddlmess_ddlmess1"),
 ]
 
 REGIONS = [
@@ -398,12 +402,55 @@ def detect_region(ben_type, ben_name, body, comuni_by_norm, prov_to_reg):
     return "", com_cf, com_nome
 
 
+def extract_commas_from_akn_xml(xml_txt):
+    """Extract (comma_num, body) from Normattiva Akoma Ntoso XML (used for 2016–2018 full Budget Laws)."""
+    import xml.etree.ElementTree as ET
+    out = []
+    try:
+        root = ET.fromstring(xml_txt)
+    except Exception:
+        return out
+    def sn(t):
+        i = t.rfind("}")
+        return t[i + 1:] if i >= 0 else t
+    # Find Art. 1 (first <article> with num '1' or eId 'art_1')
+    art1 = None
+    for el in root.iter():
+        if sn(el.tag) == "article":
+            eid = (el.attrib.get("eId") or "").lower()
+            if eid in ("art_1", "art1") or art1 is None:
+                art1 = el
+                if eid in ("art_1", "art1"):
+                    break
+    target = art1 if art1 is not None else root
+    for par in target.iter():
+        if sn(par.tag) != "paragraph":
+            continue
+        cnum = 0
+        for ch in par:
+            if sn(ch.tag) == "num":
+                m = re.search(r"(\d+)", ch.text or "")
+                if m:
+                    cnum = int(m.group(1))
+                break
+        if cnum <= 0:
+            continue
+        body = " ".join("".join(par.itertext()).split())
+        body = re.sub(r"^\d+\.\s*", "", body)
+        out.append((cnum, body))
+    return out
+
+
 def parse_budget_law_file(yr, law, gov, urn, comuni_by_norm, prov_to_reg):
+    xml_path = os.path.join(RAW_LDB_DIR, f"ldb_{yr}.xml")
     path = os.path.join(RAW_LDB_DIR, f"ldb_{yr}.html")
-    if not os.path.exists(path):
+    if os.path.exists(xml_path) and os.path.getsize(xml_path) > 50000:
+        commas = extract_commas_from_akn_xml(open(xml_path, encoding="utf-8", errors="ignore").read())
+    elif os.path.exists(path):
+        html = open(path, encoding="utf-8").read()
+        commas = extract_commas_from_akn(html)
+    else:
         return [], 0
-    html = open(path, encoding="utf-8").read()
-    commas = extract_commas_from_akn(html)
     items = []
     seen_comma = set()
     for cnum, body in commas:
@@ -488,7 +535,7 @@ def parse_budget_law_file(yr, law, gov, urn, comuni_by_norm, prov_to_reg):
             "full": clean_full[:2400],
             "tranches": tranches,
             "refs": refs,
-            "url": f"https://www.normattiva.it/uri-res/N2Ls?{urn}~art1-com{cnum}",
+            "url": urn if urn.startswith("http") else f"https://www.normattiva.it/uri-res/N2Ls?{urn}~art1-com{cnum}",
         })
     return items, len(commas)
 
@@ -884,14 +931,14 @@ def main():
     print(f"    Δ totE/ab : diff={align_all15k['tests']['didTotE']['diff']} EUR/ab, t={align_all15k['tests']['didTotE']['t']}, p={align_all15k['tests']['didTotE']['p']}")
 
     # 3. Regional per-capita Budget Law distribution by Government
-    print("[3/4] Computing regional distribution by Government (Conte I / Conte II / Draghi / Meloni)...")
-    reg_gov = defaultdict(lambda: {"reg": "", "tot": 0.0, "cnt": 0, "microCnt": 0, "Conte I": 0.0, "Conte II": 0.0, "Draghi": 0.0, "Meloni": 0.0})
+    print("[3/4] Computing regional distribution by Government (Renzi / Gentiloni / Conte I / Conte II / Draghi / Meloni)...")
+    reg_gov = defaultdict(lambda: {"reg": "", "tot": 0.0, "cnt": 0, "microCnt": 0, "Renzi": 0.0, "Gentiloni": 0.0, "Conte I": 0.0, "Conte II": 0.0, "Draghi": 0.0, "Meloni": 0.0})
     for x in all_allocs:
         rg = x["reg"] or "NAZIONALE"
         d = reg_gov[rg]
         d["reg"] = rg; d["tot"] += x["eur"]; d["cnt"] += 1
         if x["micro"]: d["microCnt"] += 1
-        d[x["gov"]] += x["eur"]
+        d[x["gov"]] = d.get(x["gov"], 0.0) + x["eur"]
 
     by_region = []
     for rg, d in reg_gov.items():
@@ -901,6 +948,7 @@ def main():
         by_region.append({
             "reg": rg, "cnt": d["cnt"], "microCnt": d["microCnt"],
             "tot": round(d["tot"], 0), "eurPc": round(d["tot"] / (pop_m * 1e6), 1),
+            "renzi": round(d["Renzi"], 0), "gentiloni": round(d["Gentiloni"], 0),
             "conte1": round(d["Conte I"], 0), "conte2": round(d["Conte II"], 0),
             "draghi": round(d["Draghi"], 0), "meloni": round(d["Meloni"], 0),
         })
@@ -951,7 +999,7 @@ def main():
             "generated": time.strftime("%Y-%m-%d %H:%M"),
             "lawsCount": len(BUDGET_LAWS),
             "commasScanned": tot_commas,
-            "yearsSpan": "2019–2026",
+            "yearsSpan": "2016–2027",
             "totalNamedAllocs": len(all_allocs),
             "totalMicroAllocs": sum(1 for x in all_allocs if x["micro"]),
             "totalNamedEur": round(sum(x["eur"] for x in all_allocs), 0),
