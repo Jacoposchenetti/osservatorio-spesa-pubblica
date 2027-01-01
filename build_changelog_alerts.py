@@ -73,6 +73,8 @@ def main():
     beni = load_js_obj("beni_confiscati.js") or {}
     eu_fts = load_js_obj("eu_fts.js") or {}
     perlapa = load_js_obj("perlapa_consulenze.js") or {}
+    eu_lobby = load_js_obj("eu_lobby.js") or {}
+    bdi = load_js_obj("bancaditalia_sanzioni.js") or {}
 
     bdap_online = check_openbdap_online()
 
@@ -315,6 +317,27 @@ def main():
             "tags": ["inpa", "concorso", (c.get("ente") or "").lower(), (c.get("reg") or "").lower()],
         })
 
+    # 12. Banca d'Italia — Provvedimenti Sanzionatori Vigilanza & AML (Solo PG, 2025-2026)
+    for b in (bdi.get("items") or []):
+        if int(b.get("yr") or 0) < 2025:
+            continue
+        if len([e for e in events if e["src"] == "Banca d'Italia Sanzioni"]) >= 20:
+            break
+        events.append({
+            "id": f"bdi_{b.get('yr', '')}_{b.get('num', '')}_{(b.get('ente') or '')[:16]}",
+            "dt": b.get("dt") or f"{b.get('yr', 2026)}-01-01",
+            "yr": int(b.get("yr") or 2026),
+            "src": "Banca d'Italia Sanzioni",
+            "sev": "high" if b.get("isAml") else "med",
+            "ptab": "agcm",
+            "q": (b.get("ente") or "")[:28],
+            "reg": "NAZIONALE",
+            "title": f"Banca d'Italia ({'AML' if b.get('isAml') else 'Vigilanza'}) — {(b.get('ente') or '')[:60]}",
+            "detail": f"{b.get('cat', '')} · {(b.get('tit') or '')[:120]}",
+            "url": b.get("url", "https://www.bancaditalia.it/compiti/vigilanza/provvedimenti-sanzionatori/index.html"),
+            "tags": ["banca d'italia", "aml" if b.get("isAml") else "vigilanza", (b.get("ente") or "").lower()],
+        })
+
     # Normalize dates & sort newest first
     def norm_dt(d):
         s = str(d or "")
@@ -343,6 +366,8 @@ def main():
         "tedOpenEu": int((ted.get("meta") or {}).get("totalOpenEu") or 0),
         "osancItalyPg": int((osanc.get("meta") or {}).get("italyLinkedPg") or 0),
         "osancCross": int((osanc.get("meta") or {}).get("crossMatchesCnt") or 0),
+        "euLobbyIT": int((eu_lobby.get("meta") or {}).get("italyCount") or 0),
+        "bdiSanctionsPG": int((bdi.get("meta") or {}).get("totalPG") or 0),
         "openBdapOnline": bdap_online,
     }
 

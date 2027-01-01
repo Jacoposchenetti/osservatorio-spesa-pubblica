@@ -472,7 +472,66 @@
     return { indexedTotal: d.n || (d.rows || []).length, indexedOpen: d.nOpen || 0, indexedClosed: d.nClosed || 0, totalPostiAll: d.posti || 0, total, totalOpen, totalClosed, totalPosti, rows: out };
   }
 
-  // 16. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
+  // 16. Registro Trasparenza Lobbying UE Bruxelles (1.201 org. IT · € 83,12M + top 600 UE)
+  async function searchEuLobby(query, opts) {
+    const d = await loadGz('eu_lobby', 'eu_lobby_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const onlyIt = Boolean(o.onlyItaly);
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ id: r[0], nome: r[1], acro: r[2], cat: r[3], city: r[4], ctry: r[5], spendMin: r[6], spendMax: r[7], spendMid: r[8], grantsEur: r[9], fte: r[10], ep: r[11], topics: r[12], url: r[13], anacEur: r[14], ftsEur: r[15], donEur: r[16], inCam: Boolean(r[17]) });
+    const out = [];
+    let total = 0, totalSpend = 0;
+    for (const r of (d.rows || [])) {
+      if (onlyIt && r[5] !== 'ITALY') continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[12]}`, tokens)) continue;
+      total++;
+      totalSpend += r[8] || 0;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, indexedIT: d.nIT || 0, total, totalSpend: Math.round(totalSpend), rows: out };
+  }
+
+  // 17. Banca d'Italia — Provvedimenti Sanzionatori Vigilanza & Antiriciclaggio (AML, Solo PG 2022–2026)
+  async function searchBancaItalia(query, opts) {
+    const d = await loadGz('bancaditalia', 'bancaditalia_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const onlyAml = Boolean(o.onlyAml);
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ dt: r[0], yr: r[1], num: r[2], ente: r[3], cat: r[4], tipo: r[5], tit: r[6], url: r[7], isAml: Boolean(r[8]) });
+    const out = [];
+    let total = 0, amlCnt = 0;
+    for (const r of (d.rows || [])) {
+      if (onlyAml && !r[8]) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]}`, tokens)) continue;
+      total++;
+      if (r[8]) amlCnt++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, totalAmlAll: d.aml || 0, total, amlCnt, rows: out };
+  }
+
+  // 18. RNA Misure & Aiuti Ad Hoc (2017–2026 · 10 anni · 9.344 misure / 652 Ad Hoc)
+  async function searchRnaMisure(query, opts) {
+    const d = await loadGz('rna_misure', 'rna_misure_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const onlyAdHoc = Boolean(o.onlyAdHoc);
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ car: r[0], dt: r[1], auth: r[2], uff: r[3], tit: r[4], tipo: r[5], ben: r[6], url: r[7] });
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (onlyAdHoc && !String(r[5] || '').toLowerCase().includes('ad hoc')) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, totalAdHocAll: d.adHoc || 0, total, rows: out };
+  }
+
+  // 19. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
   async function queryCode11All(cf) {
     const clean = String(cf || '').replace(/\s+/g, '').replace(/^IT/i, '');
     if (!/^\d{11}$/.test(clean)) return {};
@@ -518,6 +577,9 @@
     searchEuFts,
     searchRatingLegalita,
     searchInpaConcorsi,
+    searchEuLobby,
+    searchBancaItalia,
+    searchRnaMisure,
     queryCode11All,
   };
 })();

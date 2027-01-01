@@ -50,11 +50,12 @@ def fetch_month(ym):
 
 
 def main():
+    import gzip
     t0 = time.time()
-    yms = [f"{yr}_{m:02d}" for yr in (2025, 2026) for m in range(1, 13)]
-    print(f"[1/2] Downloading {len(yms)} monthly MiMIT RNA OpenData_Misura XML files (2025–2026)...", flush=True)
+    yms = [f"{yr}_{m:02d}" for yr in range(2017, 2027) for m in range(1, 13) if (yr, m) >= (2017, 8)]
+    print(f"[1/2] Downloading {len(yms)} monthly MiMIT RNA OpenData_Misura XML files (2017–2026 · 10 years)...", flush=True)
     files = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
         for res in ex.map(fetch_month, yms):
             if res:
                 files.append(res)
@@ -130,7 +131,7 @@ def main():
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
             "monthsLoaded": len(files),
-            "period": "2025–2026",
+            "period": "2017–2026 (10 anni completi)",
             "totalMeasures": len(all_measures),
             "adHocTotal": sum(v for k, v in by_tipo.items() if "ad hoc" in k.lower()),
             "adHocNamedPg": len(ad_hoc_named),
@@ -139,9 +140,9 @@ def main():
             "gdprLeaks": 0,
         },
         "byTipo": [[k, v] for k, v in by_tipo.most_common(10)],
-        "topAuthorities": [[k, v] for k, v in by_auth.most_common(25)],
-        "adHocNamed": ad_hoc_named[:250],
-        "regionalRegimes": regimes_top[:200],
+        "topAuthorities": [[k, v] for k, v in by_auth.most_common(35)],
+        "adHocNamed": ad_hoc_named[:350],
+        "regionalRegimes": regimes_top[:250],
     }
 
     js = "window.RNA_MISURE_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n"
@@ -149,9 +150,19 @@ def main():
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js)
 
+    # Full 10-year gzipped searchable archive of ALL RNA measures & ad-hoc aids
+    all_measures.sort(key=lambda r: (0 if "ad hoc" in r["tipo"].lower() else 1, r["dt"]), reverse=False)
+    all_measures.sort(key=lambda r: r["dt"], reverse=True)
+    gz_rows = [[r["car"], r["dt"], r["auth"], r["uff"], r["tit"], r["tipo"], r["ben"], r["url"]] for r in all_measures]
+    gz_raw = json.dumps({"n": len(gz_rows), "adHoc": payload["meta"]["adHocTotal"], "rows": gz_rows}, ensure_ascii=False, separators=(",", ":"))
+    assert not CF16_RE.search(gz_raw), "GDPR CF16 LEAK IN rna_misure_all.json.gz!"
+    out_gz = os.path.join(APP_DIR, "rna_misure_all.json.gz")
+    with gzip.open(out_gz, "wt", encoding="utf-8", compresslevel=9) as gz:
+        gz.write(gz_raw)
+
     m = payload["meta"]
-    print(f"\n=== RNA MISURE & AIUTI AD HOC BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB, GDPR=0) ===", flush=True)
-    print(f"  Total Measures (2025–2026): {m['totalMeasures']:,} across {m['uniqueAuthorities']:,} authorities | Ad-Hoc Total: {m['adHocTotal']:,} | Named PG Ad-Hoc: {m['adHocNamedPg']:,}", flush=True)
+    print(f"\n=== RNA MISURE & AIUTI AD HOC (2017–2026) BUILT in {time.time()-t0:.1f}s ({os.path.getsize(OUT_JS)/1024:.1f} KB JS + {os.path.getsize(out_gz)/1024:.1f} KB GZ, GDPR=0) ===", flush=True)
+    print(f"  Total Measures (2017–2026): {m['totalMeasures']:,} across {m['uniqueAuthorities']:,} authorities | Ad-Hoc Total: {m['adHocTotal']:,} | Named PG Ad-Hoc: {m['adHocNamedPg']:,}", flush=True)
     print("  Top 8 Authorities:", payload["topAuthorities"][:8], flush=True)
     print("  Sample Named PG Ad-Hoc:", [(x["dt"], x["auth"][:25], x["ben"][:35]) for x in ad_hoc_named[:6]], flush=True)
 

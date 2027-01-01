@@ -520,7 +520,7 @@ def main():
             "tarAccoltiPct": round(by_es.get("Accolto / Annullato", 0) * 100.0 / max(1, len(tar_rulings)), 1),
             "sources": [
                 "MUR — Portale Bandi Università e Ricerca (bandi.mur.gov.it, 8 canali ufficiali)",
-                "Giustizia Amministrativa — OpenGA 31/31 Corti Amministrative (2025–2026)",
+                "Giustizia Amministrativa — OpenGA 31/31 Corti Amministrative (2017–2026 · 10 anni)",
                 "AgID IndicePA (PEC istituzionali Atenei) · OpenAlex API live (client-side, zero-server)",
             ],
             "gdprNotice": "GDPR 0-PF / 0-CF16: nessun nome di candidato, vincitore o commissario salvato nella piattaforma pubblica. Ogni bando e sentenza rimanda direttamente all'atto ufficiale MUR/OpenGA.",

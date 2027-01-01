@@ -5,7 +5,7 @@
     <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/</link>
     <description>Feed automatico (AGCM Antitrust, 31 TAR/CdS, Art. 143 TUEL, Bandi Aperti UE TED, OpenSanctions/EDES, RNA Ad Hoc, Legge di Bilancio) — GDPR 0-PF/0-CF16.</description>
     <language>it</language>
-    <lastBuildDate>2027-01-01T12:40:24Z</lastBuildDate>
+    <lastBuildDate>2027-01-01T12:51:21Z</lastBuildDate>
     <item>
       <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
@@ -439,6 +439,22 @@
       <description>RESPINGE · NOTA PROT. N. 0151841 DEL 14.7.2025 RECANTE PROVVEDIMENTO DI DINIEGO DELL’ISTANZA – TRASMESSA CON PEC DEL 15.7.2024 - DI REVISIONE DEI  (CAMPANIA)</description>
     </item>
     <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (AML) — Banca del Fucino Spa</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_355_Banca del Fucino</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Banca / Gruppo Bancario · Banca del Fucino Spa - Provvedimento n. 355 del 18 novembre 2026 (AML) (NAZIONALE)</description>
+    </item>
+    <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (AML) — Succursale italiana di Wood&amp;Company Financial Services AS</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_325_Succursale itali</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Confidi / Finanziaria / Intermediario · Succursale italiana di Wood&amp;Company Financial Services AS - Provvedimento n. 325 del 27 ottobre 2026 (AML) (NAZIONALE)</description>
+    </item>
+    <item>
       <title>[AGCM] AGCM I868 — BYOOVIZ/MANCATA COMMERCIALIZZAZIONE</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
       <guid isPermaLink="false">agcm_I868_2026</guid>
@@ -477,6 +493,38 @@
       <pubDate>2026-12-15</pubDate>
       <category>TAR / CdS</category>
       <description>DICHIARA DIFETTO DI GIURISDIZIONE NEI TERMINI ESPOSTI · DELLA DELIBERAZIONE DEL DIRETTORE GENERALE DELLA ASL NA 3 SUD N. 718 DEL 21 GIUGNO 2023 AVENTE A OGGETTO: “APPROVAZIONE PROCEDURA PER R (CAMPANIA)</description>
+    </item>
+    <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (Vigilanza) — Banca Profilo Spa</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_356_Banca Profilo Sp</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Banca / Gruppo Bancario · Banca Profilo Spa - Provvedimento n. 356 del 18 novembre 2026 (NAZIONALE)</description>
+    </item>
+    <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (Vigilanza) — Banca del Fucino Spa</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_354_Banca del Fucino</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Banca / Gruppo Bancario · Banca del Fucino Spa - Provvedimento n. 354 del 18 novembre 2026 (NAZIONALE)</description>
+    </item>
+    <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (Vigilanza) — FIDIMED Soc. coop. di garanzia collettiva dei fidi per azion</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_340_FIDIMED Soc. coo</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Confidi / Finanziaria / Intermediario · FIDIMED Soc. coop. di garanzia collettiva dei fidi per azioni - Provvedimento n. 340 del 10 novembre 2026 (NAZIONALE)</description>
+    </item>
+    <item>
+      <title>[Banca d&#x27;Italia Sanzioni] Banca d&#x27;Italia (Vigilanza) — First Security Islami Exchange Italy Srl, in l.c.a.</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=agcm</link>
+      <guid isPermaLink="false">bdi_2026_232_First Security I</guid>
+      <pubDate>2026-12-15</pubDate>
+      <category>Banca d&#x27;Italia Sanzioni</category>
+      <description>Pagamenti / Moneta Elettronica / Fintech · First Security Islami Exchange Italy Srl, in l.c.a. – Provvedimento n. 232 del 28 luglio 2026 (ex Office Manager) (NAZIONALE)</description>
     </item>
     <item>
       <title>[TAR / CdS] TAR Calabria - Catanzaro n. 202602469 — Interdittive Antimafia &amp; Art. 143</title>
@@ -597,54 +645,6 @@
       <pubDate>2026-12-10</pubDate>
       <category>TED Bandi Aperti UE</category>
       <description>Valore € 1.484.000.000 · Scadenza 2027-01-27 · Energia, Gas &amp; Acqua — Italia – Elettricità – Procedura aperta per la conclusione di un Accordo quadro finalizzat (ROVIGO (RO))</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Sicilia - Catania n. 202603352 — Appalti Pubblici, Gare &amp; ANAC</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Sicilia - Catania_202603352</guid>
-      <pubDate>2026-12-10</pubDate>
-      <category>TAR / CdS</category>
-      <description>ACCOGLIE · SILENZIO-RIGETTO FORMATOSI SULL’ISTANZA DI ACCESSO AGLI ATTI VOLTA AD OTTENERE IL RILASCIO DEI DOCUMENTI RELATIVI CONTRATTO STIPULATO I (SICILIA)</description>
-    </item>
-    <item>
-      <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37341) — Camera di commercio, industria, artigianato e agricoltu</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
-      <guid isPermaLink="false">rna_37341</guid>
-      <pubDate>2026-12-10</pubDate>
-      <category>RNA Aiuti Ad Hoc</category>
-      <description>Vinitaly 2027 (NAZIONALE)</description>
-    </item>
-    <item>
-      <title>[RNA Aiuti Ad Hoc] Aiuto Ad Hoc RNA (37348) — Camera di commercio, industria, artigianato e agricoltu</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=rna</link>
-      <guid isPermaLink="false">rna_37348</guid>
-      <pubDate>2026-12-10</pubDate>
-      <category>RNA Aiuti Ad Hoc</category>
-      <description>Cibus 2027 (NAZIONALE)</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] CDS n. 202609028 — Interdittive Antimafia &amp; Art. 143</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_CDS_202609028</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>RESPINGE · INFORMAZIONE ANTIMAFIA INTERDITTIVA - DECADENZA AUTORIZZAZIONE ALL&#x27;ESERCIZIO DEL COMMERCIO AL MINUTO E AL&#x27;INGROSSO DI MATERIALI DA COST (NAZIONALE (CDS))</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] CDS n. 202609029 — Interdittive Antimafia &amp; Art. 143</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_CDS_202609029</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>DICHIARA IMPROCEDIBILE RICORSO INCIDENTALE · RIGETTO ISTANZA DI ANNULLAMENTO IN AUTOTUTELA DELL&#x27;INFORMATIVA INTERDITTIVA ANTIMAFIA (NAZIONALE (CDS))</description>
-    </item>
-    <item>
-      <title>[TAR / CdS] TAR Calabria - Catanzaro n. 202602439 — Interdittive Antimafia &amp; Art. 143</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
-      <guid isPermaLink="false">giur_TAR Calabria - Catanzaro_202602439</guid>
-      <pubDate>2026-12-09</pubDate>
-      <category>TAR / CdS</category>
-      <description>IMPROCEDIBILE PER SOPRAVVENUTA CARENZA DI INTERESSE · DELLA INFORMAZIONE ANTIMAFIA INTERDITTIVA EX ARTT. 84 C. 3 E 4, 89 BIS E 91 C. 6 DEL D. LGS.VO N. 159/2011 E S.M.I. EMESSA A CARICO DEL (CALABRIA)</description>
     </item>
   </channel>
 </rss>
