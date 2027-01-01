@@ -446,26 +446,30 @@
     return { indexedTotal: d.n || (d.rows || []).length, updated: d.updated || '', total, rows: out };
   }
 
-  // 15. inPA.gov.it — Concorsi Pubblici PA Aperti Oggi (1.901 concorsi · 55.368 posti)
+  // 15. inPA.gov.it — Concorsi Pubblici PA Aperti + Storico Chiusi (16.909 concorsi indicizzati)
   async function searchInpaConcorsi(query, opts) {
     const d = await loadGz('inpa', 'inpa_concorsi_all.json.gz');
     const o = opts || {};
     const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
     const regF = norm(o.reg || '');
     const catF = String(o.paCat || '').trim();
+    const stF = String(o.status || '').trim().toUpperCase();
     const tokens = tokenize(query || '');
-    const hydrate = (r) => ({ id: r[0], cod: r[1], ente: r[2], paCat: r[3], reg: r[4], sedi: r[5], tit: r[6], fig: r[7], posti: r[8], cand: r[9], pub: r[10], scad: r[11], proc: r[12], url: r[13] });
+    const hydrate = (r) => ({ id: r[0], cod: r[1], ente: r[2], paCat: r[3], reg: r[4], sedi: r[5], tit: r[6], fig: r[7], posti: r[8], cand: r[9], pub: r[10], scad: r[11], proc: r[12], url: r[13], st: r[14] || 'OPEN' });
     const out = [];
-    let total = 0, totalPosti = 0;
+    let total = 0, totalPosti = 0, totalOpen = 0, totalClosed = 0;
     for (const r of (d.rows || [])) {
+      const st = r[14] || 'OPEN';
+      if (stF && stF !== 'ALL' && st !== stF) continue;
       if (regF && norm(r[4]) !== regF) continue;
       if (catF && r[3] !== catF) continue;
       if (!matchAllTokens(`${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]} ${r[7]} ${r[12]}`, tokens)) continue;
       total++;
+      if (st === 'CLOSED') totalClosed++; else totalOpen++;
       totalPosti += r[8] || 0;
       if (out.length < limit) out.push(hydrate(r));
     }
-    return { indexedTotal: d.n || (d.rows || []).length, totalPostiAll: d.posti || 0, total, totalPosti, rows: out };
+    return { indexedTotal: d.n || (d.rows || []).length, indexedOpen: d.nOpen || 0, indexedClosed: d.nClosed || 0, totalPostiAll: d.posti || 0, total, totalOpen, totalClosed, totalPosti, rows: out };
   }
 
   // 16. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!

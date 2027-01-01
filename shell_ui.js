@@ -84,10 +84,10 @@
       items: [
         { id: 'manovre', label: 'Leggi di Bilancio & Mancette', tag: '16–27', tip: '12 Manovre statali 2016–2027 su 6 Governi (Normattiva + A.S. 2132 + 1.417 beneficiari Tesoretto + 1.450 OdG storici 2016–25 + RUNTS 175k).', route: { tab: 'appalti', sv: 'politica', ptab: 'allocs' } },
         { id: 'partiti', label: 'Partiti, Donazioni & Lobby', tag: 'L.3/19', tip: 'Erogazioni liberali ai partiti (solo Persone Giuridiche, L. 3/2019), 2×1000 MEF (2015–2025) e Registro Lobbying Camera incrociati con 6M appalti ANAC.', route: { tab: 'appalti', sv: 'politica', ptab: 'donazioni' } },
-        { id: 'sovvenzioni', label: 'Sovvenzioni, RNA & 5×1000', tag: '20 Reg.', tip: 'Contributi regionali Art. 26–27 (20/20 Regioni: parrocchie, sagre, cooperative), Aiuti di Stato MiMIT (RNA) e 80.610 enti del 5×1000 nazionale.', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
-        { id: 'giurisprudenza', label: 'Sentenze TAR & Corte Conti', tag: 'OpenGA', tip: '120.097 sentenze 2025–2026 da tutti i 31 TAR e Consiglio di Stato (10.286 su appalti, antimafia, sanità, demanio) + contatori live Corte dei Conti.', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
-        { id: 'universita', label: 'Concorsi Università & TAR', tag: 'MUR+OA', tip: '858 bandi MUR aperti (8 canali), storico 14k chiamate Art. 18 vs Art. 24, 690 sentenze TAR su concorsi universitari e Audit Verbali OpenAlex client-side (GDPR 0-PF).', route: { tab: 'universita' } },
-        { id: 'sanzioni', label: 'Antitrust & Blacklist EDES', tag: 'AGCM', tip: '222 sanzioni Antitrust AGCM (2010–2026, € 5,44 Mld) + 77.526 società in liste sanzioni/esclusioni appalti internazionali (OpenSanctions / EU EDES).', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
+        { id: 'sovvenzioni', label: 'Sovvenzioni, RNA & 5×1000', tag: '20 Reg.', tip: 'Contributi regionali Art. 26–27 (20/20 Regioni, 2017–2026), Aiuti di Stato MiMIT (RNA 10 anni · 10,29M aiuti PG) e 90.630 enti del 5×1000 AF 2024 (+ delta 2023).', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
+        { id: 'giurisprudenza', label: 'Sentenze TAR & Corte Conti', tag: 'OpenGA 10a', tip: '511.936 sentenze 2017–2026 da tutti i 31 TAR e Consiglio di Stato (46.289 su appalti, antimafia, sanità, demanio) + 11.094 atti Corte dei Conti.', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
+        { id: 'universita', label: 'Concorsi Università & PA', tag: 'MUR+inPA', tip: '858 bandi MUR aperti, 16.909 concorsi PA inPA (aperti + 15.000 storici chiusi), 14k chiamate Art. 18/24, TAR concorsi e Audit OpenAlex client-side (GDPR 0-PF).', route: { tab: 'universita' } },
+        { id: 'sanzioni', label: 'Antitrust & Blacklist EDES', tag: 'AGCM+ANAC', tip: '1.020 sanzioni AGCM (2005–2026, € 6,75 Mld), 11.094 atti Corte dei Conti, 3.984 delibere ANAC, 18.264 Rating Legalità e 77.526 società OpenSanctions / EU EDES.', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
       ],
     },
     {
@@ -154,13 +154,13 @@
     method: { title: 'Metodologia Leggi di Bilancio & Trasparenza', tag: 'Fonti Parlamentari', sub: 'Criteri di estrazione Normattiva, fascicoli emendamenti Camera/Senato e limiti statistici.', pgrp: 'manovre' },
     donazioni: { title: 'Partiti: Donazioni Imprese & 2×1000 MEF', tag: 'L. 3/2019 · Solo PG', sub: '13 grafici a torta per partito (2021–2026), € 215,94M di 2×1000 MEF (2015–2025) e incroci con 6M appalti ANAC.', pgrp: 'partiti' },
     lobby: { title: 'Registro Lobbying Camera dei Deputati × ANAC', tag: '369 PG · 89 Match', sub: 'Rappresentanti di interessi iscritti alla Camera incrociati con i 6 milioni di appalti pubblici e le Leggi di Bilancio.', pgrp: 'partiti' },
-    regionali: { title: 'Sovvenzioni & Contributi Regionali (20/20 Regioni)', tag: 'Art. 26–27 · 93.572 Atti', sub: '93.572 sovvenzioni regionali PG (€ 14,94 Mld) su tutte le 20 Regioni (≥ 464 atti PG in ogni Regione) incrociate con 5×1000 e RUNTS.', pgrp: 'sovvenzioni' },
-    rna: { title: 'Aiuti RNA, Fondi UE Diretti FTS & PerlaPA', tag: '445k PG · € 10,5Mld FTS · 4.977 PerlaPA', sub: '3,98M aiuti RNA MiMIT 2024–26 (€ 218,97 Mld · 445.278 PG per P.IVA · 1.241 ANAC · 558 Donatori) + 20.034 Fondi UE Diretti FTS (€ 10,54 Mld) + 4.977 consulenze PerlaPA PG.', pgrp: 'sovvenzioni' },
-    cinquemille: { title: '5×1000 Nazionale & Terzo Settore (RUNTS)', tag: '80.610 AdE · 175k RUNTS', sub: 'Tutti gli 80.610 enti del 5×1000 e i 175.130 enti del Registro RUNTS incrociati con Manovra (263 match) e Regioni (1.870 match).', pgrp: 'sovvenzioni' },
+    regionali: { title: 'Sovvenzioni & Contributi Regionali (20/20 Regioni · 2017–2026)', tag: 'Art. 26–27 · 116.138 Atti', sub: '116.138 sovvenzioni regionali PG (€ 19,30 Mld · ≥ 2.966 atti in ognuna delle 20 Regioni, 2017–2026) incrociate con 5×1000 AF 2024 (2.739 match) e RUNTS.', pgrp: 'sovvenzioni' },
+    rna: { title: 'Aiuti RNA 10 Anni, Fondi UE Diretti FTS & PerlaPA', tag: '10,29M RNA · € 25,6Mld FTS · 6.460 PerlaPA', sub: '10,29M aiuti RNA MiMIT 2017–26 (€ 643,71 Mld · 1,68M imprese PG · 611.625 per P.IVA) + 68.101 Fondi UE Diretti FTS 2014–25 (€ 25,57 Mld) + 6.460 consulenze PerlaPA 2014–26.', pgrp: 'sovvenzioni' },
+    cinquemille: { title: '5×1000 Nazionale (AF 2024 + 2023) & Terzo Settore (RUNTS)', tag: '92.294 AdE · 175k RUNTS', sub: 'Tutti i 90.630 enti 5×1000 AF 2024 (€ 522,98M · + delta YoY AF 2023 · 92.294 totali) e 175.130 enti RUNTS incrociati con Manovra (284 match) e Regioni.', pgrp: 'sovvenzioni' },
     mafiaamm: { title: 'Scioglimenti Mafia Art. 143, Beni Confiscati ANBSC & DAIT', tag: '49.643 Beni · Art. 143 · DAIT', sub: '379 decreti Art. 143 (281 Comuni, 76 OSL = 7,5×) + 49.643 beni & aziende confiscate ANBSC su 2.152 Comuni (242 Art. 143, 3.507 società PG) + 866 Amministratori Regionali.' },
-    agcm: { title: 'Antitrust AGCM, Corte dei Conti, ANAC & Rating Legalità', tag: '1.020 AGCM · 6.564 CdC · 1.566 ANAC · 18k Rating', sub: '1.020 sanzioni AGCM 2005–26 (€ 6,75 Mld), 6.564 atti Corte dei Conti (su 213.945), 1.566 delibere/sanzioni ANAC e 18.264 imprese Rating Legalità AGCM (39 rev./sosp.).', pgrp: 'sanzioni' },
+    agcm: { title: 'Antitrust AGCM, Corte dei Conti, ANAC & Rating Legalità', tag: '1.020 AGCM · 11.094 CdC · 3.984 ANAC · 18k Rating', sub: '1.020 sanzioni AGCM 2005–26 (€ 6,75 Mld), 11.094 atti Corte dei Conti (su 213.951), 3.984 delibere/sanzioni ANAC e 18.264 imprese Rating Legalità AGCM (39 rev./sosp.).', pgrp: 'sanzioni' },
     pacdemanio: { title: 'Fondi Agricoli Europei (FEASR/PSR) & Demanio', tag: '1,54M Prog. · 962 Dem.', sub: 'Sussidi agricoli UE FEASR/PSR Nazionale (65k PG € 3,08 Mld) e concessioni demaniali marittime, balneari e acque.' },
-    giurisprudenza: { title: 'Sentenze TAR, Consiglio di Stato & Corte dei Conti', tag: 'OpenGA 31/31 Corti', sub: '120.097 sentenze 2025–2026 scansionate → 10.286 su appalti, antimafia, sanità e demanio (401 Comuni, 333 CIG) + 391k Corte Conti.' },
+    giurisprudenza: { title: 'Sentenze TAR, Consiglio di Stato (10 Anni) & Corte dei Conti', tag: 'OpenGA 31/31 Corti · 2017–26', sub: '511.936 sentenze 2017–2026 scansionate → 46.289 su appalti, antimafia, sanità e demanio (1.174 Comuni, 1.320 CIG) + 11.094 atti Corte Conti.' },
     tedsanctions: { title: 'Bandi Aperti Oggi UE (TED) & Sanzioni OpenSanctions', tag: '1.770 Gare · EU EDES', sub: 'Bandi italiani sopra soglia UE attualmente aperti (€ 38,57 Mld) + 77.526 PG internazionali (Sanzioni & Esclusioni Appalti EDES).' },
     indagine: { title: 'Report Indagine Politica-Fondi (Locale)', tag: 'Solo Locale · Privato', sub: 'Dossier investigativo locale (escluso da GitHub) con incroci tra emendamenti, sindaci, cooperative e case study.' },
   };
@@ -610,12 +610,12 @@
         <button type="button" class="oss-path-card" data-hp="politica">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('scales', 18)}</span><span class="oss-path-meta">12 Manovre · 20 Regioni</span></div>
           <div class="oss-path-title">Politica, Mancette &amp; Partiti</div>
-          <div class="oss-path-desc">12 Leggi di Bilancio 2016–27 (6 governi), 1.417 Tesoretto + 1.450 OdG storici, 93k sovvenzioni regionali, 345k Aiuti RNA PG, 4.977 consulenze PerlaPA, RUNTS 175k e 5×1000.</div>
+          <div class="oss-path-desc">12 Leggi di Bilancio 2016–27 (6 governi), 1.417 Tesoretto + 1.450 OdG storici, 20/20 Regioni (2017–26), 10,29M Aiuti RNA PG (10 anni), € 25,6 Mld FTS UE, 6.460 PerlaPA, RUNTS 175k e 5×1000 AF 2024.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="giustizia">
-          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('courthouse', 18)}</span><span class="oss-path-meta">${giurMeta.publicInterest ? giurMeta.publicInterest.toLocaleString('it-IT') + ' TAR/CdS' : 'TAR & AGCM'}</span></div>
+          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('courthouse', 18)}</span><span class="oss-path-meta">${(giurMeta.publicInterestTotal || giurMeta.publicInterest) ? (giurMeta.publicInterestTotal || giurMeta.publicInterest).toLocaleString('it-IT') + ' TAR/CdS' : 'TAR & AGCM'}</span></div>
           <div class="oss-path-title">Tribunali, Antitrust &amp; Sanzioni</div>
-          <div class="oss-path-desc">Sentenze 31/31 TAR/CdS, 1.533 atti Corte dei Conti, 1.020 sanzioni AGCM (€ 6,75 Mld), 1.566 delibere/sanzioni ANAC, Mafia Art. 143 e liste EDES.</div>
+          <div class="oss-path-desc">46.289 sentenze 31/31 TAR/CdS (2017–26), 11.094 atti Corte dei Conti, 1.020 sanzioni AGCM (€ 6,75 Mld), 3.984 delibere/sanzioni ANAC, Mafia Art. 143 e liste EDES.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="archivi">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('search', 18)}</span><span class="oss-path-meta">6,7M+ atti</span></div>
@@ -1254,9 +1254,9 @@
         url: tedM.sourceUrl || 'https://ted.europa.eu/it/search/result?buyer-country=ITA',
       },
       {
-        name: 'Giurisprudenza Amministrativa (TAR & Consiglio di Stato — Archivio Integrale)',
-        period: '2025–2026',
-        scope: `${giurM.courtsCovered || 31}/31 Corti · tutte le ${(giurM.publicInterestTotal || giurM.publicInterest || 10286).toLocaleString('it-IT')} sentenze ricercabili`,
+        name: 'Giurisprudenza Amministrativa (TAR & Consiglio di Stato — Archivio Integrale 10 Anni)',
+        period: '2017–2026 (10 anni completi)',
+        scope: `${giurM.courtsCovered || 31}/31 Corti · ${(giurM.totalScanned || 511936).toLocaleString('it-IT')} scansionate → tutte le ${(giurM.publicInterestTotal || giurM.publicInterest || 46289).toLocaleString('it-IT')} sentenze ricercabili`,
         updated: fmtD(giurM.generatedAt),
         license: 'Open Data OpenGA (Giustizia Amministrativa)',
         url: giurM.sourceGaUrl || 'https://openga.giustizia-amministrativa.it/',
@@ -1279,16 +1279,16 @@
       },
       {
         name: 'Antitrust AGCM (2005–2026), Corte dei Conti & Delibere Vigilanza ANAC',
-        period: 'AGCM 2005–2026 · CdC 2024–2026 · Delibere ANAC',
-        scope: `${(agM.totalCases || 1020).toLocaleString('it-IT')} sanzioni AGCM (€ 6,75 Mld) · ${(agM.cdcIndexedDocs || 1533).toLocaleString('it-IT')} atti Corte dei Conti (su 213.944) · ${((window.ANAC_DELIBERE_DATA && window.ANAC_DELIBERE_DATA.meta && window.ANAC_DELIBERE_DATA.meta.totalIndexed) || 1566).toLocaleString('it-IT')} delibere ANAC`,
+        period: 'AGCM 2005–2026 · CdC (20 Regioni) · ANAC 2016–2026',
+        scope: `${(agM.totalCases || 1020).toLocaleString('it-IT')} sanzioni AGCM (€ 6,75 Mld) · ${(agM.cdcIndexedDocs || 11094).toLocaleString('it-IT')} atti Corte dei Conti (su 213.951) · ${((window.ANAC_DELIBERE_DATA && window.ANAC_DELIBERE_DATA.meta && window.ANAC_DELIBERE_DATA.meta.totalIndexed) || 3984).toLocaleString('it-IT')} delibere ANAC`,
         updated: fmtD(agM.generatedAt || bm.updatedAtIso),
         license: 'AGCM Open Data · Corte dei Conti · ANAC (GDPR 0-PF)',
         url: 'https://banchedati.corteconti.it/',
       },
       {
-        name: 'Aiuti di Stato Individuali RNA (MiMIT) & Consulenze Esterne PA (PerlaPA)',
-        period: 'RNA 2025–2026 (24 mesi) · PerlaPA 2018–2026 (Solo PG)',
-        scope: `${((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.meta && window.RNA_AIUTI_INDIV_DATA.meta.pgGrantsRetained) || 2581028).toLocaleString('it-IT')} aiuti PG (€ 167,94 Mld · 345.332 imprese ≥ €20k) · ${((window.PERLAPA_CONSULENZE_DATA && window.PERLAPA_CONSULENZE_DATA.meta && window.PERLAPA_CONSULENZE_DATA.meta.totalContracts) || 4977).toLocaleString('it-IT')} consulenze PG PerlaPA`,
+        name: 'Aiuti di Stato Individuali RNA (MiMIT · 10 Anni) & Consulenze Esterne PA (PerlaPA)',
+        period: 'RNA 2017–2026 (113 mesi · incl. COVID) · PerlaPA 2014–2026 (Solo PG)',
+        scope: `${((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.meta && window.RNA_AIUTI_INDIV_DATA.meta.pgGrantsRetained) || 10292818).toLocaleString('it-IT')} aiuti PG (€ 643,71 Mld · 1,68M PG · 611.625 per P.IVA) · ${((window.PERLAPA_CONSULENZE_DATA && window.PERLAPA_CONSULENZE_DATA.meta && window.PERLAPA_CONSULENZE_DATA.meta.totalContracts) || 6460).toLocaleString('it-IT')} consulenze PG PerlaPA (€ 75,17M)`,
         updated: fmtD((window.RNA_AIUTI_INDIV_DATA && window.RNA_AIUTI_INDIV_DATA.meta && window.RNA_AIUTI_INDIV_DATA.meta.generatedAt) || bm.updatedAtIso),
         license: 'MiMIT RNA Open Data XML · DFP PerlaPA Open API (Solo PG)',
         url: 'https://www.incentivitalia.gov.it/open-data/aiuti',
@@ -1310,9 +1310,9 @@
         url: 'https://portaletesoro.mef.gov.it/',
       },
       {
-        name: 'Sovvenzioni 20 Regioni (Art. 26–27) & Donazioni Partiti PG (Archivi Integrali)',
-        period: '2018–2026 (Regioni) · 2021–2026 (Partiti)',
-        scope: `Tutti i ${((window.MANCETTE_REGIONALI_DATA && window.MANCETTE_REGIONALI_DATA.meta && window.MANCETTE_REGIONALI_DATA.meta.pgGrantsRetained) || 59646).toLocaleString('it-IT')} atti PG regionali · tutti i ${(donM.pgUniqueDonors || 2656).toLocaleString('it-IT')} donatori PG L. 3/2019`,
+        name: 'Sovvenzioni 20 Regioni (Art. 26–27 · 2017–2026) & Donazioni Partiti PG (Archivi Integrali)',
+        period: '2017–2026 (20/20 Regioni) · 2021–2026 (Partiti)',
+        scope: `Tutti i ${((window.MANCETTE_REGIONALI_DATA && window.MANCETTE_REGIONALI_DATA.meta && window.MANCETTE_REGIONALI_DATA.meta.pgGrantsRetained) || 93572).toLocaleString('it-IT')} atti PG regionali · tutti i ${(donM.pgUniqueDonors || 2748).toLocaleString('it-IT')} donatori PG L. 3/2019`,
         updated: fmtD(donM.generatedAt || bm.updatedAtIso),
         license: 'Open Data 20/20 Regioni & Parlamento Italiano (Solo PG)',
         url: 'https://parlamento18.camera.it/199',
@@ -1342,12 +1342,12 @@
         url: 'https://servizi.lavoro.gov.it/runts/it-it/Lista-enti',
       },
       {
-        name: '5×1000 Nazionale — Archivio Integrale Agenzia delle Entrate',
-        period: 'AF 2023 (agg. 08/10/2026)',
-        scope: `${((window.CINQUE_PER_MILLE_DATA && window.CINQUE_PER_MILLE_DATA.meta && window.CINQUE_PER_MILLE_DATA.meta.totalEntities) || 80610).toLocaleString('it-IT')} enti italiani ricercabili integralmente (€ 522,26 M)`,
+        name: '5×1000 Nazionale — Archivio Integrale Agenzia delle Entrate (AF 2024 + 2023)',
+        period: 'AF 2024 (agg. 15/10/2026) + confronto AF 2023',
+        scope: `${((window.CINQUE_PER_MILLE_DATA && window.CINQUE_PER_MILLE_DATA.meta && window.CINQUE_PER_MILLE_DATA.meta.totalEntities) || 90630).toLocaleString('it-IT')} enti AF 2024 (€ 522,98 M · 92.294 totali 2023–24 con delta YoY)`,
         updated: fmtD((window.CINQUE_PER_MILLE_DATA && window.CINQUE_PER_MILLE_DATA.meta && window.CINQUE_PER_MILLE_DATA.meta.generatedAt) || bm.updatedAtIso),
         license: 'Agenzia delle Entrate Open Data (solo enti PG/ETS/PA)',
-        url: 'https://www.agenziaentrate.gov.it/portale/elenco-complessivo-dei-beneficiari-2023',
+        url: 'https://www.agenziaentrate.gov.it/portale/elenco-complessivo-dei-beneficiari',
       },
       {
         name: 'Beni & Aziende Confiscate alle Mafie (ANBSC + Unioncamere)',
@@ -1359,8 +1359,8 @@
       },
       {
         name: 'Fondi UE Diretti Bruxelles — Financial Transparency System (FTS)',
-        period: '2023–2025 (3 anni completi)',
-        scope: `${((window.EU_FTS_DATA && window.EU_FTS_DATA.meta && window.EU_FTS_DATA.meta.totalGrantsIT) || 20034).toLocaleString('it-IT')} grant diretti UE in Italia (€ 10,54 Mld · 4.083 PG · Horizon, CEF, LIFE, Digital Europe)`,
+        period: '2014–2025 (12 anni completi)',
+        scope: `${((window.EU_FTS_DATA && window.EU_FTS_DATA.meta && window.EU_FTS_DATA.meta.totalGrantsIT) || 68101).toLocaleString('it-IT')} grant diretti UE in Italia (€ 25,57 Mld · 10.699 PG · Horizon, CEF, LIFE, Digital Europe)`,
         updated: fmtD((window.EU_FTS_DATA && window.EU_FTS_DATA.meta && window.EU_FTS_DATA.meta.generatedAt) || bm.updatedAtIso),
         license: 'Commissione Europea DG Budget — Open Data (solo PG)',
         url: 'https://ec.europa.eu/budget/financial-transparency-system/index.html',
@@ -1375,8 +1375,8 @@
       },
       {
         name: 'Concorsi Pubblici PA Nazionali — Portale inPA (DFP)',
-        period: 'Bandi aperti oggi (live)',
-        scope: `${((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 1901).toLocaleString('it-IT')} bandi aperti · ${((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalPosti) || 55368).toLocaleString('it-IT')} posti su 996 PA`,
+        period: 'Bandi aperti oggi + 15.000 storici chiusi',
+        scope: `${((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 1909).toLocaleString('it-IT')} bandi aperti (${((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalPosti) || 54100).toLocaleString('it-IT')} posti) + 15.000 concorsi chiusi (16.909 ricercabili)`,
         updated: fmtD((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.generatedAt) || bm.updatedAtIso),
         license: 'Dipartimento Funzione Pubblica — inPA API pubblica (0 dati personali)',
         url: 'https://www.inpa.gov.it/bandi-e-avvisi/',

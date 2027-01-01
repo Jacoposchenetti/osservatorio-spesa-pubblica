@@ -5,7 +5,7 @@
     <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/</link>
     <description>Feed automatico (AGCM Antitrust, 31 TAR/CdS, Art. 143 TUEL, Bandi Aperti UE TED, OpenSanctions/EDES, RNA Ad Hoc, Legge di Bilancio) — GDPR 0-PF/0-CF16.</description>
     <language>it</language>
-    <lastBuildDate>2027-01-01T06:26:34Z</lastBuildDate>
+    <lastBuildDate>2027-01-01T12:40:24Z</lastBuildDate>
     <item>
       <title>[OpenSanctions / EDES] OpenSanctions (DEBARMENT) — EY ADVISORY SPA</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=tedsanctions</link>
@@ -327,6 +327,14 @@
       <description>RESPINGE SUI MOTIVI AGGIUNTI · AFFIDAMENTO DEL SERVIZIO DI RISTORAZIONE A RIDOTTO IMPATTO AMBIENTALE PER NIDO D’INFANZIA COMUNALE L’ACQUERELLO, SCUOLE STATALI DELL’IN (EMILIA-ROMAGNA)</description>
     </item>
     <item>
+      <title>[inPA Concorsi PA] Concorso PA inPA (90 posti) — Comune di Capo D&#x27;Orlando</title>
+      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=universita</link>
+      <guid isPermaLink="false">inpa_3fc3363f02014cae</guid>
+      <pubDate>2026-12-17</pubDate>
+      <category>inPA Concorsi PA</category>
+      <description>Scadenza 2027-01-08 · AVVISO DI INTERPELLO INTERNO per la manifestazione di interesse finalizzata alla ricontrattualizzazione di n. 90 ra (SICILIA)</description>
+    </item>
+    <item>
       <title>[TAR / CdS] TAR Lazio - Roma n. 202619815 — Interdittive Antimafia &amp; Art. 143</title>
       <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=giurisprudenza</link>
       <guid isPermaLink="false">giur_TAR Lazio - Roma_202619815</guid>
@@ -429,14 +437,6 @@
       <pubDate>2026-12-16</pubDate>
       <category>TAR / CdS</category>
       <description>RESPINGE · NOTA PROT. N. 0151841 DEL 14.7.2025 RECANTE PROVVEDIMENTO DI DINIEGO DELL’ISTANZA – TRASMESSA CON PEC DEL 15.7.2024 - DI REVISIONE DEI  (CAMPANIA)</description>
-    </item>
-    <item>
-      <title>[inPA Concorsi PA] Concorso PA inPA (51 posti) — Azienda Sanitaria Provinciale di Trapani</title>
-      <link>https://jacoposchenetti.github.io/osservatorio-spesa-pubblica/?tab=appalti&amp;sv=politica&amp;ptab=universita</link>
-      <guid isPermaLink="false">inpa_39f105501e584d71</guid>
-      <pubDate>2026-12-16</pubDate>
-      <category>inPA Concorsi PA</category>
-      <description>Scadenza 2026-12-31 · Avviso Pubblico di selezione, mediante valutazione comparativa dei curricula, per il conferimento di incarichi libe (SICILIA)</description>
     </item>
     <item>
       <title>[AGCM] AGCM I868 — BYOOVIZ/MANCATA COMMERCIALIZZAZIONE</title>

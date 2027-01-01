@@ -910,25 +910,25 @@
 
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Aiuti di Stato Individuali RNA (${esc(riM.period || '2024–2026')}), Fondi UE Diretti Bruxelles (FTS 2023–2025) &amp; Consulenze Esterne PA (PerlaPA — solo PG):</strong>
+        <strong>Aiuti di Stato Individuali RNA (${esc(riM.period || '2017–2026')}), Fondi UE Diretti Bruxelles (FTS 2014–2025 · 12 anni) &amp; Consulenze Esterne PA (PerlaPA 2014–2026 — solo PG):</strong>
         estratti <strong>${fmtInt(riM.pgGrantsRetained || 0)} aiuti RNA PG</strong> su <strong>${fmtInt(riM.pgUniqueFirms || 0)} imprese</strong> (<strong>${fmtEur(riM.totalNominalEur || 0)}</strong> · ${fmtInt(riM.pgIndexedGzip || 0)} ricercabili per P.IVA · ${fmtInt(riM.crossAnacCount || 0)} ANAC · ${fmtInt(riM.crossDonCount || 0)} Donatori) + <strong>${fmtInt(ftsM.totalGrantsIT || 0)} grant diretti UE FTS</strong> su <strong>${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} enti/imprese PG</strong> (<strong>${fmtEur(ftsM.totalEur || 0)}</strong>) + <strong>${fmtInt(plM.totalContracts || 0)} incarichi PerlaPA PG</strong> (<strong>${fmtEur(plM.totalEur || 0)}</strong> · GDPR 0-CF16).
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">AIUTI INDIVIDUALI RNA (PG)</div>
+          <div class="kpi-lbl">AIUTI INDIVIDUALI RNA (17–26)</div>
           <div class="kpi-val" style="font-size:20px; color:#0f766e;">${fmtEur(riM.totalNominalEur || 0)}</div>
           <div class="kpi-sub">${fmtInt(riM.pgGrantsRetained || 0)} aiuti · ${fmtInt(riM.pgIndexedGzip || 0)} PG per P.IVA</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">FONDI UE DIRETTI FTS (23–25)</div>
+          <div class="kpi-lbl">FONDI UE DIRETTI FTS (14–25)</div>
           <div class="kpi-val" style="font-size:20px; color:#0284c7;">${fmtEur(ftsM.totalEur || 0)}</div>
           <div class="kpi-sub">${fmtInt(ftsM.totalGrantsIT || 0)} grant · ${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} PG Italia</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">CONSULENZE PA PERLAPA (SOLO PG)</div>
           <div class="kpi-val" style="font-size:20px; color:#7c3aed;">${fmtInt(plM.totalContracts || 0)} incarichi</div>
-          <div class="kpi-sub">${fmtInt(plM.uniqueFirms || 0)} società · ${fmtEur(plM.totalEur || 0)} (2018–26)</div>
+          <div class="kpi-sub">${fmtInt(plM.uniqueFirms || 0)} società · ${fmtEur(plM.totalEur || 0)} (2014–26)</div>
         </div>
         <div class="kpi-card" style="padding:10px 12px;">
           <div class="kpi-lbl">MISURE AD HOC FUORI BANDO</div>
@@ -947,7 +947,7 @@
           <button type="button" class="seg-btn rna-sec-btn ${sec === 'adhoc' ? 'active' : ''}" data-rn="adhoc">Misure Ad Hoc (${fmtInt(m.adHocTotal || 0)})</button>
           <button type="button" class="seg-btn rna-sec-btn ${sec === 'regimes' ? 'active' : ''}" data-rn="regimes">Regimi RNA</button>
         </div>
-        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="${isFts ? 'Cerca università, impresa, P.IVA, Horizon, CEF, LIFE (4.083 PG Italia)...' : (isPerla ? 'Cerca società di consulenza, P.IVA, PA committente...' : 'Cerca P.IVA 11 cifre, impresa, regione, ente concedente...')}" style="flex:1; min-width:220px;" />
+        <input type="text" id="rna-q" class="search-input" value="${esc(st.rnaQ)}" placeholder="${isFts ? `Cerca università, impresa, P.IVA, Horizon, CEF, LIFE (${fmtInt(ftsM.uniqueBeneficiariesPG || 0)} PG Italia, 2014–2025)...` : (isPerla ? 'Cerca società di consulenza, P.IVA, PA committente (2014–2026)...' : 'Cerca P.IVA 11 cifre, impresa, regione, ente concedente (2017–2026)...')}" style="flex:1; min-width:220px;" />
         ${(sec === 'indiv_pg' || isPerla || isFts) ? `<button type="button" class="btn btn-primary btn-sm" id="rna-full-search">Cerca in tutto l'archivio →</button>` : ''}
         <button type="button" class="btn btn-outline btn-sm" id="rna-csv">CSV</button>
       </div>
@@ -1194,7 +1194,7 @@
           <button type="button" class="seg-btn c5-sec-btn ${sec === 'top' ? 'active' : ''}" data-c5="top">Top 200 Nazionale 5×1000</button>
           ${window.CINQUEMILLE_SEARCH ? `<button type="button" class="seg-btn c5-sec-btn ${sec === 'all80k' ? 'active' : ''}" data-c5="all80k" style="${sec === 'all80k' ? '' : 'border-color:#0284c7;color:#0369a1;'}">Ricerca Integrale (${fmtInt(m.totalEntities)} enti)</button>` : ''}
         </div>
-        <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="${sec === 'all80k' ? 'Cerca tra TUTTI gli 80.610 enti italiani (nome, CF 11 cifre, Comune, Provincia)...' : 'Cerca fondazione, associazione, CF, città...'}" style="flex:1; min-width:200px;" />
+        <input type="text" id="c5-q" class="search-input" value="${esc(st.c5Q)}" placeholder="${sec === 'all80k' ? `Cerca tra TUTTI i ${fmtInt(m.totalEntities)} enti italiani AF ${m.annoFinanziario} + AF 2023 (nome, CF 11 cifre, Comune)...` : 'Cerca fondazione, associazione, CF, città...'}" style="flex:1; min-width:200px;" />
         ${(sec === 'reg' || sec === 'top' || sec === 'fond' || sec === 'all80k') ? `
           <select id="c5-reg" class="filter-select" style="width:auto;">
             <option value="">Tutte le Regioni</option>
@@ -1205,7 +1205,7 @@
         ${hooks && hooks.addToReport ? `<button type="button" class="btn btn-primary btn-sm" id="c5-rep">+ Report</button>` : ''}
       </div>
 
-      ${sec === 'all80k' ? `<div id="c5-80k-banner" style="padding:8px 12px; margin-bottom:10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12px; color:#1e3a8a;">Caricamento archivio integrale 80.610 enti 5×1000 (Agenzia Entrate AF ${m.annoFinanziario})…</div>` : ''}
+      ${sec === 'all80k' ? `<div id="c5-80k-banner" style="padding:8px 12px; margin-bottom:10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12px; color:#1e3a8a;">Caricamento archivio integrale 5×1000 (Agenzia Entrate AF ${m.annoFinanziario} + confronto storico AF 2023)…</div>` : ''}
 
       <div class="card" style="padding:0; overflow:hidden;">
         <div style="overflow-x:auto;">
@@ -1268,8 +1268,8 @@
                   <td><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: ${esc(r.cf)}</div></td>
                   <td style="font-size:11px;"><strong>${esc(r.reg)}</strong><br/><span style="color:var(--slate-500);">${esc(r.com)} (${esc(r.pr)})</span></td>
                   <td style="font-size:11px;">${esc(r.cat)}</td>
-                  <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}</td>
-                  <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}</td>
+                  <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}${r.scelte23 ? `<div style="font-size:10px; color:var(--slate-500);">2023: ${fmtInt(r.scelte23)}</div>` : ''}</td>
+                  <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}${r.deltaPct != null ? `<div style="font-size:10px; color:${r.deltaPct >= 0 ? '#059669' : '#dc2626'};">${r.deltaPct >= 0 ? '+' : ''}${fmtDec(r.deltaPct, 1)}% vs 2023</div>` : ''}</td>
                   <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
                 </tr>
               `).join('')) : `<tr><td colspan="7" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun ente trovato.</td></tr>`}
@@ -1336,20 +1336,20 @@
               <td><strong>${esc(r.nome)}</strong><div style="font-size:10px; color:var(--slate-500);">CF: <code>${esc(r.cf)}</code></div></td>
               <td style="font-size:11px;"><strong>${esc(r.reg)}</strong><br/><span style="color:var(--slate-500);">${esc(r.comune)} (${esc(r.pr)})</span></td>
               <td style="font-size:11px;">${esc(r.cat)}</td>
-              <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}</td>
-              <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}</td>
+              <td style="text-align:right; font-weight:700;">${fmtInt(r.scelte)}${r.scelte23 ? `<div style="font-size:10px; color:var(--slate-500);">2023: ${fmtInt(r.scelte23)}</div>` : ''}</td>
+              <td style="text-align:right; font-weight:700; color:#d97706;">${fmtEur(r.eur)}${r.deltaPct != null ? `<div style="font-size:10px; color:${r.deltaPct >= 0 ? '#059669' : '#dc2626'};">${r.deltaPct >= 0 ? '+' : ''}${fmtDec(r.deltaPct, 1)}% vs 2023</div>` : (r.eur23 > 0 && r.eur === 0 ? `<div style="font-size:10px; color:#dc2626;">2023: ${fmtEur(r.eur23)}</div>` : '')}</td>
               <td><a href="${esc(m.runtsUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px; padding:2px 7px;">RUNTS ↗</a></td>
             </tr>
-          `).join('') : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun ente trovato tra tutti gli <strong>${fmtInt(res.indexedTotal)}</strong> enti del 5×1000 AdE (AF ${res.af}).</td></tr>`;
+          `).join('') : `<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--slate-500);">Nessun ente trovato tra tutti i <strong>${fmtInt(res.indexedTotal)}</strong> enti del 5×1000 AdE (AF ${res.af} + 2023).</td></tr>`;
         }
         body.querySelector('#c5-csv').onclick = () => exportCsv(
-          ['Ente', 'CF', 'Regione', 'Comune', 'Provincia', 'Categoria', 'Firme', 'Importo 5x1000 EUR'],
-          res.rows.map(r => [r.nome, r.cf, r.reg, r.comune, r.pr, r.cat, r.scelte, r.eur]),
-          'cinque_per_mille_integrale_80k.csv'
+          ['Ente', 'CF', 'Regione', 'Comune', 'Provincia', 'Categoria', 'Firme 2024', 'Importo 2024 EUR', 'Firme 2023', 'Importo 2023 EUR', 'Delta %'],
+          res.rows.map(r => [r.nome, r.cf, r.reg, r.comune, r.pr, r.cat, r.scelte, r.eur, r.scelte23 || 0, r.eur23 || 0, r.deltaPct ?? '']),
+          'cinque_per_mille_integrale_2023_2024.csv'
         );
         if (repBtn && hooks && hooks.addToReport) {
           repBtn.onclick = () => hooks.addToReport({
-            badge: '5×1000 INTEGRALE · 80.610 ENTI',
+            badge: `5×1000 INTEGRALE · ${fmtInt(res.indexedTotal)} ENTI (AF 2024 + 2023)`,
             title: `Ricerca Integrale 5×1000${st.c5Q ? ` — "${st.c5Q}"` : ''} (${fmtInt(res.total)} enti · ${fmtEur(res.totalEur)})`,
             subtitle: `Archivio integrale Agenzia delle Entrate AF ${res.af} (${fmtInt(res.indexedTotal)} enti italiani)`,
             headers: ['Ente', 'CF', 'Comune / Reg.', 'Firme', 'Importo 5×1000 €'],
@@ -2142,8 +2142,8 @@
 
     body.innerHTML = `
       <div class="card" style="padding:12px 14px; margin-bottom:12px; border-left:4px solid #1e3a8a; background:#eff6ff; font-size:12.5px; color:var(--slate-700); line-height:1.5;">
-        <strong>Giurisprudenza Amministrativa (Consiglio di Stato, CGA Sicilia &amp; 29 TAR/TRGA, 2025–2026) &amp; Corte dei Conti:</strong>
-        scansionate <strong>${fmtInt(m.totalScanned)} sentenze ufficiali</strong> da <a href="${esc(m.sourceGaUrl)}" target="_blank" rel="noopener">OpenGA (Giustizia Amministrativa Open Data) ↗</a> su tutti i <strong>${m.courtsCovered}/31 tribunali italiani</strong>, estraendo <strong>${fmtInt(m.publicInterestTotal)} pronunce su spesa pubblica, gare, interdittive antimafia, demanio e sanità</strong> (indicizzate le ${fmtInt(m.indexedSample)} più recenti/rilevanti · <strong>0 persone fisiche / 0 CF16</strong>), incrociate con <strong>${fmtInt(m.comuniMatched)} Comuni</strong> e <strong>${fmtInt(m.cigsExtracted)} codici CIG</strong>.
+        <strong>Giurisprudenza Amministrativa (Consiglio di Stato, CGA Sicilia &amp; 29 TAR/TRGA, 2017–2026 · 10 anni) &amp; Corte dei Conti:</strong>
+        scansionate <strong>${fmtInt(m.totalScanned)} sentenze ufficiali</strong> da <a href="${esc(m.sourceGaUrl)}" target="_blank" rel="noopener">OpenGA (Giustizia Amministrativa Open Data) ↗</a> su tutti i <strong>${m.courtsCovered}/31 tribunali italiani</strong>, estraendo <strong>${fmtInt(m.publicInterestTotal)} pronunce su spesa pubblica, gare, interdittive antimafia, demanio e sanità</strong> (tutte ricercabili full-text · <strong>0 persone fisiche / 0 CF16</strong>), incrociate con <strong>${fmtInt(m.comuniMatched)} Comuni</strong> e <strong>${fmtInt(m.cigsExtracted)} codici CIG</strong>.
         <div style="margin-top:6px; padding:7px 10px; background:#fff; border:1px solid #bfdbfe; border-radius:6px; font-size:11.5px;">
           <strong>Archivio Ufficiale Corte dei Conti (live):</strong> <strong>${fmtInt(cdc.giurisdizioneTot)}</strong> sentenze giurisdizionali (<strong>${fmtInt(cdc.sentenze2026)}</strong> nel 2026 · ${fmtInt(cdc.sentenze2025)} nel 2025) e <strong>${fmtInt(cdc.controlloTot)}</strong> deliberazioni di controllo (<strong>${fmtInt(cdc.novitaControllo)}</strong> novità recenti). Consulta il testo integrale sul portale ufficiale:
           <a href="${esc(cdc.portalUrl || 'https://banchedati.corteconti.it/')}" target="_blank" rel="noopener" style="font-weight:700; margin-left:4px;">Banca Dati Unificata Corte dei Conti ↗</a>
@@ -2153,7 +2153,7 @@
 
       <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
         <div class="kpi-card" style="padding:10px 12px;">
-          <div class="kpi-lbl">SENTENZE TAR / CdS (2025–26)</div>
+          <div class="kpi-lbl">SENTENZE TAR / CdS (2017–26)</div>
           <div class="kpi-val" style="font-size:20px; color:var(--navy-900);">${fmtInt(m.publicInterestTotal)}</div>
           <div class="kpi-sub">Su ${fmtInt(m.totalScanned)} totali · ${m.courtsCovered}/31 tribunali</div>
         </div>
@@ -2176,11 +2176,11 @@
 
       <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:12px; margin-bottom:12px;">
         <div class="card" style="padding:12px 14px;">
-          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Pronunce TAR &amp; Consiglio di Stato (2025–26) per Materia ed Esito (Accolti vs Respinti)</div>
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Pronunce TAR &amp; Consiglio di Stato (2017–26) per Materia ed Esito (Accolti vs Respinti)</div>
           <div style="height:210px;"><canvas id="giur-ch-cat"></canvas></div>
         </div>
         <div class="card" style="padding:12px 14px;">
-          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Top Regioni / Consiglio di Stato per Contenzioso su Spesa Pubblica (2025–26)</div>
+          <div style="font-size:12px; font-weight:700; color:var(--navy-900); margin-bottom:6px;">Top Regioni / Consiglio di Stato per Contenzioso su Spesa Pubblica (2017–26)</div>
           <div style="height:210px;"><canvas id="giur-ch-reg"></canvas></div>
         </div>
       </div>
@@ -2196,9 +2196,8 @@
           ${regs.map(rg => `<option value="${esc(rg)}" ${st.giurReg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
         </select>
         <select id="giur-yr" class="filter-select" style="width:auto;">
-          <option value="">2025–2026</option>
-          <option value="2026" ${st.giurYr === '2026' ? 'selected' : ''}>Solo 2026</option>
-          <option value="2025" ${st.giurYr === '2025' ? 'selected' : ''}>Solo 2025</option>
+          <option value="">Tutti (2017–2026)</option>
+          ${[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017].map(y => `<option value="${y}" ${st.giurYr === String(y) ? 'selected' : ''}>Solo ${y}</option>`).join('')}
         </select>
         <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
           <input type="checkbox" id="giur-lnk" ${st.giurOnlyLinked ? 'checked' : ''} /> Solo con Comune / CIG
@@ -2304,7 +2303,7 @@
       repBtn.onclick = () => hooks.addToReport({
         badge: 'GIURISPRUDENZA TAR / CdS & CdC',
         title: `Giurisprudenza Amministrativa su Spesa Pubblica (${fmtInt(list.length)} sentenze filtrate)`,
-        subtitle: `OpenGA Giustizia Amministrativa (31 tribunali, 2025–2026) & Corte dei Conti · GDPR 0-CF16`,
+        subtitle: `OpenGA Giustizia Amministrativa (31 tribunali, 2017–2026) & Corte dei Conti · GDPR 0-CF16`,
         headers: ['Tribunale / Data', 'Materia', 'Esito', 'Oggetto Ricorso'],
         rows: list.slice(0, 50).map(r => [`${r.court} (${r.dt})`, r.cat, r.esito, r.ogg.slice(0, 110)]),
       });
@@ -2340,7 +2339,7 @@
                 ${r.cig && hooks && hooks.jumpToCigSearch ? `<button type="button" class="btn btn-outline btn-sm giur-cig-btn" data-cig="${esc(r.cig)}" style="font-size:10.5px; padding:2px 6px; border-color:#0284c7; color:#0284c7;">CIG ${esc(r.cig)} →</button>` : (!r.cid ? '—' : '')}
               </td>
             </tr>`;
-          }).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna sentenza trovata tra tutte le <strong>${fmtInt(res.indexedTotal)}</strong> pronunce OpenGA 2025–2026.</td></tr>`;
+          }).join('') : `<tr><td colspan="5" style="text-align:center; padding:22px; color:var(--slate-500);">Nessuna sentenza trovata tra tutte le <strong>${fmtInt(res.indexedTotal)}</strong> pronunce OpenGA 2017–2026.</td></tr>`;
           tbody.querySelectorAll('.giur-com-btn').forEach(b => { b.onclick = () => hooks && hooks.openDrawerById && hooks.openDrawerById(b.dataset.cid); });
           tbody.querySelectorAll('.giur-cig-btn').forEach(b => { b.onclick = () => hooks && hooks.jumpToCigSearch && hooks.jumpToCigSearch(b.dataset.cig); });
         }
@@ -2350,13 +2349,13 @@
         body.querySelector('#giur-csv').onclick = () => exportCsv(
           ['Tribunale', 'Regione', 'Data', 'Numero', 'Materia', 'Esito', 'Comune', 'CIG', 'Oggetto'],
           fullRows.map(r => [r.court, r.reg, r.dt, r.num, r.cat, r.esito, r.comune, r.cig, r.ogg]),
-          'giurisprudenza_tar_cds_integrale_10k.csv'
+          'giurisprudenza_tar_cds_2017_2026.csv'
         );
         if (repBtn && hooks && hooks.addToReport) {
           repBtn.onclick = () => hooks.addToReport({
-            badge: 'GIURISPRUDENZA INTEGRALE · 10.286 SENTENZE',
+            badge: `GIURISPRUDENZA INTEGRALE · ${fmtInt(res.indexedTotal)} SENTENZE (2017–2026)`,
             title: `Giurisprudenza TAR/CdS${st.giurQ ? ` — "${st.giurQ}"` : ''} (${fmtInt(res.total)} pronunce)`,
-            subtitle: `Archivio integrale OpenGA 31/31 Corti (${fmtInt(res.indexedTotal)} sentenze 2025–2026 · GDPR 0-CF16)`,
+            subtitle: `Archivio integrale OpenGA 31/31 Corti (${fmtInt(res.indexedTotal)} sentenze 2017–2026 · GDPR 0-CF16)`,
             headers: ['Tribunale / Data', 'Materia', 'Esito', 'Oggetto Ricorso'],
             rows: fullRows.slice(0, 50).map(r => [`${r.court} (${r.dt})`, r.cat, r.esito, r.ogg.slice(0, 110)]),
           });

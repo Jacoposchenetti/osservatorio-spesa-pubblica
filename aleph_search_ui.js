@@ -346,7 +346,7 @@
         if (matches(`${r.ben} ${(r.cfs || []).join(' ')} ${r.fin || ''} ${r.cat || ''} ${r.pr || ''} ${r.law || ''} ${r.odg || ''}`)) {
           const cfTxt = (r.cfs && r.cfs.length) ? ` · CF ${r.cfs[0]}` : '';
           const crossTxt = r.z5
-            ? ' · ⚠ € 0 nel 5×1000 AdE (su 80.610 enti)'
+            ? ' · ⚠ € 0 nel 5×1000 AdE (AF 2024)'
             : (r.ratio5 != null ? ` · 5×1000: ${fmtEur(r.eur5)} (${r.ratio5}×)` : '');
           const isCam27 = (r.law || '').includes('2027') || (r.url || '').includes('camera.it');
           out.push({
@@ -700,9 +700,9 @@
     if (c5 && c5.rows) {
       for (const r of c5.rows) {
         extra.push({
-          src: 'reg5x', badge: '5×1000 INTEGRALE (80.610 ENTI AdE)', sev: 'info', prio: 57,
+          src: 'reg5x', badge: `5×1000 INTEGRALE (${(c5.indexedTotal || 92294).toLocaleString('it-IT')} ENTI · AF 2024+23)`, sev: 'info', prio: 57,
           title: `${r.nome} (${r.comune ? r.comune + ', ' : ''}${r.reg || ''})`,
-          sub: `CF ${r.cf} · ${r.cat || 'ETS'} · ${r.scelte ? r.scelte.toLocaleString('it-IT') + ' scelte' : ''}`,
+          sub: `CF ${r.cf} · ${r.cat || 'ETS'} · ${r.scelte ? r.scelte.toLocaleString('it-IT') + ' scelte' : ''}${r.deltaPct != null ? ` · Δ23→24 ${r.deltaPct >= 0 ? '+' : ''}${r.deltaPct}%` : ''}`,
           meta: fmtEur(r.eur), metaLbl: '5×1000 AdE',
           action: () => window.OSS_API && window.OSS_API.jumpToPolitica('cinquemille', r.cf || r.nome.slice(0, 24), 'all80k'),
         });
@@ -711,10 +711,10 @@
     if (tar && tar.rows) {
       for (const r of tar.rows) {
         extra.push({
-          src: 'giur', badge: `TAR/CdS INTEGRALE (10.286) · ${r.cat || 'PA'}`, sev: String(r.cat || '').includes('Antimafia') ? 'high' : 'med', prio: 82,
+          src: 'giur', badge: `TAR/CdS INTEGRALE (${(tar.indexedTotal || 46289).toLocaleString('it-IT')} · 2017–26) · ${r.cat || 'PA'}`, sev: String(r.cat || '').includes('Antimafia') ? 'high' : 'med', prio: 82,
           title: `${r.court} n. ${r.num}/${r.yr} — Esito: ${r.esito || 'Provvedimento'}`,
           sub: `${(r.ogg || '').slice(0, 145)}${r.cig ? ' · CIG ' + r.cig : ''}`,
-          meta: r.dt || String(r.yr || ''), metaLbl: 'OpenGA 10k',
+          meta: r.dt || String(r.yr || ''), metaLbl: 'OpenGA 10a',
           action: () => window.OSS_API && window.OSS_API.jumpToPolitica('giurisprudenza', q.slice(0, 28)),
         });
       }

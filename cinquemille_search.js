@@ -17,6 +17,9 @@
   }
 
   function hydrate(r) {
+    const eur = r[7] || 0;
+    const eur23 = r[9] || 0;
+    const deltaPct = eur23 >= 500 ? Math.round(((eur - eur23) / eur23) * 1000) / 10 : null;
     return {
       cf: r[0],
       nome: r[1],
@@ -25,7 +28,10 @@
       comune: r[4] || '',
       cat: (db.cats && db.cats[r[5]]) || '',
       scelte: r[6] || 0,
-      eur: r[7] || 0,
+      eur,
+      scelte23: r[8] || 0,
+      eur23,
+      deltaPct,
     };
   }
 
