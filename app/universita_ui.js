@@ -613,6 +613,7 @@
           <button type="button" class="btn ${state.subtab === 'inpa' ? 'btn-primary' : 'btn-outline'}" data-uni-st="inpa">2. Concorsi PA inPA (${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 0)} aperti + ${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.closedIndexed) || 0)} storici)</button>
           <button type="button" class="btn ${state.subtab === 'tar' ? 'btn-primary' : 'btn-outline'}" data-uni-st="tar">3. Sentenze TAR / CdS Concorsi (${fmtInt(m.tarTot)})</button>
           <button type="button" class="btn ${state.subtab === 'audit' ? 'btn-primary' : 'btn-outline'}" data-uni-st="audit">4. Audit Singolo Concorso (OpenAlex · Zero-Server)</button>
+          ${window.ATENEI_USTAT_DATA ? `<button type="button" class="btn ${state.subtab === 'ustat' ? 'btn-primary' : 'btn-outline'}" data-uni-st="ustat">5. Finanze &amp; Precariato Atenei (MUR USTAT · ${fmtInt(window.ATENEI_USTAT_DATA.meta.ateneiCount)})</button>` : ''}
         </div>
       </div>
 
@@ -627,7 +628,85 @@
     if (state.subtab === 'bandi') renderBandiTab(body, D);
     else if (state.subtab === 'inpa') renderInpaTab(body);
     else if (state.subtab === 'tar') renderTarTab(body, D);
+    else if (state.subtab === 'ustat') renderUstatTab(body);
     else renderAuditTab(body, D);
+  }
+
+  function renderUstatTab(body) {
+    const U = window.ATENEI_USTAT_DATA;
+    if (!U || !U.atenei) {
+      body.innerHTML = '<div class="card" style="padding:18px;">Dataset MUR USTAT Atenei non caricato.</div>';
+      return;
+    }
+    const um = U.meta || {};
+    if (state.ustatQ == null) state.ustatQ = '';
+    if (!state.ustatSort) state.ustatSort = 'precariatoPct';
+    if (!state.ustatReg) state.ustatReg = '';
+
+    const regs = Array.from(new Set((U.atenei || []).map(x => x.reg).filter(Boolean))).sort();
+    const q = state.ustatQ.trim().toLowerCase();
+    const rows = (U.atenei || []).filter(r => {
+      if (state.ustatReg && r.reg !== state.ustatReg) return false;
+      if (q && !`${r.nome} ${r.reg || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).slice().sort((a, b) => {
+      const k = state.ustatSort;
+      return (Number(b[k]) || 0) - (Number(a[k]) || 0);
+    });
+
+    body.innerHTML = `
+      <div class="card" style="padding:14px; margin-bottom:12px;">
+        <div style="font-size:12.5px; color:#334155; margin-bottom:10px;">
+          <strong>MUR USTAT Open Data (2023–2024 · GDPR 0-PF):</strong> confronta <strong>${fmtInt(um.ateneiCount)} Atenei italiani</strong> su <strong>entrate da contribuzione studentesca 2024 (${fmtEur(um.totalGettito24Eur)})</strong>, <strong>docenti di ruolo (${fmtInt(um.totalDocentiRuolo)})</strong> e <strong>docenti precari a contratto (${fmtInt(um.totalDocentiContratto)})</strong> — indice nazionale di precariato didattico: <strong style="color:#b91c1c;">${um.pctPrecariatoNazionale}%</strong>.
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px,1fr)); gap:10px; margin-bottom:12px;">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:10px 12px;"><div style="font-size:10.5px;color:#64748b;font-weight:700;">TASSE STUDENTI (2024)</div><div style="font-size:20px;font-weight:800;color:#1d4ed8;">${fmtEur(um.totalGettito24Eur)}</div><div style="font-size:11px;color:#475569;">${fmtInt(um.ateneiCount)} atenei censiti</div></div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:10px 12px;"><div style="font-size:10.5px;color:#64748b;font-weight:700;">DOCENTI DI RUOLO (2024)</div><div style="font-size:20px;font-weight:800;color:#0f766e;">${fmtInt(um.totalDocentiRuolo)}</div><div style="font-size:11px;color:#475569;">PO + PA + Ricercatori</div></div>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:10px 12px;"><div style="font-size:10.5px;color:#991b1b;font-weight:700;">DOCENTI A CONTRATTO</div><div style="font-size:20px;font-weight:800;color:#b91c1c;">${fmtInt(um.totalDocentiContratto)}</div><div style="font-size:11px;color:#991b1b;">A.A. 2023/24 · Precariato ${um.pctPrecariatoNazionale}%</div></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="ustat-q" value="${esc(state.ustatQ)}" placeholder="Cerca Ateneo o Regione..." style="flex:1; min-width:220px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12.5px;" />
+          <select id="ustat-reg" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:8px; font-size:12.5px;">
+            <option value="">Tutte le Regioni</option>
+            ${regs.map(rg => `<option value="${esc(rg)}" ${state.ustatReg === rg ? 'selected' : ''}>${esc(rg)}</option>`).join('')}
+          </select>
+          <select id="ustat-sort" style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:8px; font-size:12.5px;">
+            <option value="precariatoPct" ${state.ustatSort === 'precariatoPct' ? 'selected' : ''}>Ordina: % Precariato Docenti ↓</option>
+            <option value="gettito24" ${state.ustatSort === 'gettito24' ? 'selected' : ''}>Ordina: Tasse Studenti 2024 (€) ↓</option>
+            <option value="gettitoPerDoc" ${state.ustatSort === 'gettitoPerDoc' ? 'selected' : ''}>Ordina: Tasse / Docente di Ruolo ↓</option>
+            <option value="contrTot" ${state.ustatSort === 'contrTot' ? 'selected' : ''}>Ordina: N° Docenti a Contratto ↓</option>
+            <option value="ruoloTot" ${state.ustatSort === 'ruoloTot' ? 'selected' : ''}>Ordina: N° Docenti di Ruolo ↓</option>
+          </select>
+        </div>
+      </div>
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="width:100%; font-size:12.5px;">
+            <thead><tr><th>Ateneo &amp; Regione</th><th style="text-align:right;">Tasse Studenti 2024 (Δ 23)</th><th style="text-align:right;">Tasse / Docente</th><th style="text-align:right;">Docenti Ruolo (PO/PA/Ric)</th><th style="text-align:right;">A Contratto</th><th style="text-align:right;">% Precariato</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `<tr>
+                <td><strong>${esc(r.nome)}</strong><div style="font-size:11px; color:#64748b;">${esc(r.reg || '—')}</div></td>
+                <td style="text-align:right; font-weight:700; color:#1d4ed8; white-space:nowrap;">${fmtEur(r.gettito24)}${r.deltaGettitoPct != null ? `<div style="font-size:10.5px; color:${r.deltaGettitoPct >= 0 ? '#047857' : '#b91c1c'};">${r.deltaGettitoPct >= 0 ? '+' : ''}${r.deltaGettitoPct}% vs 23</div>` : ''}</td>
+                <td style="text-align:right; font-weight:600; color:#334155;">${r.gettitoPerDoc ? fmtEur(r.gettitoPerDoc) : '—'}</td>
+                <td style="text-align:right;"><strong>${fmtInt(r.ruoloTot)}</strong><div style="font-size:10.5px; color:#64748b;">${fmtInt(r.po)} / ${fmtInt(r.pa)} / ${fmtInt(r.ric)}</div></td>
+                <td style="text-align:right; font-weight:700;">${fmtInt(r.contrTot)}</td>
+                <td style="text-align:right; font-weight:800; color:${r.precariatoPct >= 45 ? '#b91c1c' : (r.precariatoPct >= 30 ? '#b45309' : '#0f766e')};">${r.precariatoPct != null ? r.precariatoPct + '%' : '—'}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const uq = body.querySelector('#ustat-q');
+    if (uq) {
+      let tm = null;
+      uq.oninput = () => { clearTimeout(tm); state.ustatQ = uq.value; tm = setTimeout(() => renderUstatTab(body), 160); };
+    }
+    const ur = body.querySelector('#ustat-reg');
+    if (ur) ur.onchange = () => { state.ustatReg = ur.value; renderUstatTab(body); };
+    const us = body.querySelector('#ustat-sort');
+    if (us) us.onchange = () => { state.ustatSort = us.value; renderUstatTab(body); };
   }
 
   function renderInpaTab(body) {

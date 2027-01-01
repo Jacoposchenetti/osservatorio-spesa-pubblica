@@ -38,6 +38,8 @@ jobs:
           python build_mafia_tuel_amministratori.py || echo "WARN: Art143/DAIT refresh skipped"
           python build_agcm_cdc.py || echo "WARN: AGCM refresh skipped"
           python build_anac_delibere.py || echo "WARN: ANAC Delibere refresh skipped"
+          python build_bancaditalia_sanzioni.py || echo "WARN: Banca d'Italia refresh skipped"
+          python build_eu_lobby.py || echo "WARN: EU Lobby Register refresh skipped"
           python build_rating_legalita.py || echo "WARN: AGCM Rating Legalita refresh skipped"
           python build_perlapa_consulenti.py || echo "WARN: PerlaPA PG refresh skipped"
           python build_giurisprudenza.py || echo "WARN: Giurisprudenza OpenGA refresh skipped"
@@ -45,9 +47,13 @@ jobs:
           python build_inpa_concorsi.py || echo "WARN: inPA open PA concorsi refresh skipped"
           python build_ted_bandi_aperti.py || echo "WARN: TED EU open tenders refresh skipped"
           python build_opensanctions.py || echo "WARN: OpenSanctions PG refresh skipped"
+          python build_consob_sanzioni.py || echo "WARN: CONSOB PG refresh skipped"
+          python build_mur_ustat_atenei.py || echo "WARN: MUR USTAT Atenei refresh skipped"
+          python build_albi_pretori.py || echo "WARN: Albi Pretori 7896 refresh skipped"
+          python build_anomalie_incrociate.py || echo "WARN: Anomalie Incrociate refresh skipped"
           python build_changelog_alerts.py
 
-      - name: Validate JS syntax & GDPR 0-CF16 Gate (blocking)
+      - name: Validate JS syntax & GDPR 0-CF16 Gate (blocking — JS + HTML + XML + ALL .json.gz)
         run: |
           node --check app/app.js
           node --check app/leggi_bilancio_ui.js
@@ -59,6 +65,15 @@ jobs:
           node --check app/ted_bandi_aperti.js
           node --check app/opensanctions.js
           node --check app/agcm_cdc.js
+          node --check app/bancaditalia_sanzioni.js
+          node --check app/consob_sanzioni.js
+          node --check app/atenei_ustat.js
+          node --check app/idrogeo_rischio.js
+          node --check app/albi_pretori.js
+          node --check app/anomalie_incrociate.js
+          node --check app/anomalie_albi_ui.js
+          node --check app/lazy_data_loader.js
+          node --check app/eu_lobby.js
           node --check app/due_per_mille_partiti.js
           node --check app/mafia_tuel_amm.js
           node --check app/cinque_per_mille.js
@@ -66,24 +81,31 @@ jobs:
           node --check app/tesoretto_odg.js
           node --check app/universita_concorsi.js
           node --check app/rna_misure_adhoc.js
+          node --check app/full_archives_search.js
+          node --check app/shell_ui.js
+          node --check app/agent_ui.js
           python -c "
-          import glob, re, sys
+          import glob, gzip, re, sys
           rx = re.compile(r'\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b')
           leaks = []
           for fp in sorted(glob.glob('app/*.js') + glob.glob('app/*.html') + glob.glob('app/*.xml')):
               m = rx.search(open(fp, encoding='utf-8', errors='ignore').read())
               if m: leaks.append((fp, m.group(0)))
+          for fp in sorted(glob.glob('app/*.json.gz')):
+              with gzip.open(fp, 'rt', encoding='utf-8', errors='ignore') as gz:
+                  m = rx.search(gz.read())
+                  if m: leaks.append((fp, m.group(0)))
           if leaks:
               print('GDPR CF16 LEAK DETECTED:', leaks)
               sys.exit(1)
-          print('GDPR 0-CF16 GATE: PASS')
+          print('GDPR 0-CF16 GATE (JS + HTML + XML + ALL .json.gz): PASS')
           "
 
       - name: Commit updated open-data bundles & sync gh-pages atomically
         run: |
           git config user.name "osservatorio-auto-refresh[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/ted_all.json.gz app/opensanctions.js app/agcm_cdc.js app/agcm_all.json.gz app/corte_conti_all.json.gz app/anac_delibere.js app/anac_delibere_all.json.gz app/rating_legalita.js app/rating_legalita_all.json.gz app/perlapa_consulenze.js app/perlapa_pg_all.json.gz app/inpa_concorsi.js app/inpa_concorsi_all.json.gz app/partiti_bilanci_parlamento.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js
+          git add app/build_meta.js app/changelog_alerts.js app/alerts.xml app/giurisprudenza.js app/giurisprudenza_10k.json.gz app/ted_bandi_aperti.js app/ted_all.json.gz app/opensanctions.js app/agcm_cdc.js app/agcm_all.json.gz app/corte_conti_all.json.gz app/anac_delibere.js app/anac_delibere_all.json.gz app/bancaditalia_sanzioni.js app/bancaditalia_all.json.gz app/consob_sanzioni.js app/consob_all.json.gz app/atenei_ustat.js app/idrogeo_rischio.js app/idrogeo_comuni.json.gz app/albi_pretori.js app/albi_pretori_dir.json.gz app/albi_pretori_all.json.gz app/anomalie_incrociate.js app/eu_lobby.js app/eu_lobby_all.json.gz app/rating_legalita.js app/rating_legalita_all.json.gz app/perlapa_consulenze.js app/perlapa_pg_all.json.gz app/inpa_concorsi.js app/inpa_concorsi_all.json.gz app/partiti_bilanci_parlamento.js app/due_per_mille_partiti.js app/mafia_tuel_amm.js app/cinque_per_mille.js app/cinquemille_80k.json.gz app/tesoretto_odg.js app/universita_concorsi.js app/rna_misure_adhoc.js app/rna_misure_all.json.gz
           if git diff --cached --quiet; then
             echo "No open-data changes detected."
             exit 0

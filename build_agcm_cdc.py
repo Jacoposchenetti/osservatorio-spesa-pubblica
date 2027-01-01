@@ -454,6 +454,23 @@ def fetch_corte_dei_conti():
         except Exception as e:
             print("  Corte dei Conti fetch warn:", e)
 
+    # CI preservation guard: if Playwright is unavailable (e.g. GitHub Actions) and no local cache exists,
+    # preserve existing app/corte_conti_all.json.gz rather than wiping 11,000+ verified rulings!
+    if not docs_out:
+        existing_cdc_gz = os.path.join(APP_DIR, "corte_conti_all.json.gz")
+        if os.path.exists(existing_cdc_gz) and os.path.getsize(existing_cdc_gz) > 20_000:
+            try:
+                import gzip as _gz
+                prev_cdc = json.load(_gz.open(existing_cdc_gz, "rt", encoding="utf-8"))
+                for r in prev_cdc.get("rows", []):
+                    docs_out.append({
+                        "ch": r[0], "yr": r[1], "dt": r[2], "sez": r[3],
+                        "num": r[4], "tema": r[5], "esito": r[6], "desc": r[7], "dk": r[8],
+                    })
+                print(f"  Preserved {len(docs_out):,} existing Corte dei Conti rulings from corte_conti_all.json.gz (no Playwright in CI).", flush=True)
+            except Exception as e2:
+                print("  CdC preserve warn:", e2)
+
     docs_out.sort(key=lambda x: (-x["yr"], x["dt"] or ""), reverse=False)
     by_sez = Counter(d["sez"] for d in docs_out if d["sez"])
     by_tema = Counter(d["tema"] for d in docs_out)

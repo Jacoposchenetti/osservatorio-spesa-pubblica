@@ -30,6 +30,7 @@
     { kw: 'mappa italia bilanci comuni siope', title: 'Mappa Italia (7.896 Comuni)', sub: 'Territori & Bilanci', route: { tab: 'overview' } },
     { kw: 'esploratore comuni gemelli tasse irpef sose ispra servizi', title: 'Comuni, Gemelli & Tasse/Servizi', sub: 'Territori & Bilanci', route: { tab: 'explorer', esv: 'table' } },
     { kw: 'municipi quartieri roma milano napoli torino delibere chioschi', title: 'Municipi & Atti 10 Città Metropolitane', sub: 'Territori & Bilanci', route: { tab: 'appalti', sv: 'municipi' } },
+    { kw: 'albi pretori determine delibere albopop 7896 comuni foia pec', title: 'Albi Pretori & Determine (7.896 Comuni)', sub: 'Territori & Bilanci', route: { tab: 'albi' } },
     { kw: 'patrimonio immobili portali amministrazione trasparente art 30', title: 'Patrimonio PA & 7.896 Portali', sub: 'Territori & Bilanci', route: { tab: 'appalti', sv: 'patrimonio' } },
     { kw: 'sanita asl ospedali lea mobilita gettonisti malasanita psichiatria', title: 'Sanità Regionale, LEA & 204 ASL', sub: 'Sanità & Fondi UE', route: { tab: 'appalti', sv: 'sanita' } },
     { kw: 'pnrr subappalti fondi europei opencoesione fesr doppio flusso', title: 'PNRR, Subappalti & Fondi UE', sub: 'Sanità & Fondi UE', route: { tab: 'appalti', sv: 'pnrr' } },
@@ -45,7 +46,8 @@
     { kw: 'sovvenzioni regionali rna aiuti di stato 5x1000 runts parrocchie sagre', title: 'Sovvenzioni Regionali, RNA & 5×1000', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
     { kw: 'sentenze tar consiglio di stato giurisprudenza openga corte dei conti', title: 'Sentenze TAR/CdS & Corte dei Conti', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
     { kw: 'concorsi universita bandi mur dottorati ricercatori professori asn openalex coauthorship', title: 'Concorsi Università (MUR, TAR & Audit OpenAlex)', sub: 'Politica, Soldi & Giustizia', route: { tab: 'universita' } },
-    { kw: 'antitrust agcm cartelli sanzioni internazionali opensanctions edes', title: 'Antitrust AGCM & Sanzioni EDES', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
+    { kw: 'antitrust agcm cartelli sanzioni internazionali opensanctions edes consob banca italia', title: 'Antitrust AGCM, Banca d\'Italia, CONSOB & EDES', sub: 'Politica, Soldi & Giustizia', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
+    { kw: 'anomalie incrociate grafo follow the money triangolo lobby fondi partiti neo ets', title: 'Top Anomalie Incrociate & Grafo Follow the Money', sub: 'Politica, Soldi & Giustizia', route: { tab: 'anomalie' } },
     { kw: 'mafia scioglimenti art 143 tuel commissari amministratori regionali', title: 'Scioglimenti Mafia (Art. 143) & Amm.', sub: 'Territori & Bilanci', route: { tab: 'appalti', sv: 'politica', ptab: 'mafiaamm' } },
     { kw: 'tutorial video guida casi uso', title: 'Video Tutorial (9 video)', sub: 'Guide & Metodo', route: { tab: 'tutorials' } },
     { kw: 'metodologia lean 4 teoremi fonti dossier', title: 'Metodologia & Teoremi Lean 4', sub: 'Guide & Metodo', route: { tab: 'dossiers' } },
@@ -675,7 +677,7 @@
   async function enrichAlephFullArchives(q, seq) {
     const safe = (p) => p.catch(() => null);
     const FA = window.FULL_ARCHIVES;
-    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist, beniConf, euFts, ratingLeg, inpaConc, euLobby, biSanz, rnaMis] = await Promise.all([
+    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist, beniConf, euFts, ratingLeg, inpaConc, euLobby, biSanz, rnaMis, albiActs, consobSanz] = await Promise.all([
       window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       window.GIURISPRUDENZA_SEARCH ? safe(window.GIURISPRUDENZA_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       FA ? safe(FA.searchPartecipate(q, { limit: 8 })) : Promise.resolve(null),
@@ -696,6 +698,8 @@
       FA ? safe(FA.searchEuLobby(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchBancaItalia(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchRnaMisure(q, { limit: 6 })) : Promise.resolve(null),
+      FA ? safe(FA.searchAlbiPretori(q, { limit: 6 })) : Promise.resolve(null),
+      FA ? safe(FA.searchConsob(q, { limit: 6 })) : Promise.resolve(null),
     ]);
     if (seq !== asyncEnrichSeq || curTab !== 'aleph' || curQuery.trim() !== q) return;
 
@@ -919,6 +923,32 @@
           sub: `${b.cat} · ${b.tit}`,
           meta: b.dt || String(b.yr || ''), metaLbl: 'Banca d\'Italia',
           action: () => b.url ? window.open(b.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('agcm', b.ente.slice(0, 22))),
+        });
+      }
+    }
+    if (consobSanz && consobSanz.rows) {
+      for (const cs of consobSanz.rows) {
+        extra.push({
+          src: 'agcm',
+          badge: `CONSOB · SANZIONE VIGILANZA SOCIETARIA (PG)`,
+          sev: 'high', prio: 84,
+          title: `${cs.ente} — Delibera n. ${cs.num}`,
+          sub: `${cs.cat} · ${cs.tit}`,
+          meta: `Del. ${cs.num}`, metaLbl: 'CONSOB PG',
+          action: () => cs.url ? window.open(cs.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('agcm', cs.ente.slice(0, 22))),
+        });
+      }
+    }
+    if (albiActs && albiActs.rows) {
+      for (const al of albiActs.rows) {
+        extra.push({
+          src: 'comuni',
+          badge: `ALBO PRETORIO / DETERMINE (${al.src})`,
+          sev: 'info', prio: 60,
+          title: `${al.com}${al.prov ? ' (' + al.prov + ')' : ''} — ${al.tit.slice(0, 95)}`,
+          sub: `${al.reg || ''} · Data: ${al.dt || '—'} · Link atto ufficiale comunale`,
+          meta: al.dt || 'Albo', metaLbl: al.src,
+          action: () => al.url ? window.open(al.url, '_blank', 'noopener') : (window.OSS_SHELL && window.OSS_SHELL.navigateTo({ tab: 'albi' })),
         });
       }
     }

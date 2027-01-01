@@ -531,7 +531,108 @@
     return { indexedTotal: d.n || (d.rows || []).length, totalAdHocAll: d.adHoc || 0, total, rows: out };
   }
 
-  // 19. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
+  // 19. Directory Universale Albi Pretori 7.896 Comuni (IndicePA + CMS AT + AlboPOP 2.0)
+  async function searchAlbiDir(query, opts) {
+    const d = await loadGz('albi_dir', 'albi_pretori_dir.json.gz');
+    if (!d._byCid) {
+      d._byCid = new Map();
+      d._byCf = new Map();
+      for (const r of (d.rows || [])) {
+        if (r[0]) d._byCid.set(String(r[0]), r);
+        if (r[1]) d._byCf.set(String(r[1]), r);
+      }
+    }
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 50, 1), 200);
+    const regF = String(o.reg || '').trim().toUpperCase();
+    const onlyRss = Boolean(o.onlyRss);
+    const onlyCms = Boolean(o.onlyCms);
+    const hydrate = (r) => ({
+      cid: r[0], cf: r[1], com: r[2], prov: r[3], reg: r[4], domain: r[5],
+      alboUrl: r[6], atUrl: r[7], cms: r[8], nDocs: r[9] || 0, pec: r[10] || '', hasRss: Boolean(r[11]),
+    });
+    const tokens = tokenize(query || '');
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (regF && String(r[4] || '').toUpperCase() !== regF) continue;
+      if (onlyRss && !r[11]) continue;
+      if (onlyCms && !r[8]) continue;
+      if (!matchAllTokens(`${r[2]} ${r[3]} ${r[4]} ${r[1]} ${r[5]} ${r[8]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, total, rows: out };
+  }
+
+  async function getAlboByCid(cid, cf) {
+    const d = await loadGz('albi_dir', 'albi_pretori_dir.json.gz');
+    if (!d._byCid) {
+      d._byCid = new Map();
+      d._byCf = new Map();
+      for (const r of (d.rows || [])) {
+        if (r[0]) d._byCid.set(String(r[0]), r);
+        if (r[1]) d._byCf.set(String(r[1]), r);
+      }
+    }
+    const r = (cid && d._byCid.get(String(cid))) || (cf && d._byCf.get(String(cf))) || null;
+    if (!r) return null;
+    return {
+      cid: r[0], cf: r[1], com: r[2], prov: r[3], reg: r[4], domain: r[5],
+      alboUrl: r[6], atUrl: r[7], cms: r[8], nDocs: r[9] || 0, pec: r[10] || '', hasRss: Boolean(r[11]),
+    };
+  }
+
+  // 20. Atti Indicizzati Albi Pretori Live (AlboPOP RSS + Amministrazione Trasparente Art. 26/30)
+  async function searchAlbiPretori(query, opts) {
+    const d = await loadGz('albi_acts', 'albi_pretori_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 250);
+    const srcF = String(o.src || '').trim().toUpperCase();
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ src: r[0], dt: r[1], com: r[2], prov: r[3], reg: r[4], cf: r[5], tit: r[6], url: r[7] });
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (srcF && !String(r[0] || '').toUpperCase().includes(srcF)) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, total, rows: out };
+  }
+
+  // 21. CONSOB — Provvedimenti Sanzionatori Societari (Solo PG)
+  async function searchConsob(query, opts) {
+    const d = await loadGz('consob', 'consob_all.json.gz');
+    const o = opts || {};
+    const limit = Math.min(Math.max(Number(o.limit) || 60, 1), 200);
+    const catF = String(o.cat || '').trim().toUpperCase();
+    const tokens = tokenize(query || '');
+    const hydrate = (r) => ({ num: r[0], ente: r[1], cat: r[2], tit: r[3], url: r[4] });
+    const out = [];
+    let total = 0;
+    for (const r of (d.rows || [])) {
+      if (catF && !String(r[2] || '').toUpperCase().includes(catF)) continue;
+      if (!matchAllTokens(`${r[0]} ${r[1]} ${r[2]} ${r[3]}`, tokens)) continue;
+      total++;
+      if (out.length < limit) out.push(hydrate(r));
+    }
+    return { indexedTotal: d.n || (d.rows || []).length, total, rows: out };
+  }
+
+  // 22. ISPRA IdroGEO — Rischio Frane (P3+P4) & Alluvioni (P2/P3) su tutti i 7.896 Comuni
+  async function getIdrogeoByCid(cid) {
+    const d = await loadGz('idrogeo', 'idrogeo_comuni.json.gz');
+    const v = d && d.byCid ? d.byCid[String(cid || '')] : null;
+    if (!v || !Array.isArray(v)) return null;
+    return {
+      frP34Pct: v[0], frPop: v[1], allP2Pct: v[2], allPopP2: v[3],
+      allPopP3: v[4], frEd: v[5], allEdP2: v[6], expPct: v[7],
+    };
+  }
+
+  // 23. Parallel O(1) lookup by 11-digit CF / P.IVA across ALL full archives!
   async function queryCode11All(cf) {
     const clean = String(cf || '').replace(/\s+/g, '').replace(/^IT/i, '');
     if (!/^\d{11}$/.test(clean)) return {};
@@ -580,6 +681,11 @@
     searchEuLobby,
     searchBancaItalia,
     searchRnaMisure,
+    searchAlbiDir,
+    getAlboByCid,
+    searchAlbiPretori,
+    searchConsob,
+    getIdrogeoByCid,
     queryCode11All,
   };
 })();

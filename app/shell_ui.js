@@ -51,6 +51,7 @@
         { id: 'mappa', label: 'Mappa Italia', tag: '7.896', tip: 'Mappa geografica di tutti i 7.896 Comuni italiani: bilanci di cassa SIOPE 2017–2026, debiti fornitori PCC e verifiche formali Lean 4.', route: { tab: 'overview' } },
         { id: 'comuni', label: 'Comuni, Gemelli & Servizi', tag: 'SIOPE', tip: 'Tabella completa dei 7.896 Comuni: bilanci SIOPE, confronto con Gemelli Statistici, ciclo elettorale, redditi IRPEF e qualità servizi SOSE/ISPRA.', route: { tab: 'explorer', esv: 'table' } },
         { id: 'municipi', label: 'Municipi & Atti Città', tag: '10 Città', tip: '81 Municipi, Quartieri e Circoscrizioni delle 10 Città Metropolitane: 113.311 atti, appalti, delibere, chioschi e concessioni locali.', route: { tab: 'appalti', sv: 'municipi' } },
+        { id: 'albi', label: 'Albi Pretori & Determine', tag: '7.896', tip: 'Motore Universale Albi Pretori su tutti i 7.896 Comuni italiani: siti IndicePA, 4.120 CMS AT, 252 AlboPOP RSS live, 8.570 atti indicizzati, 6 ricerche mirate PDF e FOIA PEC 1-clic.', route: { tab: 'albi' } },
         { id: 'patrimonio', label: 'Patrimonio PA & Portali', tag: '3,36M', tip: '3,36 milioni di immobili pubblici (MEF 2024), 636k concessioni/locazioni Art. 26–30 e audit trasparenza dei 7.896 portali comunali.', route: { tab: 'appalti', sv: 'patrimonio' } },
         { id: 'mafia', label: 'Scioglimenti Mafia & Amm.', tag: 'Art.143', tip: 'Archivio 1991–2026 dei 379 decreti di scioglimento per mafia (Art. 143 TUEL) incrociati con i dissesti OSL + 866 Amministratori Regionali DAIT.', route: { tab: 'appalti', sv: 'politica', ptab: 'mafiaamm' } },
       ],
@@ -87,7 +88,8 @@
         { id: 'sovvenzioni', label: 'Sovvenzioni, RNA & 5×1000', tag: '20 Reg.', tip: 'Contributi regionali Art. 26–27 (20/20 Regioni, 2017–2026), Aiuti di Stato MiMIT (RNA 10 anni · 10,29M aiuti PG) e 90.630 enti del 5×1000 AF 2024 (+ delta 2023).', route: { tab: 'appalti', sv: 'politica', ptab: 'regionali' } },
         { id: 'giurisprudenza', label: 'Sentenze TAR & Corte Conti', tag: 'OpenGA 10a', tip: '511.936 sentenze 2017–2026 da tutti i 31 TAR e Consiglio di Stato (46.289 su appalti, antimafia, sanità, demanio) + 11.094 atti Corte dei Conti.', route: { tab: 'appalti', sv: 'politica', ptab: 'giurisprudenza' } },
         { id: 'universita', label: 'Concorsi Università & PA', tag: 'MUR+inPA', tip: '858 bandi MUR aperti, 16.909 concorsi PA inPA (aperti + 15.000 storici chiusi), 14k chiamate Art. 18/24, TAR concorsi e Audit OpenAlex client-side (GDPR 0-PF).', route: { tab: 'universita' } },
-        { id: 'sanzioni', label: 'Antitrust & Blacklist EDES', tag: 'AGCM+ANAC', tip: '1.020 sanzioni AGCM (2005–2026, € 6,75 Mld), 11.094 atti Corte dei Conti, 3.984 delibere ANAC, 18.264 Rating Legalità e 77.526 società OpenSanctions / EU EDES.', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
+        { id: 'sanzioni', label: 'Antitrust & Blacklist EDES', tag: 'AGCM+CONSOB', tip: '1.020 sanzioni AGCM (2005–2026, € 6,75 Mld), 11.094 atti Corte dei Conti, 3.984 delibere ANAC, 18.264 Rating Legalità, 153 Banca d\'Italia PG, 38 CONSOB PG e 77.526 OpenSanctions / EU EDES.', route: { tab: 'appalti', sv: 'politica', ptab: 'agcm' } },
+        { id: 'anomalie', label: 'Top Anomalie & Grafo', tag: '1.323', tip: 'Radar automatico su 45+ archivi (Entity Resolution): 421 Hub Triangolo Lobby × Fondi × Partiti con Grafo visivo Follow the Money, 127 Sanzionati × ANAC, 258 Neo-ETS/€0 5×1000, 361 Partecipate Critiche e 156 Comuni Multi-Rischio.', route: { tab: 'anomalie' } },
       ],
     },
     {
@@ -238,10 +240,13 @@
     }
   }
 
-  function navigateTo(route) {
+  async function navigateTo(route) {
     const api = window.OSS_API;
     if (!api || !route) return;
     closeMobileSidebar();
+    if (window.OSS_LAZY && window.OSS_LAZY.ensureForRoute) {
+      await window.OSS_LAZY.ensureForRoute(route);
+    }
     if (route.tab === 'home') {
       api.switchTab('home');
     } else if (route.tab === 'overview') {
@@ -259,6 +264,18 @@
     } else if (route.tab === 'universita') {
       api.switchTab('universita');
       if (window.UNIVERSITA_UI && window.UNIVERSITA_UI.render) window.UNIVERSITA_UI.render();
+    } else if (route.tab === 'anomalie') {
+      api.switchTab('anomalie');
+      const el = document.getElementById('tab-anomalie');
+      if (el && window.ANOMALIE_ALBI_UI && window.ANOMALIE_ALBI_UI.renderAnomalieRadar) {
+        window.ANOMALIE_ALBI_UI.renderAnomalieRadar(el);
+      }
+    } else if (route.tab === 'albi') {
+      api.switchTab('albi');
+      const el = document.getElementById('tab-albi');
+      if (el && window.ANOMALIE_ALBI_UI && window.ANOMALIE_ALBI_UI.renderAlbiPretori) {
+        window.ANOMALIE_ALBI_UI.renderAlbiPretori(el);
+      }
     } else {
       api.switchTab(route.tab);
     }
@@ -275,7 +292,9 @@
     if (tab === 'overview') return { dom: 'territori', item: 'mappa', bcDom: 'Territori & Bilanci', bcMod: 'Mappa Italia (7.896 Comuni)' };
     if (tab === 'explorer') return { dom: 'territori', item: 'comuni', bcDom: 'Territori & Bilanci', bcMod: 'Comuni, Gemelli & Servizi' };
     if (tab === 'cerca') return { dom: 'archivi', item: 'archivi', bcDom: 'Ricerca Integrale', bcMod: 'Motore Archivi (6M+)' };
-    if (tab === 'universita') return { dom: 'politica', item: 'universita', bcDom: 'Politica, Soldi & Giustizia', bcMod: 'Concorsi Università, TAR & Audit OpenAlex' };
+    if (tab === 'universita') return { dom: 'politica', item: 'universita', bcDom: 'Politica, Soldi & Giustizia', bcMod: 'Concorsi Università, TAR & USTAT' };
+    if (tab === 'anomalie') return { dom: 'politica', item: 'anomalie', bcDom: 'Politica, Soldi & Giustizia', bcMod: 'Top Anomalie Incrociate & Grafo Follow the Money' };
+    if (tab === 'albi') return { dom: 'territori', item: 'albi', bcDom: 'Territori & Bilanci', bcMod: 'Albi Pretori & Determine (7.896 Comuni)' };
     if (tab === 'workspace' || tab === 'reports') return { dom: 'inchiesta', item: 'inchiesta', bcDom: 'Workspace', bcMod: tab === 'reports' ? 'La Mia Inchiesta · Report Studio' : 'La Mia Inchiesta · Confronto' };
     if (tab === 'tutorials') return { dom: 'risorse', item: 'tutorials', bcDom: 'Guide & Metodo', bcMod: 'Video Tutorial (9)' };
     if (tab === 'dossiers') return { dom: 'risorse', item: 'dossiers', bcDom: 'Guide & Metodo', bcMod: 'Metodologia & Lean 4' };
@@ -589,13 +608,23 @@
 
       <div class="oss-home-sec-title">
         <h3>Cosa vuoi controllare oggi?</h3>
-        <span>6 percorsi tematici · profondità massima 2 clic</span>
+        <span>8 percorsi tematici · profondità massima 2 clic</span>
       </div>
       <div class="oss-paths-grid">
         <button type="button" class="oss-path-card" data-hp="mappa">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('map', 18)}</span><span class="oss-path-meta">7.896 Comuni</span></div>
           <div class="oss-path-title">Il mio Comune &amp; Bilanci Locali</div>
-          <div class="oss-path-desc">Mappa Italia, debiti PCC fornitori, Gemelli Statistici, tasse IRPEF, qualità servizi SOSE/ISPRA, Municipi e istanza FOIA pronta.</div>
+          <div class="oss-path-desc">Mappa Italia, debiti PCC fornitori, Gemelli Statistici, tasse IRPEF, rischio idrogeologico ISPRA IdroGEO (7.512 Comuni), Municipi e istanza FOIA pronta.</div>
+        </button>
+        <button type="button" class="oss-path-card" data-hp="albi">
+          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('folder', 18)}</span><span class="oss-path-meta">7.896 Comuni · 8.570 Atti</span></div>
+          <div class="oss-path-title">Albi Pretori &amp; Determine Comuni</div>
+          <div class="oss-path-desc">Motore universale su 7.896 Comuni: siti IndicePA, 4.120 CMS AT, 252 AlboPOP RSS live, 6 ricerche mirate PDF (determine, delibere, varianti) e FOIA PEC 1-clic.</div>
+        </button>
+        <button type="button" class="oss-path-card" data-hp="anomalie">
+          <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('sparkle', 18)}</span><span class="oss-path-meta">1.323 Segnali · Grafo HD</span></div>
+          <div class="oss-path-title">Top Anomalie &amp; Grafo Follow the Money</div>
+          <div class="oss-path-desc">Incrocio automatico Entity Resolution su 45+ archivi: Triangolo Lobby × Fondi × Partiti (421 Hub con Grafo PNG/SVG), Sanzionati × ANAC, Neo-ETS e Comuni Multi-Rischio.</div>
         </button>
         <button type="button" class="oss-path-card" data-hp="sanita">
           <div class="oss-path-top"><span class="oss-path-ico">${sketchIco('health', 18)}</span><span class="oss-path-meta">21 Regioni · 204 ASL</span></div>
@@ -686,7 +715,7 @@
           <span><strong>242</strong> controlli contabili certificati (Lean 4)</span>
           <span><strong>0</strong> CF persone fisiche (GDPR)</span>
           <span><strong>9.237</strong> PEC IndicePA pronte per FOIA</span>
-          <span><strong>30+</strong> banche dati ufficiali open-data</span>
+          <span><strong>45+</strong> banche dati ufficiali open-data</span>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="home-go-tut">${sketchIco('play', 14)} Guarda i 9 Video Tutorial</button>
@@ -729,6 +758,8 @@
 
     const pathMap = {
       mappa: { tab: 'overview' },
+      albi: { tab: 'albi' },
+      anomalie: { tab: 'anomalie' },
       sanita: { tab: 'appalti', sv: 'sanita' },
       appalti: { tab: 'appalti', sv: 'entities' },
       politica: { tab: 'appalti', sv: 'politica', ptab: 'allocs' },

@@ -28,7 +28,7 @@
     'verifica', 'dettaglio', 'dettagli', 'informazioni', 'info', 'circa', 'riguardo',
   ]);
 
-  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (40+ banche dati ufficiali open-data al massimo della profondità storica: SIOPE 2017–2026 su 7.896 Comuni, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, 12 Leggi di Bilancio 2016–2027 su 6 governi, 1.417 beneficiari Tesoretto OdG € 377,86M + 1.450 OdG Camera accolti 2016–2025, Donazioni Partiti 100% PG+PF anonimo, 2×1000, Registro Nazionale Partiti & Rendiconti Commissione Garanzia + Camera XIX, Lobbying Camera & Registro Trasparenza Lobbying UE Bruxelles (1.201 org. IT · € 83,12M/anno · 464 pass PE), 116.138 Sovvenzioni 20/20 Regioni 2017–2026 (€ 19,30 Mld · ≥ 2.966/Regione), Aiuti di Stato Individuali RNA MiMIT 2017–2026 [10 anni · 10,29M aiuti PG · € 643,71 Mld · 1,68M imprese PG · 611.625 per P.IVA] + 9.344 Misure/652 Ad Hoc 2017–26, 68.101 Fondi UE Diretti Bruxelles FTS 2014–2025 [12 anni · € 25,57 Mld · 10.699 PG], 6.460 Consulenze Esterne PA PerlaPA 2014–2026 solo PG [€ 75,17M], 175.130 ETS RUNTS & 90.630 enti 5×1000 AF 2024 + confronto storico AF 2023 [92.294 totali], Art. 143 TUEL Mafia + 49.643 Beni e Aziende Confiscate ANBSC su 2.152 Comuni, 1.020 sanzioni Antitrust/Consumatore AGCM 2005–2026 € 6,75 Mld + 18.264 Rating di Legalità AGCM & revoche + 153 sanzioni PG Banca d'Italia (40 AML + 113 Vigilanza), 11.094 atti reali Corte dei Conti su archivio 213.951, 3.984 delibere vigilanza/sanzioni ANAC 2016–2026, 46.289 sentenze 31/31 TAR/CdS OpenGA 2017–2026 [10 anni · 511.936 scansionate], Bandi Aperti UE TED, Concorsi Universitari MUR (4.501 sentenze TAR 10 anni · 30,2% accolti) + 16.909 Concorsi PA inPA [1.909 aperti 54k posti + 15.000 storici chiusi], OpenSanctions/EU EDES).
+  const SYSTEM_PROMPT = `Sei l'Assistente Investigativo AI dell'Osservatorio Spesa Pubblica Italia (45+ banche dati ufficiali open-data al massimo della profondità storica: SIOPE 2017–2026 su 7.896 Comuni, PCC MEF, 6M appalti ANAC 2017–2026, Sanità NSG-LEA 21 Regioni & 204 ASL, 12 Leggi di Bilancio 2016–2027 su 6 governi, 1.417 beneficiari Tesoretto OdG € 377,86M + 1.450 OdG Camera accolti 2016–2025, Donazioni Partiti 100% PG+PF anonimo, 2×1000, Registro Nazionale Partiti & Rendiconti Commissione Garanzia + Camera XIX, Lobbying Camera & Registro Trasparenza Lobbying UE Bruxelles (1.201 org. IT · € 83,12M/anno · 464 pass PE), 116.138 Sovvenzioni 20/20 Regioni 2017–2026 (€ 19,30 Mld · ≥ 2.966/Regione), Aiuti di Stato Individuali RNA MiMIT 2017–2026 [10 anni · 10,29M aiuti PG · € 643,71 Mld · 1,68M imprese PG · 611.625 per P.IVA] + 9.344 Misure/652 Ad Hoc 2017–26, 68.101 Fondi UE Diretti Bruxelles FTS 2014–2025 [12 anni · € 25,57 Mld · 10.699 PG], 6.460 Consulenze Esterne PA PerlaPA 2014–2026 solo PG [€ 75,17M], 175.130 ETS RUNTS & 90.630 enti 5×1000 AF 2024 + confronto storico AF 2023 [92.294 totali], Art. 143 TUEL Mafia + 49.643 Beni e Aziende Confiscate ANBSC su 2.152 Comuni, 1.020 sanzioni Antitrust/Consumatore AGCM 2005–2026 € 6,75 Mld + 18.264 Rating di Legalità AGCM & revoche + 153 sanzioni PG Banca d'Italia (40 AML + 113 Vigilanza) + 38 sanzioni societarie PG CONSOB, 11.094 atti reali Corte dei Conti su archivio 213.951, 3.984 delibere vigilanza/sanzioni ANAC 2016–2026, 46.289 sentenze 31/31 TAR/CdS OpenGA 2017–2026 [10 anni · 511.936 scansionate], Bandi Aperti UE TED, Concorsi Universitari MUR (4.501 sentenze TAR 10 anni · 30,2% accolti) + 100 Atenei MUR USTAT (€ 4,44 Mld tasse 2024 · 89.786 ruolo vs 36.652 a contratto = 29,0% precariato) + 16.909 Concorsi PA inPA [1.909 aperti + 15.000 storici chiusi], Motore Universale Albi Pretori & Determine su 7.896 Comuni [7.882 siti IndicePA · 4.120 CMS AT · 252 AlboPOP · 8.570 atti live indicizzati], Rischio Idrogeologico ISPRA IdroGEO su 7.512 Comuni [1,26M ab. frane P3+P4 · 6,69M alluvioni P2], Radar Top Anomalie Incrociate [1.323 segnali su 5 piste · 421 Hub Triangolo Lobby×Fondi×Partiti con Grafo Follow the Money], OpenSanctions/EU EDES).
 
 REGOLE FERREE:
 1. Rispondi sempre in italiano chiaro, giornalistico, preciso e oggettivo.
@@ -42,7 +42,7 @@ REGOLE FERREE:
 9. GRAFICI EDITORIALI NEL REPORT: se l'utente chiede un grafico (barre, barre orizzontali, linee, torta, ciambella) o di trasformare un grafico/tabella in grafico, estrai PRIMA i numeri reali dai tool ufficiali (o dalla tabella della sezione) e chiama report_add_chart(...) — il grafico viene renderizzato ad alta risoluzione dal vivo nel documento e incluso anche in Word (.DOCX) e PDF.
 10. SCELTE GUIDATE A CASCATA (stile Antigravity): quando l'utente chiede un'inchiesta ampia, complessa o aperta (es. "voglio fare una grande inchiesta su...", "guidami nella costruzione di un dossier...", "progettiamo un report complesso") e il taglio, il perimetro o gli elementi grafici non sono ancora definiti, chiama SUBITO ask_user_options con 1–3 domande mirate a scelta multipla (mettendo l'opzione consigliata per prima con "(Consigliato)"). NON usarlo per domande brevi, ricerche puntuali o modifiche dirette come "titolo in rosso".
 11. CONSAPEVOLEZZA SCHERMO, FOIA, WATCHLIST & CHECK LEGALE: leggi sempre la sezione "STATO LIVE DELLO SCHERMO" per sapere cosa l'utente sta guardando (es. "questo comune" = scheda aperta nel drawer). Puoi generare istanze FOIA su misura con PEC IndicePA usando generate_foia_draft, aggiungere/rimuovere alert in Watchlist con watchlist_manage, aprire schede o confronti Comuni con control_platform_view, ed eseguire la revisione critica/legale pre-pubblicazione del dossier con review_report_legal.
-12. VALIDAZIONE P.IVA / CF 11 CIFRE, ARCHIVI INTEGRALI & ANTI-ALLUCINAZIONE: non dichiarare MAI invalida o malformata una Partita IVA o CF numerico a 11 cifre se i tool restituiscono pivaValidation.valid === true! Riporta sempre l'esito matematico reale (verifica Luhn OK, Provincia/Ufficio IVA decodificato es. 100 = Roma, e segnalazione di emissione recente se presente). Per qualunque impresa, ente del Terzo Settore, associazione, fondazione o CF 11 cifre, usa search_full_archives(archive="all", query=...) — oppure i singoli archivi dedicati: "runts" (175.130 ETS), "rna_aiuti" (10,29M aiuti PG 2017–2026 · € 643,71 Mld · 611.625 imprese PG), "eu_fts" (68.101 grant diretti UE 2014–2025 · € 25,57 Mld · 10.699 PG), "perlapa" (6.460 consulenze PA 2014–2026 a società PG · € 75,17M), "corte_conti" (11.094 atti Controllo & Giurisdizione), "anac_delibere" (3.984 delibere vigilanza/sanzioni ANAC 2016–2026), "inpa_concorsi" (1.909 aperti + 15.000 storici chiusi), "odg_storici" (1.450 OdG Camera 2016–2025), "sovvenzioni" (20/20 Regioni 2017–2026), "partecipate" (7.979 MEF), "donazioni" (2.748 PG) — più search_tar_10k (46.289 sentenze TAR/CdS 2017–2026), search_5x1000_80k (92.294 enti AF 2024 + delta 2023) e get_politica_data(topic="tesoretto", query=...).`;
+12. VALIDAZIONE P.IVA / CF 11 CIFRE, ARCHIVI INTEGRALI & ANTI-ALLUCINAZIONE: non dichiarare MAI invalida o malformata una Partita IVA o CF numerico a 11 cifre se i tool restituiscono pivaValidation.valid === true! Riporta sempre l'esito matematico reale (verifica Luhn OK, Provincia/Ufficio IVA decodificato es. 100 = Roma, e segnalazione di emissione recente se presente). Per qualunque impresa, ente del Terzo Settore, associazione, fondazione, Comune o CF 11 cifre, usa search_full_archives(archive="all", query=...) — oppure i singoli archivi dedicati: "runts" (175.130 ETS), "rna_aiuti" (10,29M aiuti PG 2017–2026 · € 643,71 Mld · 611.625 imprese PG), "rna_misure" (9.344 misure / 652 Ad Hoc), "eu_fts" (68.101 grant diretti UE 2014–2025 · € 25,57 Mld · 10.699 PG), "eu_lobby" (1.201 lobby IT a Bruxelles · € 83,12M/anno), "bancaditalia" (153 sanzioni PG · 40 AML), "consob" (38 sanzioni PG), "albi_pretori" (8.570 atti live), "albi_dir" (7.896 Comuni Albo/AT/PEC), "idrogeo" (7.512 Comuni frane/alluvioni ISPRA), "atenei_ustat" (100 Atenei tasse & precariato docenti), "anomalie_incrociate" (1.323 segnali su 5 piste & Grafo Follow the Money), "perlapa" (6.460 consulenze PA 2014–2026 a società PG · € 75,17M), "corte_conti" (11.094 atti Controllo & Giurisdizione), "anac_delibere" (3.984 delibere vigilanza/sanzioni ANAC 2016–2026), "inpa_concorsi" (1.909 aperti + 15.000 storici chiusi), "odg_storici" (1.450 OdG Camera 2016–2025), "sovvenzioni" (20/20 Regioni 2017–2026), "partecipate" (7.979 MEF), "donazioni" (2.748 PG) — più search_tar_10k (46.289 sentenze TAR/CdS 2017–2026), search_5x1000_80k (92.294 enti AF 2024 + delta 2023) e get_politica_data(topic="tesoretto", query=...).`;
 
   let cfg = loadCfg();
   let messages = []; // { role: 'user'|'assistant', text, tools?, actions? }
@@ -919,6 +919,12 @@ REGOLE FERREE:
       manovre: manovra.map(a => ({ anno: a.yr, comma: a.comma || a.cm, importo: fmtEur(a.eur), testo: (a.txt || '').slice(0, 110) })),
       opensanctionsEdes: osCross,
       agcmAntitrust: agcmCross,
+      consobSanzioni: (window.CONSOB_SANZIONI_DATA && window.CONSOB_SANZIONI_DATA.items || []).filter(x => matchEnt(x.ente)).slice(0, 5),
+      bancaItaliaSanzioni: (window.BANCADITALIA_DATA && window.BANCADITALIA_DATA.items || []).filter(x => matchEnt(x.ente)).slice(0, 5),
+      lobbyingUeBruxelles: (window.EU_LOBBY_DATA && window.EU_LOBBY_DATA.topItaly || []).filter(x => matchEnt(x.nome)).slice(0, 4),
+      murUstatAteneo: (window.ATENEI_USTAT_DATA && window.ATENEI_USTAT_DATA.atenei || []).find(x => matchEnt(x.nome)) || null,
+      idrogeoComune: comRec && window.IDROGEO_SUMMARY && window.IDROGEO_SUMMARY.topExposed ? (window.IDROGEO_SUMMARY.topExposed.find(x => x.cid === comRec.id) || null) : null,
+      anomalieIncrociateHub: (window.ANOMALIE_INCROCIATE_DATA && window.ANOMALIE_INCROCIATE_DATA.triangoloLobbyFondi || []).find(x => (cf && x.cf === cf) || matchEnt(x.nome)) || null,
     };
   }
 
@@ -1191,10 +1197,43 @@ REGOLE FERREE:
         const r = await FA.searchRnaMisure(query, { limit: 15 });
         return { ok: true, archive: 'rna_misure_2017_2026', indexedTotal: r.indexedTotal, adHocTotali: r.totalAdHocAll, trovati: r.total, top: r.rows.map(x => ({ car: x.car, data: x.dt, autorita: x.auth, tipo: x.tipo, titolo: x.tit, beneficiario: x.ben, url: x.url })) };
       }
+      if (a === 'albi_pretori') {
+        const r = await FA.searchAlbiPretori(query, { limit: 15 });
+        return { ok: true, archive: 'albi_pretori_all', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ data: x.dt, fonte: x.src, comune: x.com, prov: x.prov, reg: x.reg, titolo: x.tit, url: x.url })) };
+      }
+      if (a === 'albi_dir') {
+        const r = await FA.searchAlbiDir(query, { reg: region || '', limit: 12 });
+        return { ok: true, archive: 'albi_pretori_7896', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ comune: x.com, prov: x.prov, reg: x.reg, dominio: x.domain, cms: x.cms, alboUrl: x.alboUrl, atUrl: x.atUrl, pec: x.pec, hasRss: x.hasRss })) };
+      }
+      if (a === 'consob') {
+        const r = await FA.searchConsob(query, { limit: 15 });
+        return { ok: true, archive: 'consob_sanzioni_pg', indexedTotal: r.indexedTotal, trovati: r.total, top: r.rows.map(x => ({ delibera: x.num, societa: x.ente, categoria: x.cat, titolo: x.tit, url: x.url })) };
+      }
+      if (a === 'atenei_ustat') {
+        const U = window.ATENEI_USTAT_DATA;
+        if (!U) return { ok: false, error: 'MUR USTAT non caricato' };
+        const ql = String(query || '').toLowerCase();
+        const rows = (U.atenei || []).filter(x => !ql || `${x.nome} ${x.reg}`.toLowerCase().includes(ql)).slice(0, 15);
+        return { ok: true, archive: 'mur_ustat_atenei', meta: U.meta, trovati: rows.length, top: rows.map(x => ({ ateneo: x.nome, reg: x.reg, tasse24: fmtEur(x.gettito24), deltaPct: x.deltaGettitoPct, ruolo: x.ruoloTot, contratti: x.contrTot, precariatoPct: x.precariatoPct })) };
+      }
+      if (a === 'idrogeo') {
+        const I = window.IDROGEO_SUMMARY;
+        if (!I) return { ok: false, error: 'ISPRA IdroGEO non caricato' };
+        const ql = String(query || '').toLowerCase();
+        const rows = (I.topExposed || []).filter(x => !ql || `${x.n} ${x.p} ${x.r}`.toLowerCase().includes(ql)).slice(0, 15);
+        return { ok: true, archive: 'ispra_idrogeo_7512', meta: I.meta, trovati: rows.length, top: rows };
+      }
+      if (a === 'anomalie_incrociate') {
+        const AN = window.ANOMALIE_INCROCIATE_DATA;
+        if (!AN) return { ok: false, error: 'Radar Anomalie non caricato' };
+        const ql = String(query || '').toLowerCase();
+        const filt = (arr) => (arr || []).filter(x => !ql || JSON.stringify(x).toLowerCase().includes(ql)).slice(0, 8);
+        return { ok: true, archive: 'anomalie_incrociate', meta: AN.meta, triangoloLobbyFondi: filt(AN.triangoloLobbyFondi), sanzionatiAnac: filt(AN.sanzionatiAnac), neoEts: filt(AN.neoEtsSproporzione), partecipateCritiche: filt(AN.partecipateCritiche), comuniMultiRischio: filt(AN.comuniMultiRischio) };
+      }
       // 'all' or CF11 lookup across all full archives
       const c11 = String(query || '').match(/\b(\d{11})\b/);
       if (c11) return { ok: true, archive: 'all_by_cf', ...(await FA.queryCode11All(c11[1])) };
-      const [p, d, s, ru, rna, pl, fts, rl, eul, bi] = await Promise.all([
+      const [p, d, s, ru, rna, pl, fts, rl, eul, bi, cs, alb] = await Promise.all([
         FA.searchPartecipate(query, { limit: 5 }).catch(() => null),
         FA.searchDonazioni(query, { limit: 5 }).catch(() => null),
         FA.searchSovvenzioni(query, { limit: 6 }).catch(() => null),
@@ -1205,8 +1244,13 @@ REGOLE FERREE:
         FA.searchRatingLegalita(query, { limit: 5 }).catch(() => null),
         FA.searchEuLobby(query, { limit: 5 }).catch(() => null),
         FA.searchBancaItalia(query, { limit: 5 }).catch(() => null),
+        FA.searchConsob(query, { limit: 5 }).catch(() => null),
+        FA.searchAlbiPretori(query, { limit: 5 }).catch(() => null),
       ]);
-      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [], runts: ru ? ru.rows : [], rnaAiuti: rna ? rna.rows : [], perlapa: pl ? pl.rows : [], euFts: fts ? fts.rows : [], ratingLegalita: rl ? rl.rows : [], euLobby: eul ? eul.rows : [], bancaItaliaSanzioni: bi ? bi.rows : [] };
+      const qlAll = String(query || '').toLowerCase();
+      const ustatHits = (window.ATENEI_USTAT_DATA && window.ATENEI_USTAT_DATA.atenei || []).filter(x => `${x.nome} ${x.reg}`.toLowerCase().includes(qlAll)).slice(0, 4);
+      const anomHits = (window.ANOMALIE_INCROCIATE_DATA && window.ANOMALIE_INCROCIATE_DATA.triangoloLobbyFondi || []).filter(x => `${x.nome} ${x.cf}`.toLowerCase().includes(qlAll)).slice(0, 4);
+      return { ok: true, archive: 'all', partecipate: p ? p.rows : [], donazioni: d ? d.rows : [], sovvenzioni: s ? s.rows : [], runts: ru ? ru.rows : [], rnaAiuti: rna ? rna.rows : [], perlapa: pl ? pl.rows : [], euFts: fts ? fts.rows : [], ratingLegalita: rl ? rl.rows : [], euLobby: eul ? eul.rows : [], bancaItaliaSanzioni: bi ? bi.rows : [], consobSanzioni: cs ? cs.rows : [], albiPretoriAtti: alb ? alb.rows : [], murUstatAtenei: ustatHits, anomalieIncrociate: anomHits };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
@@ -1966,6 +2010,8 @@ REGOLE FERREE:
           else if (t === 'tesoretto' && window.OSS_API) window.OSS_API.jumpToPolitica('tesoretto', a.query || '');
           else if (t === 'manovra' && window.OSS_API) window.OSS_API.jumpToPolitica('allocs', a.query || '');
           else if (t === 'universita' && window.UNIVERSITA_UI) window.UNIVERSITA_UI.open('bandi', a.query || '');
+          else if (t === 'anomalie' && window.OSS_SHELL) window.OSS_SHELL.navigateTo({ tab: 'anomalie' });
+          else if (t === 'albi' && window.OSS_SHELL) window.OSS_SHELL.navigateTo({ tab: 'albi' });
           return { navigated: t, query: a.query || '' };
         }
         case 'report_get_state': return repApi ? { active: repApi.getFullContext ? repApi.getFullContext(null, 8) : repApi.getActive(), focusedTarget, allReports: repApi.list() } : { error: 'Report Studio non disponibile' };
@@ -2161,9 +2207,9 @@ REGOLE FERREE:
     { name: 'search_cig_6m', description: 'Apre ed esegue in diretta una ricerca full-text SQLite FTS5 sul motore integrale dei 6 Milioni di CIG ANAC (2017–2026) filtrando per Regione, parole chiave nell oggetto (es. asfalt* OR strad*), CF Ente o P.IVA Impresa, E RESTITUISCE in chat i KPI aggregati e i primi 10 CIG reali estratti dal database.', parameters: { type: 'object', properties: { region: { type: 'string', description: 'Regione o città (es. Lazio, Roma, Campania, Nazionale)' }, query: { type: 'string', description: 'Parole chiave oggetto/CIG (es. asfalt* OR strad*)' }, ente_cf: { type: 'string', description: 'CF Ente Appaltante opzionale' }, impresa_piva: { type: 'string', description: 'P.IVA impresa vincitrice opzionale' } } } },
     { name: 'search_5x1000_80k', description: 'Interroga l archivio INTEGRALE di TUTTI i 92.294 enti italiani del 5×1000 (Agenzia delle Entrate AF 2024 + confronto storico AF 2023 con delta %) per nome, Codice Fiscale 11 cifre, Comune o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Nome associazione/fondazione, CF 11 cifre o Comune (es. "Cuori Blu", "96038950018", "Beth El")' }, region: { type: 'string', description: 'Regione italiana opzionale (es. LAZIO, PIEMONTE, LOMBARDIA)' } }, required: ['query'] } },
     { name: 'search_tar_10k', description: 'Interroga l archivio INTEGRALE di TUTTE le 46.289 sentenze amministrative 2017–2026 (10 anni) su spesa pubblica da tutti i 31 TAR e Consiglio di Stato (OpenGA) per parola chiave, Comune, CIG, materia o Regione.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'Parola chiave nell oggetto ricorso, Comune, CIG o tribunale (es. "interdittiva", "balneari", "payback", "Consip")' }, region: { type: 'string', description: 'Regione italiana o NAZIONALE (CDS) opzionale' } }, required: ['query'] } },
-    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli: RUNTS 175.130 ETS (archive="runts"), Aiuti di Stato Individuali RNA 2017–26 PG 10 anni / 611.625 imprese €643,71 Mld (archive="rna_aiuti"), Misure & Aiuti Ad Hoc RNA 2017–26 9.344 misure / 652 Ad Hoc (archive="rna_misure"), Fondi UE Diretti Bruxelles FTS 2014–25 12 anni / 68.101 grant / 10.699 PG €25,57 Mld (archive="eu_fts"), Registro Trasparenza Lobbying UE Bruxelles 1.201 org. IT €83,12M/anno + top 600 UE (archive="eu_lobby"), Sanzioni Banca d Italia Vigilanza & AML 2022–26 153 provvedimenti PG / 40 AML (archive="bancaditalia"), Beni & Aziende Confiscate alle Mafie ANBSC 49.643 beni / 2.152 Comuni / 3.507 società PG (archive="beni_confiscati"), Rating di Legalità AGCM 18.264 imprese PG & revoche (archive="rating_legalita"), Concorsi PA inPA 16.909 bandi [1.909 aperti + 15.000 storici chiusi] (archive="inpa_concorsi"), Corte dei Conti 11.094 delibere Controllo & Giurisdizione (archive="corte_conti"), Delibere Vigilanza & Sanzioni ANAC 3.984 atti 2016–2026 (archive="anac_delibere"), Consulenze Esterne PA PerlaPA 2014–26 solo PG 6.460 incarichi €75,17M (archive="perlapa"), OdG Camera accolti 2016–2025 1.450 atti (archive="odg_storici"), 7.979 partecipate MEF (archive="partecipate"), 2.748 donatori PG (archive="donazioni"), 116.138 sovvenzioni 20 Regioni 2017–26 (archive="sovvenzioni"), 2.905 progetti UE bloccati (archive="eu_stalled"), bandi UE TED (archive="ted") o tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'runts', 'rna_aiuti', 'rna_misure', 'eu_fts', 'eu_lobby', 'bancaditalia', 'beni_confiscati', 'rating_legalita', 'inpa_concorsi', 'corte_conti', 'anac_delibere', 'perlapa', 'odg_storici', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
+    { name: 'search_full_archives', description: 'Interroga gli archivi INTEGRALI 100% senza tagli: RUNTS 175.130 ETS (archive="runts"), Aiuti di Stato Individuali RNA 2017–26 PG 10 anni / 611.625 imprese €643,71 Mld (archive="rna_aiuti"), Misure & Aiuti Ad Hoc RNA 2017–26 9.344 misure / 652 Ad Hoc (archive="rna_misure"), Fondi UE Diretti Bruxelles FTS 2014–25 12 anni / 68.101 grant / 10.699 PG €25,57 Mld (archive="eu_fts"), Registro Trasparenza Lobbying UE Bruxelles 1.201 org. IT €83,12M/anno + top 600 UE (archive="eu_lobby"), Sanzioni Banca d Italia Vigilanza & AML 2022–26 153 provvedimenti PG / 40 AML (archive="bancaditalia"), Sanzioni CONSOB PG (archive="consob"), Albi Pretori Live 8.570 atti (archive="albi_pretori") & Directory 7.896 Comuni (archive="albi_dir"), MUR USTAT Finanze & Precariato 100 Atenei (archive="atenei_ustat"), Rischio Idrogeologico ISPRA IdroGEO 7.512 Comuni (archive="idrogeo"), Radar Top Anomalie Incrociate 1.323 segnali & Grafo Follow the Money (archive="anomalie_incrociate"), Beni Confiscati ANBSC 49.643 beni (archive="beni_confiscati"), Rating Legalità AGCM 18.264 PG (archive="rating_legalita"), Concorsi PA inPA 16.909 bandi (archive="inpa_concorsi"), Corte dei Conti 11.094 atti (archive="corte_conti"), Delibere ANAC 3.984 atti (archive="anac_delibere"), PerlaPA 6.460 consulenze PG (archive="perlapa"), OdG Camera 1.450 (archive="odg_storici"), 7.979 partecipate MEF (archive="partecipate"), 2.748 donatori PG (archive="donazioni"), 116.138 sovvenzioni 20 Regioni (archive="sovvenzioni"), 2.905 progetti UE bloccati (archive="eu_stalled"), bandi UE TED (archive="ted") o tutti insieme per P.IVA/CF (archive="all").', parameters: { type: 'object', properties: { archive: { type: 'string', enum: ['all', 'runts', 'rna_aiuti', 'rna_misure', 'eu_fts', 'eu_lobby', 'bancaditalia', 'consob', 'albi_pretori', 'albi_dir', 'atenei_ustat', 'idrogeo', 'anomalie_incrociate', 'beni_confiscati', 'rating_legalita', 'inpa_concorsi', 'corte_conti', 'anac_delibere', 'perlapa', 'odg_storici', 'partecipate', 'donazioni', 'sovvenzioni', 'eu_stalled', 'ted'] }, query: { type: 'string', description: 'Nome ente/società, P.IVA/CF 11 cifre, Comune o parola chiave' }, region: { type: 'string' } }, required: ['archive', 'query'] } },
     { name: 'analyze_external_document', description: 'Analizza il testo di una delibera, determina, bando o PDF esterno allegato/incollato dall utente (100% client-side con oscuramento automatico GDPR 0-CF16): estrae P.IVA, codici CIG, CUP, società e PA e li incrocia subito con OpenSanctions/EDES, AGCM, ANAC RF1, MEF Partecipate, Donazioni Partiti e Lobbying Camera.', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Testo del documento/delibera da incrociare' }, filename: { type: 'string', description: 'Nome file opzionale' } }, required: ['text'] } },
-    { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita'] }, query: { type: 'string' } }, required: ['target'] } },
+    { name: 'navigate_ui', description: 'Apre una vista della piattaforma in diretta sullo schermo dell utente.', parameters: { type: 'object', properties: { target: { type: 'string', enum: ['reports', 'aleph', 'sanita', 'municipi', 'mappa', 'tar', 'ted', 'agcm', 'mafia', 'donazioni', 'manovra', 'tesoretto', 'universita', 'anomalie', 'albi'] }, query: { type: 'string' } }, required: ['target'] } },
     { name: 'report_get_state', description: 'Legge lo stato completo del Report attivo in Report Studio (titolo, sintesi, tutte le parti con KPI, righe, note, fonte e filtri catturati).', parameters: { type: 'object', properties: {} } },
     { name: 'report_create', description: 'Crea un nuovo Report in Report Studio e lo apre dal vivo sullo schermo.', parameters: { type: 'object', properties: { title: { type: 'string' }, subtitle: { type: 'string' }, summary: { type: 'string' } }, required: ['title'] } },
     { name: 'report_add_section', description: 'Aggiunge una nuova parte al report attivo in Report Studio con KPI reali, tabella dati, commento analitico, fonte ufficiale e filtri applicati.', parameters: { type: 'object', properties: { title: { type: 'string' }, badge: { type: 'string' }, kpis: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } } } }, headers: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } }, note: { type: 'string' }, source: { type: 'string' }, filters_desc: { type: 'string', description: 'Filtri o criteri di estrazione con cui i dati sono stati ricavati' } }, required: ['title'] } },
@@ -3157,6 +3203,95 @@ REGOLE FERREE:
           !wantsReport ? { label: `✦ Crea Report ${md.citta} Municipi`, prompt: `Crea un report sui Municipi di ${md.citta}${sel ? ' ' + sel.nome : ''}` } : { label: 'Scarica Word (.DOCX)', prompt: 'Esporta report in Word' },
           { label: `Apri vista Municipi ${md.citta} →`, nav: { target: 'municipi' } },
         ],
+      };
+    }
+
+    // B9. Motore Universale Albi Pretori (7.896 Comuni), ISPRA IdroGEO (7.512), MUR USTAT (100 Atenei), CONSOB, Banca d'Italia AML, Lobby UE & Top Anomalie/Grafo
+    const cleanLocalQ = (extraWords) => {
+      let s = norm(raw).replace(/\b(mostrami|mostra|dimmi|fammi|elenca|trova|cerca|apri|vedere|vedi|quali|quale|chi|cosa|come|sono|hanno|fa|fanno|piu|meno|molto|tutti|tutte|il|lo|la|i|gli|le|l|un|uno|una|di|del|dello|della|dei|degli|delle|da|dal|dalla|in|nel|nella|su|sul|sulla|con|per|tra|fra|a|al|alla|e|ed|o|suo|sue)\b/gi, ' ');
+      if (extraWords) s = s.replace(extraWords, ' ');
+      return s.replace(/\s+/g, ' ').trim();
+    };
+
+    if (/\b(albo\s+pretorio|albi\s+pretori|albopop|determin[ae]\s+comunal|determine\s+a\s+contrarre)\b/.test(low)) {
+      const cleanQ = cleanLocalQ(/\b(albo|albi|pretorio|pretori|albopop|determine|determina|comunali|comune|contrarre)\b/gi);
+      let dirR = await call('search_full_archives', { archive: 'albi_dir', query: cleanQ });
+      if (cleanQ && (!dirR.top || !dirR.top.length)) dirR = await call('search_full_archives', { archive: 'albi_dir', query: '' });
+      const actR = await call('search_full_archives', { archive: 'albi_pretori', query: cleanQ });
+      const lines = [
+        `**Motore Universale Albi Pretori & Determine (7.896/7.896 Comuni · 8.570 atti indicizzati · GDPR 0-PF):**`,
+        dirR.top && dirR.top.length ? `\n**Comuni trovati (${fmtInt(dirR.trovati)}):**\n` + dirR.top.slice(0, 5).map(c => `- **${c.comune} (${c.prov})** — dominio \`${c.dominio || 'n.d.'}\`${c.cms ? ` · CMS ${c.cms}` : ''}${c.hasRss ? ' · **AlboPOP RSS Live**' : ''}${c.pec ? ` · PEC \`${c.pec}\`` : ''}`).join('\n') : '',
+        actR.top && actR.top.length ? `\n**Ultimi atti pubblici indicizzati (${fmtInt(actR.trovati)}):**\n` + actR.top.slice(0, 5).map(a => `- **${a.comune}** (${a.data || ''}, ${a.fonte}): ${a.titolo}`).join('\n') : '',
+      ].filter(Boolean);
+      return {
+        text: lines.join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Motore Albi Pretori (7.896 Comuni) →', nav: { target: 'albi' } }],
+      };
+    }
+
+    if (/\b(idrogeo|frane|frana|alluvion|rischio\s+idrogeologic|dissesto\s+idrogeologic)\b/.test(low)) {
+      const cleanQ = cleanLocalQ(/\b(idrogeo|ispra|rischio|dissesto|idrogeologico|idrogeologica|frane|frana|alluvioni|alluvione|comuni|comune|esposti|esposte)\b/gi);
+      let ig = await call('search_full_archives', { archive: 'idrogeo', query: cleanQ });
+      if (cleanQ && (!ig.top || !ig.top.length)) ig = await call('search_full_archives', { archive: 'idrogeo', query: '' });
+      const im = ig.meta || {};
+      return {
+        text: `**Rischio Idrogeologico ISPRA IdroGEO (${fmtInt(im.comuniMatched || 7512)} Comuni italiani mappati · GDPR 0-PF):**\n- Popolazione esposta a **Frane P3+P4**: **${fmtInt(im.totalFranePopP34 || 1264272)}** abitanti\n- Popolazione esposta ad **Alluvioni P2 (media)**: **${fmtInt(im.totalAlluvPopP2 || 6693593)}** abitanti (**${fmtInt(im.totalAlluvPopP3 || 2352759)}** in fascia alta P3)\n\n**Principali Comuni esposti${cleanQ ? ' (' + cleanQ + ')' : ''}:**\n` +
+          (ig.top || []).slice(0, 6).map(x => `- **${x.n} (${x.p}, ${x.r})**: **${fmtInt(x.totExpPop)}** ab. esposti (${x.expPct}%) — Frane P3+P4: ${x.frP34Pct}% sup. (${fmtInt(x.frPop)} ab.) · Alluvioni P2: ${x.allP2Pct}% sup. (${fmtInt(x.allPopP2)} ab.)`).join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Mappa Italia (7.896 Comuni) →', nav: { target: 'mappa' } }],
+      };
+    }
+
+    if (/\b(consob|banca\s+d'?italia|antiriciclaggio|\baml\b)\b/.test(low)) {
+      const wantConsob = /\bconsob\b/.test(low);
+      const cleanQ = cleanLocalQ(/\b(consob|banca|italia|sanzioni|sanzione|vigilanza|antiriciclaggio|aml)\b/gi);
+      let res = await call('search_full_archives', { archive: wantConsob ? 'consob' : 'bancaditalia', query: cleanQ });
+      if (cleanQ && (!res.top || !res.top.length)) res = await call('search_full_archives', { archive: wantConsob ? 'consob' : 'bancaditalia', query: '' });
+      return {
+        text: wantConsob
+          ? `**CONSOB — Sanzioni Vigilanza Societaria (Solo PG · ${fmtInt(res.indexedTotal || 38)} provvedimenti · ${fmtInt(res.trovati)} trovati):**\n\n` + (res.top || []).slice(0, 7).map(x => `- **${x.societa}** (Delibera n. ${x.delibera} · ${x.categoria}): ${x.titolo}`).join('\n')
+          : `**Banca d'Italia — Provvedimenti Sanzionatori Vigilanza & AML (Solo PG · ${fmtInt(res.indexedTotal || 153)} atti, di cui ${fmtInt(res.totaleAml || 40)} Antiriciclaggio AML):**\n\n` + (res.top || []).slice(0, 7).map(x => `- **${x.ente}** (${x.data} · ${x.tipo} · ${x.categoria}): ${x.titolo}`).join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Sanzioni AGCM, Banca d\'Italia & CONSOB →', nav: { target: 'agcm' } }],
+      };
+    }
+
+    if (/\b(ustat|precariato\s+docent|docenti\s+a\s+contratto|tasse\s+(universitar|student)|gettito\s+tasse\s+atene)\b/.test(low)) {
+      const cleanQ = cleanLocalQ(/\b(mur|ustat|precariato|docenti|contratto|ruolo|tasse|universitarie|studenti|atenei|ateneo|universita|classifica)\b/gi);
+      let us = await call('search_full_archives', { archive: 'atenei_ustat', query: cleanQ });
+      if (cleanQ && (!us.top || !us.top.length)) us = await call('search_full_archives', { archive: 'atenei_ustat', query: '' });
+      const um = us.meta || {};
+      return {
+        text: `**MUR USTAT — Finanze & Precariato Didattico (${fmtInt(um.ateneiCount || 100)} Atenei italiani · GDPR 0-PF):**\n- **Tasse studentesche 2024:** **${fmtEur(um.totalGettito24Eur || 4444590303)}**\n- **Docenti di ruolo (2024):** **${fmtInt(um.totalDocentiRuolo || 89786)}** vs **Docenti a contratto (2023/24):** **${fmtInt(um.totalDocentiContratto || 36652)}** (**${um.pctPrecariatoNazionale || 29.0}%** precariato nazionale)\n\n` +
+          (us.top || []).slice(0, 6).map(x => `- **${x.ateneo}** (${x.reg}): Tasse 2024 **${x.tasse24}**${x.deltaPct != null ? ` (${x.deltaPct >= 0 ? '+' : ''}${x.deltaPct}%)` : ''} · Ruolo ${fmtInt(x.ruolo)} vs Contratto ${fmtInt(x.contratti)} (**${x.precariatoPct}% precariato**)`).join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Finanze & Precariato Atenei (MUR USTAT) →', nav: { target: 'universita' } }],
+      };
+    }
+
+    if (/\b(lobby\s*ue|lobbying\s*ue|bruxelles|registro\s+trasparenza\s+ue|pass\s+pe)\b/.test(low)) {
+      const cleanQ = cleanLocalQ(/\b(lobby|lobbying|ue|europa|europeo|bruxelles|registro|trasparenza|pass|pe)\b/gi);
+      let el = await call('search_full_archives', { archive: 'eu_lobby', query: cleanQ });
+      if (cleanQ && (!el.top || !el.top.length)) el = await call('search_full_archives', { archive: 'eu_lobby', query: '' });
+      return {
+        text: `**Registro Trasparenza Lobbying UE Bruxelles (${fmtInt(el.italyTotal || 1201)} organizzazioni IT · € 83,12M/anno · ${fmtInt(el.trovati)} trovati):**\n\n` +
+          (el.top || []).slice(0, 7).map(x => `- **${x.nome}** (${x.citta || x.paese} · ${x.categoria}): spesa ${x.spesaLobbyAnno} · ${x.passPE || 0} pass PE${x.anacEur && x.anacEur !== '—' ? ` · ANAC: ${x.anacEur}` : ''}${x.ftsEur && x.ftsEur !== '—' ? ` · UE FTS: ${x.ftsEur}` : ''}`).join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Lobbying Camera & UE →', nav: { target: 'donazioni' } }],
+      };
+    }
+
+    if (/\b(anomalie\s+incrociate|top\s+anomalie|follow\s+the\s+money|grafo\s+relazioni|triangolo\s+lobby|entity\s+resolution)\b/.test(low)) {
+      const cleanQ = cleanLocalQ(/\b(top|anomalie|incrociate|radar|grafo|follow|the|money|triangolo|lobby|fondi|partiti|entity|resolution)\b/gi);
+      let an = await call('search_full_archives', { archive: 'anomalie_incrociate', query: cleanQ });
+      if (cleanQ && !(an.triangoloLobbyFondi && an.triangoloLobbyFondi.length)) an = await call('search_full_archives', { archive: 'anomalie_incrociate', query: '' });
+      const am = an.meta || {};
+      return {
+        text: `**Radar "Top Anomalie Incrociate Italia" (${fmtInt(am.totalSignals || 1323)} segnali Entity Resolution su 45+ archivi · GDPR 0-PF):**\n- **Triangolo Lobby × Fondi × Partiti:** **${fmtInt(am.p4Count || 421)}** hub multi-archivio (45 visualizzabili nel Grafo HD)\n- **Sanzionati (AGCM/BdI/CONSOB/Rating) × ANAC:** **${fmtInt(am.p1Count || 127)}**\n- **Neo-ETS RUNTS / € 0 5×1000 × Manovra:** **${fmtInt(am.p2Count || 258)}**\n- **Partecipate Critiche × PerlaPA:** **${fmtInt(am.p3Count || 361)}**\n- **Comuni Multi-Rischio (Art. 143 × ANBSC × OSL × TAR × IdroGEO):** **${fmtInt(am.p5Count || 156)}**\n\n**Primi Hub Multi-Archivio:**\n` +
+          (an.triangoloLobbyFondi || []).slice(0, 5).map(h => `- **${h.nome}** (**${h.nSources} archivi**: ${(h.sources || []).join(', ')}) — ANAC ${fmtEur(h.anacEur)} · UE FTS ${fmtEur(h.ftsEur)} · Donazioni ${fmtEur(h.donEur)}`).join('\n'),
+        tools: toolsUsed,
+        actions: [{ label: 'Apri Radar Anomalie & Grafo Follow the Money →', nav: { target: 'anomalie' } }],
       };
     }
 
@@ -4950,6 +5085,9 @@ REGOLE FERREE:
     renderMessages();
 
     try {
+      if (window.OSS_LAZY && window.OSS_LAZY.ensureAll) {
+        await window.OSS_LAZY.ensureAll();
+      }
       let out;
       if (cfg.provider === 'gemini' && cfg.apiKey) {
         out = await runGeminiAgent();
