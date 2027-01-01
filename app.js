@@ -3842,6 +3842,9 @@
 
     document.getElementById('dr-body').innerHTML = parts.join('');
     document.getElementById('drawer-backdrop').classList.add('open');
+    if (window.ANOMALIE_ALBI_UI && window.ANOMALIE_ALBI_UI.injectComuneDrawerCard) {
+      window.ANOMALIE_ALBI_UI.injectComuneDrawerCard(m, document.getElementById('dr-body'));
+    }
 
     // Wire Patrimonio & Art. 30 card buttons inside Scheda Comune
     const bPatS = document.getElementById('dr-btn-pat-search');
