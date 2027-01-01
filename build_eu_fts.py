@@ -24,7 +24,7 @@ APP_DIR = os.path.join(ROOT, "app")
 CACHE_DIR = os.path.join(ROOT, "data", "eu_fts")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
-YEARS = [2023, 2024, 2025]
+YEARS = list(range(2014, 2026))
 CF11_RE = re.compile(r"^\d{11}$")
 CF16_RE = re.compile(r"\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b")
 
@@ -269,7 +269,7 @@ def main():
     payload = {
         "meta": {
             "generatedAt": datetime.date.today().isoformat(),
-            "period": "2023–2025 (Direct & Indirect EU Commission Management)",
+            "period": "2014–2025 (12 anni completi · Direct & Indirect EU Management)",
             "source": "Commissione Europea — Financial Transparency System (DG Budget)",
             "sourceUrl": "https://ec.europa.eu/budget/financial-transparency-system/index.html",
             "totalGrantsIT": tot_rows_it,

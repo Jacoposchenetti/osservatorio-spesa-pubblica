@@ -36,13 +36,17 @@ CIG_RE = re.compile(r"\b(?:CIG[:\s#]*)([A-Z0-9]{10})\b")
 
 # ANAC official Liferay type IDs verified on anticorruzione.it/consulta-i-documenti
 STREAMS = [
-    ("Provvedimento d'ordine", "119163", "", 5),
-    ("Vigilanza collaborativa", "31240561", "", 4),
-    ("Relazione vigilanza", "255521458", "", 4),
-    ("Delibera (Sanzioni / Vigilanza)", "119160", "sanzione", 6),
-    ("Delibera (Affidamenti / Appalti)", "119160", "vigilanza appalti", 6),
-    ("Delibera (Conflitto / Inconferibilità)", "119160", "inconferibilità", 4),
-    ("Delibera (Recenti 2024–2026)", "119160", "", 16),
+    ("Provvedimento d'ordine", "119163", "", 15),
+    ("Vigilanza collaborativa", "31240561", "", 12),
+    ("Relazione vigilanza", "255521458", "", 10),
+    ("Delibera (Sanzioni / Pecuniarie)", "119160", "sanzione", 20),
+    ("Delibera (Affidamenti / Appalti)", "119160", "vigilanza appalti", 20),
+    ("Delibera (Affidamento Diretto)", "119160", "affidamento diretto", 15),
+    ("Delibera (Conflitto / Inconferibilità)", "119160", "inconferibilità", 15),
+    ("Delibera (Varianti / Proroghe)", "119160", "variante proroga", 12),
+    ("Delibera (Sanità / ASL)", "119160", "azienda sanitaria", 12),
+    ("Delibera (PNRR / Partecipate)", "119160", "partecipata", 10),
+    ("Delibera (Storico 2016–2026)", "119160", "", 60),
 ]
 
 MONTH_IT = {

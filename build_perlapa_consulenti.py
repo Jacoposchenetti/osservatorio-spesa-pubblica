@@ -45,11 +45,12 @@ CF11_RE = re.compile(r"^\d{11}$")
 
 # Broad legal-form & institutional stems to capture virtually all corporate/institutional PG consultancies
 PG_TOKENS = [
-    "S.R.L.", "SRL", "S.P.A.", "SPA", "S.A.S.", "S.N.C.", "STUDIO", "FONDAZIONE",
-    "CONSORZIO", "COOPERATIVA", "COOP", "ASSOCIAZIONE", "ISTITUTO", "UNIVERSITA",
-    "SOCIETA", "CONSULTING", "ADVISORY", "PARTNERS", "ENGINEERING", "DELOITTE",
-    "PRICEWATERHOUSE", "PWC", "KPMG", "ERNST", "MCKINSEY", "ACCENTURE", "ALMAVIVA",
-    "NOMISMA", "CENSIS", "FORMEL", "IFEL", "ANCI", "MAGGIOLI", "DEDAGROUP", "ENGINEERING",
+    "S.R.L.", "SRL", "S.R.L.S.", "S.P.A.", "SPA", "S.A.S.", "S.N.C.", "S.C.A.R.L.", "S.C.R.L.",
+    "STUDIO", "STUDIO ASSOCIATO", "FONDAZIONE", "CONSORZIO", "COOPERATIVA", "COOP", "ASSOCIAZIONE",
+    "ISTITUTO", "UNIVERSITA", "POLITECNICO", "SOCIETA", "CONSULTING", "ADVISORY", "PARTNERS",
+    "ENGINEERING", "DELOITTE", "PRICEWATERHOUSE", "PWC", "KPMG", "ERNST", "MCKINSEY", "ACCENTURE",
+    "ALMAVIVA", "NOMISMA", "CENSIS", "FORMEL", "IFEL", "ANCI", "MAGGIOLI", "DEDAGROUP",
+    "GROUP", "HOLDING", "SYSTEMS", "TECH", "CENTRO", "ETS", "ONLUS", "SERVIZI", "GESTIONE", "RICERCA",
 ]
 PG_TOKENS = list(dict.fromkeys(PG_TOKENS))
 
@@ -70,8 +71,8 @@ def fetch_token_year(args):
         except Exception:
             pass
     out = []
-    # Paginate up to 15 pages x 100 = 1,500 rows per (year, token), ordered by Compenso desc if supported, else default
-    for page in range(1, 16):
+    # Paginate up to 40 pages x 100 = 4,000 rows per (year, token)
+    for page in range(1, 41):
         qs = urllib.parse.urlencode({
             "pageNumber": page,
             "pageSize": 100,
@@ -166,7 +167,7 @@ def main():
     print("[1/3] Fetching official national aggregate statistics from PerlaPA (StatisticheIncarichi)...", flush=True)
     stats_raw = get_json("https://adp-api.perlapa.gov.it/api/public/incarichi/StatisticheIncarichi")
 
-    years = list(range(2018, 2027))
+    years = list(range(2014, 2027))
     tasks = [(yr, tok) for yr in years for tok in PG_TOKENS]
     print(f"[2/3] Querying PerlaPA PG-only API across {len(years)} years x {len(PG_TOKENS)} legal-form tokens ({len(tasks)} queries)...", flush=True)
     seen_id = set()

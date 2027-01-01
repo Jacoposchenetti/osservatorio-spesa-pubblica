@@ -29,7 +29,11 @@ os.makedirs(IN_DIR, exist_ok=True)
 HDRS = {"User-Agent": "Mozilla/5.0 OsservatorioSpesaPubblica/1.0"}
 CF16_RE = re.compile(r"\b[A-Z]{6}[0-9]{2}[A-EHLMPR-T][0-9]{2}[A-Z][0-9]{3}[A-Z]\b")
 
-URLS = [
+URLS_2024 = [
+    f"https://www.agenziaentrate.gov.it/portale/documents/d/guest/5x1000-af-2024-elenco-destinatari-ammessi-al-contributo-{i}-agg-15-10-2026"
+    for i in range(1, 8)
+]
+URLS_2023 = [
     f"https://www.agenziaentrate.gov.it/portale/documents/d/guest/5x1000-af-2023-elenco-destinatari-ammessi-al-contributo-{i}-agg-08-10-2026"
     for i in range(1, 7)
 ]
@@ -58,39 +62,20 @@ def parse_it_num(s):
         return 0.0
 
 
-def fetch_part(idx_u):
-    idx, u = idx_u
-    dst = os.path.join(IN_DIR, f"5x1000_2023_p{idx}.csv")
+def fetch_part(args):
+    yr, idx, u = args
+    dst = os.path.join(IN_DIR, f"5x1000_{yr}_p{idx}.csv")
     if os.path.exists(dst) and os.path.getsize(dst) > 5000:
         return dst
-    data = urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=30).read()
+    data = urllib.request.urlopen(urllib.request.Request(u, headers=HDRS), timeout=35).read()
+    assert not data.startswith(b"%PDF"), f"Unexpected PDF at {u}"
     open(dst, "wb").write(data)
     return dst
 
 
-def load_js(fn):
-    raw = open(os.path.join(APP_DIR, fn), encoding="utf-8").read().split("=", 1)[1].strip()
-    if raw.endswith(";"):
-        raw = raw[:-1]
-    return json.loads(raw)
-
-
-def main():
-    t0 = time.time()
-    print("[1/3] Downloading all 6 Agenzia delle Entrate 5x1000 official CSV files...", flush=True)
-    files = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-        for dst in ex.map(fetch_part, list(enumerate(URLS, 1))):
-            files.append(dst)
-    print(f"  Downloaded {len(files)} CSV parts ({sum(os.path.getsize(f) for f in files)/1e6:.2f} MB total)", flush=True)
-
-    print("[2/3] Parsing ALL Italian 5x1000 beneficiaries...", flush=True)
+def parse_5x1000_csvs(files):
     entities = []
     by_cf = {}
-    by_norm = defaultdict(list)
-    by_reg = defaultdict(lambda: {"cnt": 0, "scelte": 0, "eur": 0.0})
-    by_cat = defaultdict(lambda: {"cnt": 0, "scelte": 0, "eur": 0.0})
-
     for fp in sorted(files):
         raw = open(fp, encoding="utf-8-sig", errors="ignore").read()
         lines = raw.splitlines()
@@ -101,7 +86,6 @@ def main():
                 break
         rdr = csv.DictReader(lines[h_idx:], delimiter=";")
         for row in rdr:
-            # Map columns dynamically
             cf = ""
             nome = ""
             reg = ""
@@ -136,35 +120,76 @@ def main():
             cat = " · ".join(cats[:2]) if cats else "Altro"
             if not cf or not nome or CF16_RE.search(cf) or CF16_RE.search(nome):
                 continue
-            # Pad 11-digit numeric CF if leading zeros stripped
             if cf.isdigit() and len(cf) < 11:
                 cf = cf.zfill(11)
-            rec = {
-                "cf": cf,
-                "nome": nome[:110],
-                "reg": reg,
-                "pr": pr,
-                "com": com[:40],
-                "cat": cat[:45],
-                "scelte": scelte,
-                "eur": round(eur, 2),
-            }
-            entities.append(rec)
-            by_cf[cf] = rec
-            kn = norm_ent(nome)
-            if len(kn) >= 5:
-                by_norm[kn].append(rec)
-            br = by_reg[reg or "ALTRO"]
-            br["cnt"] += 1
-            br["scelte"] += scelte
-            br["eur"] += eur
-            bc = by_cat[cat or "Altro"]
-            bc["cnt"] += 1
-            bc["scelte"] += scelte
-            bc["eur"] += eur
+            if not (cf.isdigit() and len(cf) == 11):
+                continue
+            if cf in by_cf:
+                by_cf[cf]["scelte"] += scelte
+                by_cf[cf]["eur"] = round(by_cf[cf]["eur"] + eur, 2)
+            else:
+                rec = {
+                    "cf": cf,
+                    "nome": nome[:110],
+                    "reg": reg,
+                    "pr": pr,
+                    "com": com[:40],
+                    "cat": cat[:45],
+                    "scelte": scelte,
+                    "eur": round(eur, 2),
+                }
+                entities.append(rec)
+                by_cf[cf] = rec
+    return entities, by_cf
+
+
+def load_js(fn):
+    raw = open(os.path.join(APP_DIR, fn), encoding="utf-8").read().split("=", 1)[1].strip()
+    if raw.endswith(";"):
+        raw = raw[:-1]
+    return json.loads(raw)
+
+
+def main():
+    t0 = time.time()
+    print("[1/3] Downloading official Agenzia delle Entrate 5x1000 CSVs (AF 2024 [7 parts] + AF 2023 [6 parts])...", flush=True)
+    jobs24 = [(2024, i, u) for i, u in enumerate(URLS_2024, 1)]
+    jobs23 = [(2023, i, u) for i, u in enumerate(URLS_2023, 1)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
+        files24 = list(ex.map(fetch_part, jobs24))
+        files23 = list(ex.map(fetch_part, jobs23))
+    print(f"  AF 2024: {len(files24)} CSV parts ({sum(os.path.getsize(f) for f in files24)/1e6:.2f} MB) | AF 2023: {len(files23)} CSV parts ({sum(os.path.getsize(f) for f in files23)/1e6:.2f} MB)", flush=True)
+
+    print("[2/3] Parsing ALL Italian 5x1000 beneficiaries (AF 2024 + YoY delta vs AF 2023)...", flush=True)
+    entities, by_cf = parse_5x1000_csvs(files24)
+    ent23, by_cf23 = parse_5x1000_csvs(files23)
+    by_norm = defaultdict(list)
+    by_reg = defaultdict(lambda: {"cnt": 0, "scelte": 0, "eur": 0.0})
+    by_cat = defaultdict(lambda: {"cnt": 0, "scelte": 0, "eur": 0.0})
+
+    for rec in entities:
+        p23 = by_cf23.get(rec["cf"])
+        e23 = p23["eur"] if p23 else 0.0
+        s23 = p23["scelte"] if p23 else 0
+        rec["scelte23"] = s23
+        rec["eur23"] = round(e23, 2)
+        rec["deltaEur"] = round(rec["eur"] - e23, 2)
+        rec["deltaPct"] = round(((rec["eur"] - e23) / e23) * 100.0, 1) if e23 >= 500 else None
+        kn = norm_ent(rec["nome"])
+        if len(kn) >= 5:
+            by_norm[kn].append(rec)
+        br = by_reg[rec["reg"] or "ALTRO"]
+        br["cnt"] += 1
+        br["scelte"] += rec["scelte"]
+        br["eur"] += rec["eur"]
+        bc = by_cat[rec["cat"] or "Altro"]
+        bc["cnt"] += 1
+        bc["scelte"] += rec["scelte"]
+        bc["eur"] += rec["eur"]
 
     print(
-        f"  Parsed {len(entities):,} Italian 5x1000 entities | Total scelte={sum(e['scelte'] for e in entities):,} | Total EUR={sum(e['eur'] for e in entities)/1e6:.2f}M",
+        f"  AF 2024: {len(entities):,} entities | scelte={sum(e['scelte'] for e in entities):,} | EUR={sum(e['eur'] for e in entities)/1e6:.2f}M "
+        f"(vs AF 2023: {len(ent23):,} entities | EUR={sum(e['eur'] for e in ent23)/1e6:.2f}M)",
         flush=True,
     )
 
@@ -365,18 +390,23 @@ def main():
 
     top_national = sorted(entities, key=lambda e: -e["eur"])[:200]
     top_fondazioni = sorted([e for e in entities if "FONDAZIONE" in e["nome"].upper()], key=lambda e: -e["eur"])[:120]
+    top_growth = sorted([e for e in entities if e.get("eur23", 0) >= 10000 and e.get("deltaEur", 0) > 0], key=lambda e: -e["deltaEur"])[:60]
 
     payload = {
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
-            "annoFinanziario": 2023,
-            "updatedSource": "08/10/2026",
+            "annoFinanziario": 2024,
+            "yearsCovered": [2023, 2024],
+            "updatedSource": "15/10/2026",
             "totalEntities": len(entities),
             "totalScelte": sum(e["scelte"] for e in entities),
             "totalEur": round(sum(e["eur"] for e in entities), 0),
+            "totalEntities2023": len(ent23),
+            "totalScelte2023": sum(e["scelte"] for e in ent23),
+            "totalEur2023": round(sum(e["eur"] for e in ent23), 0),
             "ldbMatched": len(ldb_benchmark),
             "regMatched": len(reg_benchmark),
-            "sourceUrl": "https://www.agenziaentrate.gov.it/portale/elenco-complessivo-dei-beneficiari-2023",
+            "sourceUrl": "https://www.agenziaentrate.gov.it/portale/elenco-complessivo-dei-beneficiari",
             "runtsUrl": "https://servizi.lavoro.gov.it/runts/it-it/Ricerca-enti",
             "gdprLeaks": 0,
         },
@@ -392,6 +422,7 @@ def main():
         "regBenchmark": reg_benchmark[:100],
         "topNational": top_national,
         "topFondazioni": top_fondazioni,
+        "topGrowth2324": top_growth,
     }
 
     js = "window.CINQUE_PER_MILLE_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n"

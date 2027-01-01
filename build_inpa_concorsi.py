@@ -85,13 +85,25 @@ def main():
     p0 = fetch_page(0, size=100, status="OPEN")
     total_open = int(p0.get("totalElements") or 0)
     total_pages = int(p0.get("totalPages") or 0)
-    print(f"[1/2] inPA OPEN concorsi: {total_open:,} across {total_pages} pages...", flush=True)
+    print(f"[1/3] inPA OPEN concorsi: {total_open:,} across {total_pages} pages...", flush=True)
 
     raw_items = list(p0.get("content") or [])
     if total_pages > 1:
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
             for pg in ex.map(lambda i: fetch_page(i, size=100, status="OPEN"), range(1, min(total_pages, 35))):
                 raw_items.extend(pg.get("content") or [])
+
+    # Also harvest recent CLOSED historical PA concorsi (up to 15,000 most recent across 150 pages!)
+    p0c = fetch_page(0, size=100, status="CLOSED")
+    total_closed_all = int(p0c.get("totalElements") or 0)
+    closed_pages = min(int(p0c.get("totalPages") or 0), 150)
+    print(f"[2/3] inPA CLOSED historical concorsi: {total_closed_all:,} total (harvesting {closed_pages*100:,} most recent)...", flush=True)
+    closed_raw = list(p0c.get("content") or [])
+    if closed_pages > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            for pg in ex.map(lambda i: fetch_page(i, size=100, status="CLOSED"), range(1, closed_pages)):
+                closed_raw.extend(pg.get("content") or [])
+    print(f"  Harvested {len(closed_raw):,} historical CLOSED concorsi!", flush=True)
 
     seen = set()
     items = []
@@ -146,9 +158,55 @@ def main():
             "cand": cand, "pub": pub, "scad": scad, "proc": proc, "cats": ", ".join(cats), "url": url,
         })
 
+    # Process historical CLOSED concorsi (for full-archive search & PA hiring frequency stats!)
+    seen_c = set(seen)
+    closed_items = []
+    closed_by_yr = Counter()
+    closed_by_ente = defaultdict(lambda: {"ente": "", "cnt": 0, "posti": 0, "reg": ""})
+    closed_tot_posti = 0
+    for c in closed_raw:
+        cid = str(c.get("id") or "")
+        if not cid or cid in seen_c:
+            continue
+        seen_c.add(cid)
+        cod = str(c.get("codice") or "")[:40]
+        tit = " ".join(str(c.get("titolo") or "").split())[:160]
+        enti = c.get("entiRiferimento") or []
+        ente = " ".join(str(enti[0] if enti else (c.get("ente") or "")).split())[:95]
+        fig = " ".join(str(c.get("figuraRicercata") or "").split())[:80]
+        if not tit or CF16_RE.search(tit + " " + ente + " " + fig):
+            continue
+        sedi = [str(s) for s in (c.get("sedi") or []) if s][:2]
+        reg = detect_reg(sedi)
+        pa_cat = classify_pa(ente)
+        posti = int(c.get("numPosti") or 0)
+        if posti < 0 or posti > 50000:
+            posti = 0
+        cand = int(c.get("numCandidatureSubmitted") or 0)
+        pub = str(c.get("dataPubblicazione") or "")[:10]
+        scad = str(c.get("dataScadenza") or "")[:10]
+        proc = str(c.get("tipoProcedura") or "CONCORSO")[:30]
+        url = f"https://www.inpa.gov.it/bandi-e-avvisi/dettaglio-bando-avviso/?concorso_id={cid}"
+        if pub[:4].isdigit():
+            closed_by_yr[pub[:4]] += 1
+        closed_tot_posti += posti
+        if ente:
+            be = closed_by_ente[ente]
+            be["ente"] = ente
+            be["cnt"] += 1
+            be["posti"] += posti
+            if not be["reg"]:
+                be["reg"] = reg
+        closed_items.append({
+            "id": cid, "cod": cod, "ente": ente, "paCat": pa_cat, "reg": reg,
+            "sedi": ", ".join(sedi), "tit": tit, "fig": fig, "posti": posti,
+            "cand": cand, "pub": pub, "scad": scad, "proc": proc, "url": url, "st": "CLOSED",
+        })
+
     # Sort by soonest deadline first (or most seats)
     items.sort(key=lambda x: (x["scad"] or "9999-99-99", -x["posti"]))
     top_enti = sorted(by_ente.values(), key=lambda x: (x["posti"], x["cnt"]), reverse=True)[:100]
+    top_enti_hist = sorted(closed_by_ente.values(), key=lambda x: (x["cnt"], x["posti"]), reverse=True)[:100]
 
     payload = {
         "meta": {
@@ -159,11 +217,16 @@ def main():
             "totalPosti": tot_posti,
             "totalCandidature": tot_cand,
             "uniqueEnti": len(by_ente),
+            "totalClosedOfficial": total_closed_all,
+            "closedIndexed": len(closed_items),
+            "closedPostiIndexed": closed_tot_posti,
         },
         "byRegion": [{"reg": k, "cnt": v} for k, v in by_reg.most_common(25)],
         "byPaCat": [{"cat": k, "cnt": v} for k, v in by_pa_cat.most_common(10)],
         "byProc": [{"proc": k, "cnt": v} for k, v in by_proc.most_common(10)],
+        "closedByYear": [{"yr": k, "cnt": v} for k, v in sorted(closed_by_yr.items())],
         "topEnti": top_enti,
+        "topEntiStorico": top_enti_hist,
         "items": items[:350],
     }
 
@@ -172,8 +235,9 @@ def main():
     js_path = os.path.join(APP_DIR, "inpa_concorsi.js")
     open(js_path, "w", encoding="utf-8").write(js_str)
 
-    gz_rows = [[x["id"], x["cod"], x["ente"], x["paCat"], x["reg"], x["sedi"], x["tit"], x["fig"], x["posti"], x["cand"], x["pub"], x["scad"], x["proc"], x["url"]] for x in items]
-    gz_raw = json.dumps({"n": len(gz_rows), "posti": tot_posti, "rows": gz_rows}, ensure_ascii=False, separators=(",", ":"))
+    all_gz = items + closed_items
+    gz_rows = [[x["id"], x["cod"], x["ente"], x["paCat"], x["reg"], x["sedi"], x["tit"], x["fig"], x["posti"], x["cand"], x["pub"], x["scad"], x["proc"], x["url"], x.get("st", "OPEN")] for x in all_gz]
+    gz_raw = json.dumps({"n": len(gz_rows), "nOpen": len(items), "nClosed": len(closed_items), "posti": tot_posti + closed_tot_posti, "rows": gz_rows}, ensure_ascii=False, separators=(",", ":"))
     assert not CF16_RE.search(gz_raw), "GDPR FAIL inpa_concorsi_all.json.gz"
     gz_path = os.path.join(APP_DIR, "inpa_concorsi_all.json.gz")
     with gzip.open(gz_path, "wt", encoding="utf-8", compresslevel=9) as f:

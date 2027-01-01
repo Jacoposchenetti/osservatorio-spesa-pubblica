@@ -660,15 +660,8 @@ REG_GRANT_PATTERNS = [
 ]
 
 
-def parse_rna_regional_grants(records, raw_counter):
-    """Integrate official Regional Administration grants from cached MiMIT RNA 2025-2026 ZIPs (rebalances sparse Regions!)."""
-    import glob, zipfile
-    rna_dir = os.path.join(BASE, "data", "rna_aiuti_zip")
-    zips = sorted(glob.glob(os.path.join(rna_dir, "OpenData_Aiuti_202*.zip")))
-    if not zips:
-        return
-    # Count existing records per region so we know which ones are sparse (< 2,500)
-    existing_cnt = Counter(r["reg"] for r in records)
+def _rna_reg_worker(zp):
+    import zipfile
     bad_b = bytes(range(0x00, 0x09)) + b"\x0b\x0c" + bytes(range(0x0E, 0x20))
     trans = bytes.maketrans(bad_b, b" " * len(bad_b))
 
@@ -682,91 +675,115 @@ def parse_rna_regional_grants(records, raw_counter):
         i = t.rfind("}")
         return t[i + 1:] if i >= 0 else t
 
-    per_reg_buf = defaultdict(list)
-    for zp in zips:
-        try:
-            zf = zipfile.ZipFile(zp)
-            xns = [n for n in zf.namelist() if n.lower().endswith(".xml")]
-            if not xns:
-                continue
-            with zf.open(xns[0]) as rs:
-                for _, elem in ET.iterparse(_CleanStream(rs), events=("end",)):
-                    if _sn(elem.tag) != "AIUTO":
-                        continue
-                    auth = ""
-                    ben = ""
-                    cf = ""
-                    dt = ""
-                    tit = ""
-                    mis = ""
-                    lk = ""
-                    eur = 0.0
-                    for ch in elem:
-                        tg = _sn(ch.tag)
-                        if tg == "SOGGETTO_CONCEDENTE": auth = " ".join((ch.text or "").split())
-                        elif tg == "DENOMINAZIONE_BENEFICIARIO": ben = " ".join((ch.text or "").split())
-                        elif tg == "CODICE_FISCALE_BENEFICIARIO": cf = (ch.text or "").strip().upper()
-                        elif tg == "DATA_CONCESSIONE": dt = (ch.text or "").strip()[:10]
-                        elif tg == "TITOLO_PROGETTO": tit = " ".join((ch.text or "").split())
-                        elif tg == "TITOLO_MISURA": mis = " ".join((ch.text or "").split())
-                        elif tg == "LINK_TRASPARENZA_NAZIONALE": lk = (ch.text or "").strip()
-                        elif tg == "COMPONENTI_AIUTO":
-                            for comp in ch:
-                                for c2 in comp:
-                                    if _sn(c2.tag) == "STRUMENTI_AIUTO":
-                                        for st in c2:
-                                            for s2 in st:
-                                                if _sn(s2.tag) == "ELEMENTO_DI_AIUTO":
-                                                    try: eur += float((s2.text or "0").replace(",", "."))
-                                                    except Exception: pass
-                    elem.clear()
-                    if not auth or eur < 1000:
-                        continue
-                    matched_reg = None
-                    for rn, rx in REG_GRANT_PATTERNS:
-                        if rx.search(auth):
-                            matched_reg = rn
-                            break
-                    if not matched_reg:
-                        continue
-                    raw_counter[matched_reg] += 1
-                    cf_c = clean_cf_pg(cf)
-                    if not cf_c or cf_c == "__PF_REJECT__" or not is_safe_pg(ben, cf_c):
-                        continue
-                    yr = parse_year(dt) or 2025
-                    obj = CF16_RE.sub("", (tit or mis)[:155])
-                    norma = CF16_RE.sub("", mis[:130])
-                    cat = classify(ben, obj + " " + norma)
-                    # Always keep Parrocchie/Sagre/Fondazioni/Associazioni/Coop; for sparse regions keep up to 2,200 top grants!
-                    per_reg_buf[matched_reg].append({
-                        "reg": matched_reg,
-                        "ente": f"{auth[:58]} (RNA Reg.)",
-                        "yr": yr,
-                        "ben": ben[:120],
-                        "cf": cf_c,
-                        "eur": round(eur, 2),
-                        "cat": cat,
-                        "mod": "Contributo Regionale RNA",
-                        "norma": norma,
-                        "obj": obj,
-                        "isDirect": bool(DIRECT_MODE_RE.search(obj + " " + norma)),
-                        "url": lk if lk.startswith("http") else "https://www.incentivitalia.gov.it/rna/rna-trasparenza/aiuti",
-                    })
-        except Exception as e:
-            print(f"  RNA regional stream warn ({os.path.basename(zp)}): {e}", flush=True)
+    raw_loc = Counter()
+    buf_loc = defaultdict(list)
+    try:
+        zf = zipfile.ZipFile(zp)
+        xns = [n for n in zf.namelist() if n.lower().endswith(".xml")]
+        if not xns:
+            return raw_loc, buf_loc
+        with zf.open(xns[0]) as rs:
+            for _, elem in ET.iterparse(_CleanStream(rs), events=("end",)):
+                if _sn(elem.tag) != "AIUTO":
+                    continue
+                auth = ben = cf = dt = tit = mis = lk = ""
+                eur = 0.0
+                for ch in elem:
+                    tg = _sn(ch.tag)
+                    if tg == "SOGGETTO_CONCEDENTE": auth = " ".join((ch.text or "").split())
+                    elif tg == "DENOMINAZIONE_BENEFICIARIO": ben = " ".join((ch.text or "").split())
+                    elif tg == "CODICE_FISCALE_BENEFICIARIO": cf = (ch.text or "").strip().upper()
+                    elif tg == "DATA_CONCESSIONE": dt = (ch.text or "").strip()[:10]
+                    elif tg == "TITOLO_PROGETTO": tit = " ".join((ch.text or "").split())
+                    elif tg == "TITOLO_MISURA": mis = " ".join((ch.text or "").split())
+                    elif tg == "LINK_TRASPARENZA_NAZIONALE": lk = (ch.text or "").strip()
+                    elif tg == "COMPONENTI_AIUTO":
+                        for comp in ch:
+                            for c2 in comp:
+                                if _sn(c2.tag) == "STRUMENTI_AIUTO":
+                                    for st in c2:
+                                        for s2 in st:
+                                            if _sn(s2.tag) == "ELEMENTO_DI_AIUTO":
+                                                try: eur += float((s2.text or "0").replace(",", "."))
+                                                except Exception: pass
+                elem.clear()
+                if not auth or eur < 1000:
+                    continue
+                matched_reg = None
+                for rn, rx in REG_GRANT_PATTERNS:
+                    if rx.search(auth):
+                        matched_reg = rn
+                        break
+                if not matched_reg:
+                    continue
+                raw_loc[matched_reg] += 1
+                cf_c = clean_cf_pg(cf)
+                if not cf_c or cf_c == "__PF_REJECT__" or not is_safe_pg(ben, cf_c):
+                    continue
+                yr = parse_year(dt) or 2025
+                obj = CF16_RE.sub("", (tit or mis)[:155])
+                norma = CF16_RE.sub("", mis[:130])
+                cat = classify(ben, obj + " " + norma)
+                buf_loc[matched_reg].append({
+                    "reg": matched_reg,
+                    "ente": f"{auth[:58]} (RNA Reg.)",
+                    "yr": yr,
+                    "ben": ben[:120],
+                    "cf": cf_c,
+                    "eur": round(eur, 2),
+                    "cat": cat,
+                    "mod": "Contributo Regionale RNA",
+                    "norma": norma,
+                    "obj": obj,
+                    "isDirect": bool(DIRECT_MODE_RE.search(obj + " " + norma)),
+                    "url": lk if lk.startswith("http") else "https://www.incentivitalia.gov.it/rna/rna-trasparenza/aiuti",
+                })
+    except Exception:
+        pass
+    # Pre-prune per ZIP to keep IPC compact (keep top 600 per region per month, prioritizing civic/third-sector)
+    for rn in list(buf_loc.keys()):
+        lst = buf_loc[rn]
+        if len(lst) > 500:
+            lst.sort(key=lambda x: (0 if x["cat"] in ("Parrocchie, Chiese & Oratori", "Sagre, Feste, Pro Loco & Turismo", "Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi") else 1, -x["eur"]))
+            buf_loc[rn] = lst[:500]
+    return raw_loc, buf_loc
 
-    # Cap per region intelligently so every sparse region jumps to 1,500-2,500+ rich PG grants without bloating gzip!
+
+def parse_rna_regional_grants(records, raw_counter):
+    """Integrate official Regional Administration grants from ALL cached MiMIT RNA 2017-2026 ZIPs across 6 workers."""
+    import concurrent.futures, glob
+    rna_dir = os.path.join(BASE, "data", "rna_aiuti_zip")
+    zips = sorted(glob.glob(os.path.join(rna_dir, "OpenData_Aiuti_*.zip")))
+    if not zips:
+        return
+    print(f"  Scanning {len(zips)} cached MiMIT RNA ZIPs (2017–2026) across 6 CPU workers for Regional Administration grants...", flush=True)
+    existing_cnt = Counter(r["reg"] for r in records)
+    per_reg_buf = defaultdict(list)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=6) as pex:
+        for raw_loc, buf_loc in pex.map(_rna_reg_worker, zips):
+            for k, v in raw_loc.items():
+                raw_counter[k] += v
+            for rn, lst in buf_loc.items():
+                per_reg_buf[rn].extend(lst)
+
+    # Cap per region intelligently across 2017-2026 so every sparse region reaches 3,500+ rich PG grants without bloating gzip!
+    civic_cats = {"Parrocchie, Chiese & Oratori", "Sagre, Feste, Pro Loco & Turismo", "Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi"}
     for rn, lst in per_reg_buf.items():
         lst.sort(key=lambda x: (-x["eur"], -x["yr"]))
-        civic = [x for x in lst if x["cat"] in ("Parrocchie, Chiese & Oratori", "Sagre, Feste, Pro Loco & Turismo", "Fondazioni & Cultura", "Associazioni, Terzo Settore & Sport", "Cooperative & Consorzi")]
-        other = [x for x in lst if x not in civic]
-        cap_total = 2600 if existing_cnt[rn] < 2000 else 600
+        civic = []
+        other = []
+        for x in lst:
+            if x["cat"] in civic_cats:
+                civic.append(x)
+            else:
+                other.append(x)
+        cap_total = 3500 if existing_cnt[rn] < 3000 else 1200
         chosen = civic[:min(len(civic), cap_total)]
         rem = cap_total - len(chosen)
         if rem > 0:
             chosen.extend(other[:rem])
         records.extend(chosen)
-        print(f"  RNA Regional boost {rn:22s}: +{len(chosen):4d} PG grants (from {len(lst):,} regional RNA rows)", flush=True)
+        print(f"  RNA Regional boost {rn:22s}: +{len(chosen):4d} PG grants (from {len(lst):,} 2017-2026 regional RNA rows)", flush=True)
 
 
 def main():

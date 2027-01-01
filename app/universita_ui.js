@@ -442,7 +442,7 @@
     if (repBtn && window.OSS_REPORTS_API) {
       repBtn.onclick = () => {
         if (window.OSS_REPORTS_API.list && !window.OSS_REPORTS_API.list().length && window.OSS_REPORTS_API.create) {
-          window.OSS_REPORTS_API.create('Dossier Giurisprudenza Concorsi Universitari (TAR & CdS)', 'Provvedimenti OpenGA 2025–2026 anonimizzati all\'origine.');
+          window.OSS_REPORTS_API.create('Dossier Giurisprudenza Concorsi Universitari (TAR & CdS)', 'Provvedimenti OpenGA 2017–2026 anonimizzati all\'origine.');
         }
         if (window.OSS_REPORTS_API.addSection) {
           window.OSS_REPORTS_API.addSection({
@@ -576,7 +576,7 @@
             <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#1d4ed8;">Osservatorio Università &amp; Ricerca · Livelli 1–3 (GDPR 0-PF)</div>
             <h2 style="margin:4px 0 6px; font-size:21px; font-family:var(--ed-serif,Georgia,serif); color:#0f172a;">Concorsi Universitari, Chiamate MUR, Sentenze TAR &amp; Audit Verbali OpenAlex</h2>
             <p style="margin:0; font-size:13px; color:#475569; max-width:900px; line-height:1.5;">
-              Monitoraggio pubblico su <strong>${fmtInt(m.openBandiTot)} bandi MUR aperti oggi</strong> (8 canali ufficiali), storico di <strong>${fmtInt(m.histProfTot)} chiamate docenti I/II fascia</strong>, <strong>${fmtInt(m.tarTot)} sentenze TAR &amp; Consiglio di Stato (2025–2026)</strong> sui concorsi accademici, più <strong>Audit Verbali &amp; Co-Authorship 100% client-side su OpenAlex</strong> (zero-server, anti-omonimia ORCID).
+              Monitoraggio pubblico su <strong>${fmtInt(m.openBandiTot)} bandi MUR aperti oggi</strong> (8 canali ufficiali), storico di <strong>${fmtInt(m.histProfTot)} chiamate docenti I/II fascia</strong>, <strong>${fmtInt(m.tarTot)} sentenze TAR &amp; Consiglio di Stato (2017–2026)</strong> sui concorsi accademici, più <strong>Audit Verbali &amp; Co-Authorship 100% client-side su OpenAlex</strong> (zero-server, anti-omonimia ORCID).
             </p>
           </div>
           <div style="font-size:11px; color:#64748b; text-align:right;">
@@ -610,7 +610,7 @@
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; border-top:1px solid #e2e8f0; padding-top:12px;">
           <button type="button" class="btn ${state.subtab === 'bandi' ? 'btn-primary' : 'btn-outline'}" data-uni-st="bandi">1. Bandi MUR &amp; Classifica Atenei (${fmtInt(m.openBandiTot)})</button>
-          <button type="button" class="btn ${state.subtab === 'inpa' ? 'btn-primary' : 'btn-outline'}" data-uni-st="inpa">2. Concorsi PA Aperti inPA (${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 0)} · ${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalPosti) || 0)} posti)</button>
+          <button type="button" class="btn ${state.subtab === 'inpa' ? 'btn-primary' : 'btn-outline'}" data-uni-st="inpa">2. Concorsi PA inPA (${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.totalOpen) || 0)} aperti + ${fmtInt((window.INPA_CONCORSI_DATA && window.INPA_CONCORSI_DATA.meta && window.INPA_CONCORSI_DATA.meta.closedIndexed) || 0)} storici)</button>
           <button type="button" class="btn ${state.subtab === 'tar' ? 'btn-primary' : 'btn-outline'}" data-uni-st="tar">3. Sentenze TAR / CdS Concorsi (${fmtInt(m.tarTot)})</button>
           <button type="button" class="btn ${state.subtab === 'audit' ? 'btn-primary' : 'btn-outline'}" data-uni-st="audit">4. Audit Singolo Concorso (OpenAlex · Zero-Server)</button>
         </div>
@@ -640,6 +640,8 @@
     if (!state.inpaQ) state.inpaQ = '';
     if (!state.inpaReg) state.inpaReg = '';
     if (!state.inpaCat) state.inpaCat = '';
+    if (!state.inpaStatus) state.inpaStatus = 'ALL';
+    const totIndexed = (m.totalOpen || 0) + (m.closedIndexed || 0);
     const q = state.inpaQ.trim().toLowerCase();
     const list = (INPA.items || []).filter(r => {
       if (state.inpaReg && r.reg !== state.inpaReg) return false;
@@ -650,10 +652,15 @@
     body.innerHTML = `
       <div class="card" style="margin-bottom:12px; border-left:4px solid #0f766e; background:#f0fdfa; font-size:12.5px; color:#334155;">
         <strong>Concorsi Pubblici PA Nazionali — Portale Ufficiale inPA (Dipartimento Funzione Pubblica):</strong>
-        <strong>${fmtInt(m.totalOpen)} bandi aperti oggi</strong> per <strong>${fmtInt(m.totalPosti)} posti</strong> su <strong>${fmtInt(m.uniqueEnti)} enti pubblici</strong> (Comuni, ASL/Ospedali, Ministeri, Regioni, Università · 0 dati personali).
+        <strong>${fmtInt(m.totalOpen)} bandi aperti oggi</strong> per <strong>${fmtInt(m.totalPosti)} posti</strong> su <strong>${fmtInt(m.uniqueEnti)} enti pubblici</strong> + <strong>${fmtInt(m.closedIndexed || 0)} concorsi storici chiusi</strong> (su ${fmtInt(m.totalClosedOfficial || 0)} in archivio ufficiale inPA · totale <strong>${fmtInt(totIndexed)} bandi ricercabili</strong> · 0 dati personali).
       </div>
       <div class="card" style="padding:12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <input type="text" id="inpa-q" class="search-input" value="${esc(state.inpaQ)}" placeholder="Cerca profilo (es. infermiere, psicologo, istruttore, dirigente), Comune, ASL..." style="flex:1; min-width:220px;" />
+        <select id="inpa-status" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+          <option value="ALL" ${state.inpaStatus === 'ALL' ? 'selected' : ''}>Aperti + Storici (${fmtInt(totIndexed)})</option>
+          <option value="OPEN" ${state.inpaStatus === 'OPEN' ? 'selected' : ''}>Solo Aperti (${fmtInt(m.totalOpen)})</option>
+          <option value="CLOSED" ${state.inpaStatus === 'CLOSED' ? 'selected' : ''}>Solo Chiusi Storici (${fmtInt(m.closedIndexed || 0)})</option>
+        </select>
         <select id="inpa-reg" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
           <option value="">Tutte le Regioni</option>
           ${(INPA.byRegion || []).map(x => `<option value="${esc(x.reg)}" ${state.inpaReg === x.reg ? 'selected' : ''}>${esc(x.reg)} (${x.cnt})</option>`).join('')}
@@ -662,7 +669,7 @@
           <option value="">Tutte le PA</option>
           ${(INPA.byPaCat || []).map(x => `<option value="${esc(x.cat)}" ${state.inpaCat === x.cat ? 'selected' : ''}>${esc(x.cat)} (${x.cnt})</option>`).join('')}
         </select>
-        <button type="button" class="btn btn-primary btn-sm" id="inpa-full-btn">Cerca in tutti i ${fmtInt(m.totalOpen)} bandi →</button>
+        <button type="button" class="btn btn-primary btn-sm" id="inpa-full-btn">Cerca in tutti i ${fmtInt(totIndexed)} bandi →</button>
       </div>
       <div id="inpa-full-res"></div>
       <div class="card" style="padding:0; overflow:hidden;">
@@ -678,7 +685,7 @@
                   <td style="text-align:right;font-weight:800;color:#1d4ed8;">${fmtInt(r.posti || 1)}</td>
                   <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">inPA ↗</a></td>
                 </tr>
-              `).join('') || '<tr><td colspan="5" style="text-align:center;padding:20px;color:#64748b;">Nessun bando nei primi 350 — usa "Cerca in tutti i bandi →" per interrogare l\'archivio integrale.</td></tr>'}
+              `).join('') || '<tr><td colspan="5" style="text-align:center;padding:20px;color:#64748b;">Nessun bando nei primi 350 aperti — usa "Cerca in tutti i bandi →" per interrogare l\'archivio integrale (aperti + 15.000 chiusi).</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -686,6 +693,8 @@
     `;
     const qi = body.querySelector('#inpa-q');
     if (qi) { let tm = null; qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { state.inpaQ = qi.value; renderInpaTab(body); const el = body.querySelector('#inpa-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 180); }; }
+    const ss = body.querySelector('#inpa-status');
+    if (ss) ss.onchange = (e) => { state.inpaStatus = e.target.value; renderInpaTab(body); };
     const rs = body.querySelector('#inpa-reg');
     if (rs) rs.onchange = (e) => { state.inpaReg = e.target.value; renderInpaTab(body); };
     const cs = body.querySelector('#inpa-cat');
@@ -695,11 +704,11 @@
       fb.onclick = async () => {
         const box = body.querySelector('#inpa-full-res');
         if (!box) return;
-        box.innerHTML = '<div class="card" style="padding:10px;margin-bottom:10px;">Ricerca in tutti i bandi inPA...</div>';
-        const res = await window.FULL_ARCHIVES.searchInpaConcorsi(state.inpaQ || '', { reg: state.inpaReg, paCat: state.inpaCat, limit: 60 });
+        box.innerHTML = '<div class="card" style="padding:10px;margin-bottom:10px;">Ricerca in tutti i 16.909 bandi inPA (aperti + storici chiusi)...</div>';
+        const res = await window.FULL_ARCHIVES.searchInpaConcorsi(state.inpaQ || '', { reg: state.inpaReg, paCat: state.inpaCat, status: state.inpaStatus, limit: 80 });
         box.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #0f766e;background:#f0fdfa;">
-          <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale inPA (${fmtInt(res.indexedTotal)} bandi): <strong>${fmtInt(res.total)}</strong> trovati · <strong>${fmtInt(res.totalPosti)} posti</strong></div>
-          <div style="max-height:240px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #ccfbf1;"><strong>${esc(x.ente)}</strong> (${esc(x.reg)} · <strong>${x.posti || 1} posti</strong> · scad. ${esc(x.scad)}) — ${esc(x.tit)} <a href="${esc(x.url)}" target="_blank" rel="noopener">inPA ↗</a></div>`).join('') || 'Nessun bando trovato.'}</div>
+          <div style="font-weight:700;margin-bottom:6px;">Archivio Integrale inPA (${fmtInt(res.indexedTotal)} bandi · ${fmtInt(res.indexedOpen)} aperti + ${fmtInt(res.indexedClosed)} chiusi): <strong>${fmtInt(res.total)}</strong> trovati (${fmtInt(res.totalOpen)} aperti · ${fmtInt(res.totalClosed)} chiusi · <strong>${fmtInt(res.totalPosti)} posti</strong>)</div>
+          <div style="max-height:260px;overflow-y:auto;font-size:11.5px;">${(res.rows || []).map(x => `<div style="padding:4px 0;border-top:1px solid #ccfbf1;"><span style="padding:1px 5px;border-radius:4px;font-size:9.5px;font-weight:700;${x.st === 'CLOSED' ? 'background:#e2e8f0;color:#475569;' : 'background:#dcfce7;color:#166534;'}">${x.st === 'CLOSED' ? 'CHIUSO' : 'APERTO'}</span> <strong>${esc(x.ente)}</strong> (${esc(x.reg)} · <strong>${x.posti || 1} posti</strong> · scad. ${esc(x.scad)}) — ${esc(x.tit)} <a href="${esc(x.url)}" target="_blank" rel="noopener">inPA ↗</a></div>`).join('') || 'Nessun bando trovato.'}</div>
         </div>`;
       };
     }
@@ -1074,7 +1083,7 @@
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
           <div>
-            <h3 style="margin:0; font-size:16px;">Giurisprudenza TAR &amp; Consiglio di Stato sui Concorsi Universitari (OpenGA 2025–2026)</h3>
+            <h3 style="margin:0; font-size:16px;">Giurisprudenza TAR &amp; Consiglio di Stato sui Concorsi Universitari (OpenGA 2017–2026)</h3>
             <div style="font-size:12px; color:#64748b;">
               Fonte ufficiale <strong>OpenGA (31/31 Corti Amministrative)</strong> — provvedimenti anonimizzati all'origine. Clicca qualsiasi riga per la <strong>scheda completa della sentenza</strong>.
             </div>
@@ -1213,18 +1222,18 @@
       const list = getTarFiltered();
       if (!window.OSS_REPORTS_API) return;
       if (!window.OSS_REPORTS_API.getActive()) {
-        window.OSS_REPORTS_API.create('Dossier Giurisprudenza Concorsi Universitari (TAR & CdS)', 'OpenGA 31/31 Corti Amministrative 2025–2026', `Estratte ${list.length} sentenze su concorsi universitari (${D.meta.tarAccolti} accolti/annullati su ${D.meta.tarTot} totali = ${D.meta.tarAccoltiPct}%).`);
+        window.OSS_REPORTS_API.create('Dossier Giurisprudenza Concorsi Universitari (TAR & CdS)', 'OpenGA 31/31 Corti Amministrative 2017–2026', `Estratte ${list.length} sentenze su concorsi universitari (${D.meta.tarAccolti} accolti/annullati su ${D.meta.tarTot} totali = ${D.meta.tarAccoltiPct}%).`);
       }
       window.OSS_REPORTS_API.addBlock(null, {
         title: `Sentenze TAR / CdS Concorsi Universitari${state.tarCat !== 'all' ? ' — ' + state.tarCat : ''}`,
-        badge: 'OpenGA 2025–2026 · GDPR 0-PF',
+        badge: 'OpenGA 2017–2026 · GDPR 0-PF',
         kpis: [
           { label: 'Sentenze filtrate', value: fmtInt(list.length) },
           { label: 'Accolti / Annullati (tot)', value: `${D.meta.tarAccolti} (${D.meta.tarAccoltiPct}%)` },
         ],
         headers: ['Data', 'Corte / N.', 'Categoria', 'Esito', 'Oggetto'],
         rows: list.slice(0, 15).map(r => [r.dt, `${r.court} ${r.num}`, r.cat, r.esito, r.obj.slice(0, 110)]),
-        source: 'Giustizia Amministrativa OpenGA (31/31 Corti, 2025–2026)',
+        source: 'Giustizia Amministrativa OpenGA (31/31 Corti, 2017–2026)',
       });
       window.OSS_REPORTS_API.open();
     };

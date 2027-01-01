@@ -338,19 +338,34 @@ def parse_zip_stream(ym, fp, by_cf, by_reg, by_auth, by_month, by_strum, top_sin
         print(f"  XML ParseError warning in {ym} (kept records parsed before error): {pe}", flush=True)
 
 
+def parse_one_zip_worker(args):
+    ym, fp = args
+    by_cf = {}
+    by_reg = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
+    by_auth = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
+    by_month = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
+    by_strum = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
+    top_single = []
+    totals = Counter()
+    t_m = time.time()
+    parse_zip_stream(ym, fp, by_cf, by_reg, by_auth, by_month, by_strum, top_single, totals)
+    return (ym, time.time() - t_m, by_cf, dict(by_reg), dict(by_auth), dict(by_month), dict(by_strum), top_single, dict(totals))
+
+
 def main():
     t0 = time.time()
-    # 36 full months: 2024_01 .. 2026_12
-    yms = [f"{yr}_{m:02d}" for yr in (2024, 2025, 2026) for m in range(1, 13)]
-    print(f"[1/3] Downloading {len(yms)} monthly MiMIT RNA OpenData_Aiuti ZIPs (2024–2026)...", flush=True)
+    # Full 10-year historical RNA archive: 2017_08 .. 2026_12 (113 monthly ZIPs, incl. COVID 2020–2022!)
+    yms = [f"{yr}_{m:02d}" for yr in range(2017, 2027) for m in range(1, 13) if not (yr == 2017 and m < 8)]
+    print(f"[1/3] Downloading {len(yms)} monthly MiMIT RNA OpenData_Aiuti ZIPs (2017–2026 · 10 years)...", flush=True)
     zips = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
         for ym, fp, st in ex.map(download_month, yms):
-            print(f"  {ym}: {st}", flush=True)
+            if st != "CACHED":
+                print(f"  {ym}: {st}", flush=True)
             if fp:
                 zips.append((ym, fp))
 
-    print(f"\n[2/3] Streaming {len(zips)} ZIP/XML archives (strict GDPR 11-digit PG only)...", flush=True)
+    print(f"\n[2/3] Parallel streaming {len(zips)} ZIP/XML archives across 6 CPU workers (strict GDPR 11-digit PG only)...", flush=True)
     by_cf = {}
     by_reg = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
     by_auth = defaultdict(lambda: {"cnt": 0, "nom": 0.0, "el": 0.0})
@@ -359,11 +374,41 @@ def main():
     top_single = []
     totals = Counter()
 
-    for ym, fp in sorted(zips):
-        t_m = time.time()
-        before = totals["pg_aiuti"]
-        parse_zip_stream(ym, fp, by_cf, by_reg, by_auth, by_month, by_strum, top_single, totals)
-        print(f"  Parsed {ym}: +{totals['pg_aiuti'] - before:,} PG aids ({time.time()-t_m:.1f}s) | unique PG CFs={len(by_cf):,}", flush=True)
+    done_n = 0
+    with concurrent.futures.ProcessPoolExecutor(max_workers=6) as pex:
+        for ym, dt_s, m_cf, m_reg, m_auth, m_mon, m_str, m_top, m_tot in pex.map(parse_one_zip_worker, sorted(zips)):
+            done_n += 1
+            for k, v in m_tot.items():
+                totals[k] += v
+            for k, v in m_reg.items():
+                by_reg[k]["cnt"] += v["cnt"]; by_reg[k]["nom"] += v["nom"]; by_reg[k]["el"] += v["el"]
+            for k, v in m_auth.items():
+                by_auth[k]["cnt"] += v["cnt"]; by_auth[k]["nom"] += v["nom"]; by_auth[k]["el"] += v["el"]
+            for k, v in m_mon.items():
+                by_month[k]["cnt"] += v["cnt"]; by_month[k]["nom"] += v["nom"]; by_month[k]["el"] += v["el"]
+            for k, v in m_str.items():
+                by_strum[k]["cnt"] += v["cnt"]; by_strum[k]["nom"] += v["nom"]; by_strum[k]["el"] += v["el"]
+            top_single.extend(m_top)
+            for cf, r in m_cf.items():
+                cur = by_cf.get(cf)
+                if cur is None:
+                    by_cf[cf] = r
+                else:
+                    cur["cnt"] += r["cnt"]
+                    cur["nom"] += r["nom"]
+                    cur["el"] += r["el"]
+                    cur["adhoc"] += r["adhoc"]
+                    if r["lastDt"] > cur["lastDt"]:
+                        cur["lastDt"] = r["lastDt"]
+                    if r["maxEl"] > cur["maxEl"] or (r["maxEl"] == cur["maxEl"] and r["maxNom"] > cur["maxNom"]):
+                        cur["maxEl"] = r["maxEl"]
+                        cur["maxNom"] = r["maxNom"]
+                        if r["topAuth"]:
+                            cur["topAuth"] = r["topAuth"]
+                        if r["topStrum"]:
+                            cur["topStrum"] = r["topStrum"]
+            if done_n % 12 == 0 or done_n == len(zips):
+                print(f"  Progress {done_n}/{len(zips)} ({ym}, {dt_s:.1f}s) | total PG aids={totals['pg_aiuti']:,} | unique PG CFs={len(by_cf):,}", flush=True)
 
     print("\n[3/3] Cross-matching PG beneficiaries against ANAC, Party Donations & MEF Partecipate...", flush=True)
     anac_map, don_map, part_set, _ = load_cross_maps()
@@ -389,14 +434,14 @@ def main():
         if ip:
             cross_part.append(r)
 
-    # Full searchable gzip archive: keep ALL PG firms with >= € 20,000 nominal/aid OR cross-matched with ANAC/Don/Part (compact tuples!)
+    # Full searchable gzip archive: keep ALL PG firms with >= € 50,000 nominal/aid over 2017-2026 OR cross-matched with ANAC/Don/Part
     # Tuple: [cf, ben, regIdx, cnt, round(nom), round(el), lastDt, topAuth, topStrum, adhocCnt, flags]
     # flags bitmask: 1=ANAC, 2=DON, 4=PART
     reg_list = sorted(by_reg.keys())
     reg_idx = {r: i for i, r in enumerate(reg_list)}
     gz_rows = []
     for r in all_pg:
-        if max(r["nom"], r["el"]) < 20_000 and not (r["anacEur"] or r["donEur"] or r["isPart"]):
+        if max(r["nom"], r["el"]) < 50_000 and not (r["anacEur"] or r["donEur"] or r["isPart"]):
             continue
         fl = (1 if r["anacEur"] else 0) | (2 if r["donEur"] else 0) | (4 if r["isPart"] else 0)
         gz_rows.append([
@@ -415,10 +460,10 @@ def main():
 
     gz_payload = {
         "updated": time.strftime("%Y-%m-%d"),
-        "period": "2025–2026 (24 mesi)",
+        "period": "2017–2026 (10 anni completi · incl. COVID)",
         "totalPgUnique": len(all_pg),
         "indexed": len(gz_rows),
-        "minThresholdEur": 20000,
+        "minThresholdEur": 50000,
         "regions": reg_list,
         "rows": gz_rows,
     }
@@ -440,7 +485,7 @@ def main():
     summary_payload = {
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
-            "period": "2024–2026 (36 mesi completi)",
+            "period": "2017–2026 (10 anni completi · incl. aiuti COVID 2020–22)",
             "monthsLoaded": len(zips),
             "rawRowsScanned": totals["raw_aiuti"],
             "pgGrantsRetained": totals["pg_aiuti"],
@@ -461,7 +506,7 @@ def main():
         "byMonth": [
             {"ym": k, "cnt": v["cnt"], "nom": round(v["nom"], 2), "el": round(v["el"], 2)}
             for k, v in sorted(by_month.items())
-            if k >= "2024-01"
+            if k >= "2017-08"
         ],
         "byAuthority": [
             {"auth": k, "cnt": v["cnt"], "nom": round(v["nom"], 2), "el": round(v["el"], 2)}

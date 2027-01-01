@@ -307,7 +307,7 @@ def fetch_corte_dei_conti():
 
     # Fetch real public Controllo & Giurisdizione rulings via headless Edge on banchedati.corteconti.it
     cache_cdc = os.path.join(CACHE_DIR, "cdc_delibere_cache.json")
-    cache_cdc = os.path.join(CACHE_DIR, "cdc_docs_real_5k.json")
+    cache_cdc = os.path.join(CACHE_DIR, "cdc_docs_real_15k.json")
     docs_out = []
     if os.path.exists(cache_cdc) and os.path.getsize(cache_cdc) > 2000:
         docs_out = json.load(open(cache_cdc, encoding="utf-8"))
@@ -333,6 +333,23 @@ def fetch_corte_dei_conti():
                 ("Personale / Dirigenti", "spesa di personale OR dirigenza OR incentivi tecnici"),
                 ("Beni Confiscati / Antimafia", "beni confiscati OR interdittiva antimafia OR mafia"),
                 ("Fondi Europei / Frodi UE", "frode comunitaria OR fondi strutturali OR FEASR"),
+                ("Controllo Regionale — Nord", "Regione Lombardia OR Regione Veneto OR Regione Piemonte OR Regione Emilia Romagna"),
+                ("Controllo Regionale — Centro", "Regione Lazio OR Regione Toscana OR Regione Marche OR Regione Umbria"),
+                ("Controllo Regionale — Sud", "Regione Campania OR Regione Sicilia OR Regione Calabria OR Regione Puglia"),
+                ("Controllo Regionale — Isole/Altre", "Regione Sardegna OR Regione Abruzzo OR Regione Liguria OR Regione Basilicata"),
+                ("Grandi Città Metropolitane", "Roma Capitale OR Comune di Milano OR Comune di Napoli OR Comune di Torino"),
+                ("Città Metropolitane — Sud/Centro", "Comune di Palermo OR Comune di Bari OR Comune di Bologna OR Comune di Firenze"),
+                ("Città Metropolitane — Altre", "Comune di Genova OR Comune di Venezia OR Comune di Catania OR Comune di Reggio Calabria"),
+                ("Gare / Subappalti / ANAC", "codice dei contratti OR ANAC OR subappalto OR somma urgenza"),
+                ("Project Financing / PPP", "project financing OR partenariato pubblico privato OR finanza di progetto"),
+                ("Trasporti / TPL / Infrastrutture", "trasporto pubblico locale OR infrastrutture OR autostrade OR porti"),
+                ("Energia / Rinnovabili / Acqua", "servizio idrico integrato OR energia elettrica OR fotovoltaico"),
+                ("Edilizia Scolastica / Cultura", "edilizia scolastica OR beni culturali OR fondazione lirica"),
+                ("Bilanci Consuntivi 2020–2022", "esercizio finanziario 2020 OR esercizio finanziario 2021 OR esercizio finanziario 2022"),
+                ("Bilanci Consuntivi 2023–2025", "esercizio finanziario 2023 OR esercizio finanziario 2024 OR esercizio finanziario 2025"),
+                ("Bilanci Storici 2017–2019", "esercizio finanziario 2017 OR esercizio finanziario 2018 OR esercizio finanziario 2019"),
+                ("Responsabilità Amministratori", "sindaco OR giunta comunale OR consiglio comunale OR assessore"),
+                ("Colpa Grave / Dolo / Prescrizione", "colpa grave OR danno all immagine OR danno da disservizio"),
             ]
             captured_auth = {"auth": ""}
             seen_keys = set()

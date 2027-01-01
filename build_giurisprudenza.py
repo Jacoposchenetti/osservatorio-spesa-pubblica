@@ -171,7 +171,7 @@ def main():
     cdc_stats = fetch_cdc_public_stats()
     print(f"  Corte dei Conti: {cdc_stats['giurisdizioneTot']:,} sentenze | {cdc_stats['controlloTot']:,} delibere controllo (2025: {cdc_stats['sentenze2025']:,}, 2026: {cdc_stats['sentenze2026']:,})", flush=True)
 
-    print("[2/4] Discovering ALL 31 Italian Administrative Courts (2025–2026) on OpenGA...", flush=True)
+    print("[2/4] Discovering ALL 31 Italian Administrative Courts (2017–2026 · 10 full years) on OpenGA...", flush=True)
     d = get_json("https://openga.giustizia-amministrativa.it/api/3/action/package_search?q=Sentenze&rows=80", 20)["result"]
     jobs = []
     for p in d.get("results", []):
@@ -184,6 +184,9 @@ def main():
                 continue
             rn = r.get("name", "")
             u = r.get("url", "")
+            if "2017-2024" in rn or "2017-2024" in u:
+                jobs.append((court_name, "2017_2024", u))
+                continue
             for yr in (2025, 2026):
                 if f"- {yr}" in rn or f"-{yr}.csv" in u:
                     jobs.append((court_name, yr, u))
@@ -206,13 +209,16 @@ def main():
     by_reg = defaultdict(lambda: {"tot": 0, "pub": 0, "appalti": 0, "antimafia": 0, "demanio": 0, "sanita": 0})
     by_comune = defaultdict(lambda: {"cnt": 0, "appalti": 0, "antimafia": 0, "demanio": 0, "lastYr": 0, "sample": ""})
 
-    for court_name, yr, fp in downloaded:
+    for court_name, yr_tag, fp in downloaded:
         reg = court_to_reg(court_name)
         try:
             with open(fp, encoding="utf-8-sig", errors="ignore", newline="") as f:
                 rdr = csv.DictReader(f)
                 for row in rdr:
                     tot_scanned += 1
+                    dt_raw = (row.get("DATA_PUBBLICAZIONE") or "").strip()
+                    m_y = re.search(r"(20[12]\d)", dt_raw)
+                    yr = int(m_y.group(1)) if m_y else (int(yr_tag) if str(yr_tag).isdigit() else 2024)
                     by_reg[reg]["tot"] += 1
                     ogg_raw = (row.get("OGGETTO_RICORSO") or "").strip()
                     if not ogg_raw or len(ogg_raw) < 12:
@@ -328,7 +334,7 @@ def main():
     payload = {
         "meta": {
             "generatedAt": time.strftime("%Y-%m-%d"),
-            "sourceGa": "Giustizia Amministrativa Open Data (OpenGA) — Consiglio di Stato, CGA Sicilia & 29 TAR/TRGA (2025–2026)",
+            "sourceGa": "Giustizia Amministrativa Open Data (OpenGA) — Consiglio di Stato, CGA Sicilia & 29 TAR/TRGA (2017–2026)",
             "sourceGaUrl": "https://openga.giustizia-amministrativa.it/",
             "courtsCovered": len({r[0] for r in downloaded}),
             "totalScanned": tot_scanned,

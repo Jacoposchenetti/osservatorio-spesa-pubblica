@@ -29,16 +29,8 @@ CAT_COLS = [
     (12, "Aree Protette"),
 ]
 
-def main():
-    files = sorted(glob.glob(os.path.join(ROOT, "data", "cinque_per_mille", "5x1000_2023_p*.csv")))
-    assert files, "No 5x1000 CSV files found in data/cinque_per_mille/"
-
-    reg_list = []
-    reg_idx = {}
-    cat_list = []
-    cat_idx = {}
+def parse_year_files(files, reg_list, reg_idx, cat_list, cat_idx):
     by_cf = {}
-
     for fp in files:
         with open(fp, "r", encoding="utf-8-sig", errors="replace") as f:
             reader = csv.reader(f, delimiter=";")
@@ -46,9 +38,13 @@ def main():
                 if len(row) < 18:
                     continue
                 cf = row[1].strip().strip("'").strip('"')
+                if cf.isdigit() and len(cf) < 11:
+                    cf = cf.zfill(11)
                 if not re.fullmatch(r"\d{11}", cf):
                     continue
                 nome = re.sub(r"\s+", " ", row[2].strip())
+                if not nome or CF16_RE.search(nome):
+                    continue
                 reg = row[3].strip()
                 pr = row[4].strip()
                 com = row[5].strip()
@@ -75,11 +71,42 @@ def main():
                     by_cf[cf][7] = round(by_cf[cf][7] + eur, 2)
                 else:
                     by_cf[cf] = [cf, nome, reg_idx[reg], pr, com, cat_idx[cat_str], scelte, eur]
+    return by_cf
 
-    rows = sorted(by_cf.values(), key=lambda x: (-x[7], -x[6]))
+
+def main():
+    files24 = sorted(glob.glob(os.path.join(ROOT, "data", "cinque_per_mille", "5x1000_2024_p*.csv")))
+    files23 = sorted(glob.glob(os.path.join(ROOT, "data", "cinque_per_mille", "5x1000_2023_p*.csv")))
+    assert files24 or files23, "No 5x1000 CSV files found in data/cinque_per_mille/"
+
+    reg_list = []
+    reg_idx = {}
+    cat_list = []
+    cat_idx = {}
+    by_cf24 = parse_year_files(files24, reg_list, reg_idx, cat_list, cat_idx) if files24 else {}
+    by_cf23 = parse_year_files(files23, reg_list, reg_idx, cat_list, cat_idx) if files23 else {}
+
+    # Union of AF 2024 (primary) + AF 2023 (delta comparison & entities present in 2023 only)
+    # Row tuple: [cf, nome, regIdx, pr, com, catIdx, scelte24, eur24, scelte23, eur23]
+    merged = []
+    all_cfs = set(by_cf24.keys()) | set(by_cf23.keys())
+    for cf in all_cfs:
+        r24 = by_cf24.get(cf)
+        r23 = by_cf23.get(cf)
+        if r24:
+            s23 = r23[6] if r23 else 0
+            e23 = r23[7] if r23 else 0.0
+            merged.append([r24[0], r24[1], r24[2], r24[3], r24[4], r24[5], r24[6], r24[7], s23, e23])
+        else:
+            merged.append([r23[0], r23[1], r23[2], r23[3], r23[4], r23[5], 0, 0.0, r23[6], r23[7]])
+
+    rows = sorted(merged, key=lambda x: (-x[7], -x[9], -x[6]))
     payload = {
-        "af": 2023,
+        "af": 2024 if files24 else 2023,
+        "years": [2023, 2024] if (files24 and files23) else [2023],
         "n": len(rows),
+        "n2024": len(by_cf24),
+        "n2023": len(by_cf23),
         "regs": reg_list,
         "cats": cat_list,
         "rows": rows,
