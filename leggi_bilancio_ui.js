@@ -1305,11 +1305,18 @@
 
   // ── TAB 3: REGISTRO LOBBYING CAMERA (369 PG) × 6M APPALTI ANAC ─────────────
   function renderLobbyTab(body, D, hooks) {
+    const EUL = window.EU_LOBBY_DATA || null;
+    const eulM = (EUL && EUL.meta) || {};
     const q = (st.lobbyQ || '').trim().toLowerCase();
     const isCross = st.lobbyMode === 'cross';
-    let list = isCross ? (D.lobbyCross || []).slice() : (D.lobbyAll || []).slice();
+    const isEu = st.lobbyMode === 'eu';
+    let list = isEu ? ((EUL && EUL.topItaly) || []).slice() : (isCross ? (D.lobbyCross || []).slice() : (D.lobbyAll || []).slice());
 
-    if (isCross) {
+    if (isEu) {
+      if (q) {
+        list = list.filter(x => `${x.id} ${x.nome} ${x.acro} ${x.cat} ${x.city} ${x.topics}`.toLowerCase().includes(q));
+      }
+    } else if (isCross) {
       list = list.filter(x => {
         if (st.lobbyOnlyLdb && !(x.ldbCnt > 0)) return false;
         if (st.lobbyRole === 'direct' && x.role !== 'Iscritto Diretto') return false;
@@ -1354,7 +1361,8 @@
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px;">
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="preset-chip pol-lmode-btn ${isCross ? 'active' : ''}" data-lm="cross" ${tip('Mostra solo le Persone Giuridiche del Registro Lobbying Camera (iscritti diretti o aziende clienti) che compaiono negli appalti pubblici ANAC 2017–2026 o nelle Leggi di Bilancio.')}>Incrocio Verificato × 6M ANAC &amp; Bilancio (${(D.lobbyCross || []).length} PG)</button>
-            <button type="button" class="preset-chip pol-lmode-btn ${!isCross ? 'active' : ''}" data-lm="all" ${tip('Mostra tutte le 369 Persone Giuridiche attive nel Registro Ufficiale dei Rappresentanti di Interessi della Camera dei Deputati.')}>Registro Completo Camera (${(D.lobbyAll || []).length} Persone Giuridiche)</button>
+            <button type="button" class="preset-chip pol-lmode-btn ${!isCross && !isEu ? 'active' : ''}" data-lm="all" ${tip('Mostra tutte le 369 Persone Giuridiche attive nel Registro Ufficiale dei Rappresentanti di Interessi della Camera dei Deputati.')}>Registro Completo Camera (${(D.lobbyAll || []).length} PG)</button>
+            ${EUL ? `<button type="button" class="preset-chip pol-lmode-btn ${isEu ? 'active' : ''}" data-lm="eu" ${tip('Registro Ufficiale Trasparenza Commissione & Parlamento Europeo (Bruxelles): tutte le organizzazioni italiane con spesa annua di lobbying UE dichiarata, pass Parlamento Europeo e incroci ANAC/FTS/Donazioni.')}>Lobbying UE Bruxelles (${fmtInt(eulM.italyCount || 0)} org. IT · ${fmtEur(eulM.italySpendMidEur || 0)}/anno)</button>` : ''}
           </div>
           <div style="display:flex; gap:6px;">
             <button type="button" class="btn btn-outline btn-sm" id="pol-lb-csv">&#128229; CSV</button>
@@ -1420,6 +1428,41 @@
                     </td>
                   </tr>
                 `).join('') : `<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--slate-500);">Nessuna corrispondenza trovata.</td></tr>`}
+              </tbody>
+            </table>
+          ` : isEu ? `
+            <div style="padding:10px 14px; background:#eff6ff; border-bottom:1px solid #bfdbfe; font-size:12px; color:#1e3a8a;">
+              <strong>Registro Ufficiale Trasparenza UE (Bruxelles · agg. ${esc(eulM.exportDate || '2026-12-31')}):</strong>
+              <strong>${fmtInt(eulM.italyCount || 0)} organizzazioni italiane PG</strong> (su ${fmtInt(eulM.totalEuRegistered || 18293)} UE) · spesa dichiarata <strong>${fmtEur(eulM.italySpendMidEur || 0)}/anno</strong> · <strong>${fmtInt(eulM.italyEpAccredited || 0)} pass Parlamento Europeo</strong> · Incroci: <strong>${fmtInt(eulM.crossAnacCnt || 0)} ANAC</strong>, <strong>${fmtInt(eulM.crossFtsCnt || 0)} UE FTS</strong>, <strong>${fmtInt(eulM.crossCameraLobbyCnt || 0)} Camera</strong>, <strong>${fmtInt(eulM.crossDonCnt || 0)} Donatori Partiti</strong>.
+            </div>
+            <table class="data-table" style="width:100%; font-size:12px;">
+              <thead>
+                <tr>
+                  <th>Organizzazione Italiana (EU Transparency Register)</th>
+                  <th>Categoria &amp; Sede</th>
+                  <th style="text-align:right;">Spesa Lobby UE / anno</th>
+                  <th style="text-align:right;">Pass PE / FTE</th>
+                  <th>Incroci (ANAC / FTS / Camera / Partiti)</th>
+                  <th>Scheda UE</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${slice.length ? slice.map(r => `
+                  <tr>
+                    <td style="max-width:260px;"><strong style="color:var(--navy-900);">${esc(r.nome)}</strong>${r.acro ? ` <span style="font-size:10px;color:var(--slate-500);">(${esc(r.acro)})</span>` : ''}<div style="font-size:10px;color:var(--slate-500);">ID UE: <code>${esc(r.id)}</code> · ${esc(r.topics || '')}</div></td>
+                    <td style="font-size:11px;max-width:210px;">${esc(r.cat)}<div style="color:var(--slate-500);">${esc(r.city || 'Italia')}</div></td>
+                    <td style="text-align:right;font-weight:700;color:#b45309;white-space:nowrap;">${r.spendMax > 0 ? `${fmtEur(r.spendMin)} – ${fmtEur(r.spendMax)}` : '—'}</td>
+                    <td style="text-align:right;white-space:nowrap;"><strong>${r.ep || 0}</strong> pass · ${r.fte || 0} FTE</td>
+                    <td style="font-size:10.5px;">
+                      ${r.anacEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#fee2e2;color:#991b1b;font-weight:700;margin-right:3px;">ANAC ${fmtEur(r.anacEur)}</span>` : ''}
+                      ${r.ftsEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#e0f2fe;color:#0369a1;font-weight:700;margin-right:3px;">UE FTS ${fmtEur(r.ftsEur)}</span>` : ''}
+                      ${r.inCam ? `<span style="padding:1px 5px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:700;margin-right:3px;">LOBBY CAMERA</span>` : ''}
+                      ${r.donEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-weight:700;">DON. ${fmtEur(r.donEur)}</span>` : ''}
+                      ${(!r.anacEur && !r.ftsEur && !r.inCam && !r.donEur) ? '—' : ''}
+                    </td>
+                    <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">UE ↗</a></td>
+                  </tr>
+                `).join('') : `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--slate-500);">Nessuna organizzazione UE trovata.</td></tr>`}
               </tbody>
             </table>
           ` : `
@@ -1506,7 +1549,13 @@
     if (lp) lp.onclick = () => { st.lobbyPage--; renderTabBody(body, D, hooks); };
     if (ln) ln.onclick = () => { st.lobbyPage++; renderTabBody(body, D, hooks); };
     body.querySelector('#pol-lb-csv').onclick = () => {
-      if (isCross) {
+      if (isEu) {
+        exportCsv(
+          ['ID_UE', 'Organizzazione', 'Categoria', 'Citta', 'Spesa_Min_EUR', 'Spesa_Max_EUR', 'Pass_PE', 'FTE', 'ANAC_EUR', 'UE_FTS_EUR', 'Donazioni_EUR', 'Lobby_Camera', 'URL_UE'],
+          list.map(r => [r.id, r.nome, r.cat, r.city, r.spendMin, r.spendMax, r.ep, r.fte, r.anacEur, r.ftsEur, r.donEur, r.inCam ? 'SI' : 'NO', r.url]),
+          'Lobbying_UE_Bruxelles_Italia.csv'
+        );
+      } else if (isCross) {
         exportCsv(
           ['Azienda_PG', 'Ruolo_Lobby', 'Categoria', 'Provincia', 'CF_PIVA', 'Appalti_ANAC_EUR', 'CIG_Count', 'Enti_PA', 'SingleBid_Pct', 'LdB_Count', 'LdB_EUR', 'URL_Camera'],
           list.map(r => [r.nome, r.role, r.cat, r.prov, r.anacCf, r.anacEur, r.anacCnt, r.anacEnts, r.sbPct ?? '', r.ldbCnt, r.ldbEur, r.url]),

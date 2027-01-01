@@ -1639,6 +1639,7 @@
     const G = window.AGCM_CDC_DATA;
     const AD = window.ANAC_DELIBERE_DATA || null;
     const RL = window.RATING_LEGALITA_DATA || null;
+    const BI = window.BANCADITALIA_DATA || null;
     if (!G || !G.meta) {
       body.innerHTML = `<div class="card" style="padding:20px;">Dati AGCM Antitrust, Corte dei Conti &amp; Delibere ANAC non disponibili.</div>`;
       return;
@@ -1648,12 +1649,14 @@
     const cdcM = cdc.meta || {};
     const adM = (AD && AD.meta) || {};
     const rlM = (RL && RL.meta) || {};
+    const biM = (BI && BI.meta) || {};
     const sec = st.agcmSec || 'entities';
     const isEnt = sec === 'entities';
     const isCases = sec === 'cases';
     const isCdc = sec === 'cdc';
     const isAnacDel = sec === 'anac_del';
     const isRating = sec === 'rating';
+    const isBi = sec === 'bancaditalia';
 
     let src = [];
     if (isEnt) src = G.entityCross || [];
@@ -1661,6 +1664,7 @@
     else if (isCdc) src = cdc.docs || [];
     else if (isAnacDel) src = (AD && AD.items) || [];
     else if (isRating) src = st.ratingOnlyNeg ? ((RL && RL.revokedOrSuspended) || []) : [...((RL && RL.revokedOrSuspended) || []), ...((RL && RL.sanctionedWithRating) || []), ...((RL && RL.topAnacCross) || [])];
+    else if (isBi) src = (BI && BI.items) || [];
 
     const q = (st.agcmQ || '').trim().toLowerCase();
     const list = src.filter(r => {
@@ -1668,6 +1672,7 @@
       if (isCases && st.agcmArea && (r.area || 'Concorrenza') !== st.agcmArea) return false;
       if (isCdc && st.cdcCh && r.ch !== st.cdcCh) return false;
       if (isAnacDel && st.anacDelCat && r.cat !== st.anacDelCat) return false;
+      if (isBi && st.biOnlyAml && !r.isAml) return false;
       if (q) {
         let hay = '';
         if (isEnt) hay = `${r.nome} ${r.cf || ''} ${(r.casesRif || []).join(' ')} ${(r.donFams || []).join(' ')}`;
@@ -1675,6 +1680,7 @@
         else if (isCdc) hay = `${r.ch} ${r.tema} ${r.sez} ${r.num} ${r.esito} ${r.desc} ${r.yr}`;
         else if (isAnacDel) hay = `${r.tit} ${r.cat} ${r.src} ${r.desc} ${(r.cigs || []).join(' ')} ${r.yr}`;
         else if (isRating) hay = `${r.cf} ${r.nome} ${r.reg} ${r.sede} ${r.proc} ${r.esito} ${r.rating}`;
+        else if (isBi) hay = `${r.dt} ${r.yr} ${r.num} ${r.ente} ${r.cat} ${r.tipo} ${r.tit}`;
         if (!hay.toLowerCase().includes(q)) return false;
       }
       return true;
@@ -1728,8 +1734,10 @@
           <button type="button" class="seg-btn agcm-sec-btn ${isCdc ? 'active' : ''}" data-as="cdc">Corte dei Conti (${fmtInt(cdcM.indexedDocs || 0)})</button>
           ${AD ? `<button type="button" class="seg-btn agcm-sec-btn ${isAnacDel ? 'active' : ''}" data-as="anac_del">Delibere &amp; Sanzioni ANAC (${fmtInt(adM.totalIndexed || 0)})</button>` : ''}
           ${RL ? `<button type="button" class="seg-btn agcm-sec-btn ${isRating ? 'active' : ''}" data-as="rating">Rating Legalità AGCM (${fmtInt(rlM.totalPG || 0)} · ${fmtInt(rlM.revokedSuspendedCnt || 0)} rev.)</button>` : ''}
+          ${BI ? `<button type="button" class="seg-btn agcm-sec-btn ${isBi ? 'active' : ''}" data-as="bancaditalia">Banca d'Italia Vigilanza &amp; AML (${fmtInt(biM.totalPG || 0)} PG)</button>` : ''}
         </div>
-        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="${isRating ? 'Cerca tra 18.264 imprese PG con Rating Legalità AGCM, P.IVA o revoche...' : (isCdc ? 'Cerca sezione, Comune, dissesto, partecipate, danno erariale...' : (isAnacDel ? 'Cerca delibera ANAC, ente, CIG, sanzione, inconferibilità...' : 'Cerca società, codice caso (es. I808, Consip, sanità, Enel)...'))}" style="flex:1; min-width:200px;" />
+        <input type="text" id="agcm-q" class="search-input" value="${esc(st.agcmQ)}" placeholder="${isBi ? 'Cerca banca, SGR, SIM, Confidi, istituto di pagamento, AML (es. Banca Profilo, Mooney, Azimut)...' : (isRating ? 'Cerca tra 18.264 imprese PG con Rating Legalità AGCM, P.IVA o revoche...' : (isCdc ? 'Cerca sezione, Comune, dissesto, partecipate, danno erariale...' : (isAnacDel ? 'Cerca delibera ANAC, ente, CIG, sanzione, inconferibilità...' : 'Cerca società, codice caso (es. I808, Consip, sanità, Enel)...')))}" style="flex:1; min-width:200px;" />
+        ${isBi ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer; font-weight:700; color:#b91c1c;"><input type="checkbox" id="bi-aml" ${st.biOnlyAml ? 'checked' : ''} /> Solo Antiriciclaggio AML (${fmtInt(biM.amlCount || 0)})</label>` : ''}
         ${isRating ? `<label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="rat-neg" ${st.ratingOnlyNeg ? 'checked' : ''} /> Solo Revoche/Sospensioni (${fmtInt(rlM.revokedSuspendedCnt || 0)})</label>` : ''}
         ${isCases ? `<select id="agcm-area" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Tutte le aree</option><option value="Concorrenza" ${st.agcmArea === 'Concorrenza' ? 'selected' : ''}>Concorrenza (${fmtInt(m.concCases || 0)})</option><option value="Consumatore" ${st.agcmArea === 'Consumatore' ? 'selected' : ''}>Consumatore (${fmtInt(m.consCases || 0)})</option></select><label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="agcm-proc" ${st.agcmOnlyProc ? 'checked' : ''} /> Solo gare/PA (${fmtInt(m.procCases)})</label>` : ''}
         ${isCdc ? `<select id="cdc-ch" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;"><option value="">Controllo + Giurisdizione</option><option value="Controllo" ${st.cdcCh === 'Controllo' ? 'selected' : ''}>Solo Controllo (${fmtInt(cdcM.controlloDocs || 0)})</option><option value="Giurisdizione" ${st.cdcCh === 'Giurisdizione' ? 'selected' : ''}>Solo Giurisdizione (${fmtInt(cdcM.giurisdizioneDocs || 0)})</option></select>` : ''}
@@ -1775,6 +1783,14 @@
                   <th>Sede &amp; Procedimento</th>
                   <th style="text-align:right;">Appalti ANAC / RNA</th>
                   <th>Incroci</th>
+                </tr>
+              ` : isBi ? `
+                <tr>
+                  <th>Data / Tipo</th>
+                  <th>Banca / Intermediario PG Sanzionato</th>
+                  <th>Categoria</th>
+                  <th>Provvedimento Ufficiale Banca d'Italia</th>
+                  <th>PDF</th>
                 </tr>
               ` : `
                 <tr>
@@ -1838,6 +1854,17 @@
                   <td style="text-align:right;font-size:11.5px;white-space:nowrap;">${r.anacEur > 0 ? `<strong>ANAC ${fmtEur(r.anacEur)}</strong>` : '—'}${r.rnaEur > 0 ? `<div style="color:#0f766e;">RNA ${fmtEur(r.rnaEur)}</div>` : ''}</td>
                   <td style="font-size:10.5px;">${r.agcmSanzEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#fee2e2;color:#991b1b;font-weight:700;">MULTA AGCM ${fmtEur(r.agcmSanzEur)}</span> ` : ''}${r.donEur > 0 ? `<span style="padding:1px 5px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-weight:700;">DONATORE ${fmtEur(r.donEur)}</span>` : (!r.agcmSanzEur ? '—' : '')}</td>
                 </tr>
+              `).join('') : isBi ? slice.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;">
+                    <span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:${r.isAml ? '#fee2e2;color:#991b1b' : '#e0f2fe;color:#0369a1'};">${r.isAml ? 'AML ANTIRICICLAGGIO' : 'VIGILANZA'}</span>
+                    <div style="font-size:10.5px;color:var(--slate-500);margin-top:2px;">${esc(r.dt || String(r.yr || '—'))}</div>
+                  </td>
+                  <td style="max-width:260px;"><strong>${esc(r.ente)}</strong></td>
+                  <td style="font-size:11px;color:var(--slate-600);">${esc(r.cat)}</td>
+                  <td style="max-width:380px;font-size:11.5px;color:var(--slate-700);">${esc(r.tit)}</td>
+                  <td style="white-space:nowrap;"><a href="${esc(r.url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="font-size:10.5px;padding:2px 7px;">PDF ↗</a></td>
+                </tr>
               `).join('') : slice.map(r => `
                 <tr>
                   <td style="white-space:nowrap;">
@@ -1890,6 +1917,8 @@
     if (adc) adc.onchange = (e) => { st.anacDelCat = e.target.value; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
     const rneg = body.querySelector('#rat-neg');
     if (rneg) rneg.onchange = (e) => { st.ratingOnlyNeg = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
+    const baml = body.querySelector('#bi-aml');
+    if (baml) baml.onchange = (e) => { st.biOnlyAml = e.target.checked; st.agcmPage = 1; renderAgcmCdcTab(body, hooks); };
     body.querySelector('#agcm-prev').onclick = () => { if (st.agcmPage > 1) { st.agcmPage--; renderAgcmCdcTab(body, hooks); } };
     body.querySelector('#agcm-next').onclick = () => { if (st.agcmPage < pages) { st.agcmPage++; renderAgcmCdcTab(body, hooks); } };
     body.querySelectorAll('.agcm-cig-btn').forEach(b => {
@@ -1897,6 +1926,7 @@
     });
     body.querySelector('#agcm-csv').onclick = () => {
       if (isCdc) exportCsv(['Canale', 'Anno', 'Data', 'Sezione', 'Numero', 'Tema', 'Esito', 'Estratto'], list.map(r => [r.ch, r.yr, r.dt, r.sez, r.num, r.tema, r.esito, r.desc]), 'corte_dei_conti_atti.csv');
+      else if (isBi) exportCsv(['Data', 'Anno', 'Tipo', 'Ente PG', 'Categoria', 'Provvedimento', 'URL'], list.map(r => [r.dt, r.yr, r.tipo, r.ente, r.cat, r.tit, r.url]), 'bancaditalia_sanzioni_pg.csv');
       else if (isAnacDel) exportCsv(['Data', 'Categoria', 'Titolo', 'CIG', 'Estratto', 'URL'], list.map(r => [r.dt, r.cat, r.tit, (r.cigs || []).join(' '), r.desc, r.url]), 'anac_delibere_vigilanza.csv');
       else exportCsv(
         isEnt ? ['Gruppo PG', 'P.IVA', 'Casi AGCM', 'Multe EUR', 'Appalti ANAC EUR', 'CIG', 'Donazioni EUR', 'Lobby'] : ['Rif', 'Area', 'Data', 'Caso', 'Fattispecie', 'Gare/PA', 'Sanzione EUR'],

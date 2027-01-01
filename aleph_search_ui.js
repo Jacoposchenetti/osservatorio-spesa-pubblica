@@ -675,7 +675,7 @@
   async function enrichAlephFullArchives(q, seq) {
     const safe = (p) => p.catch(() => null);
     const FA = window.FULL_ARCHIVES;
-    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist, beniConf, euFts, ratingLeg, inpaConc] = await Promise.all([
+    const [c5, tar, part, don, sov, eu, ted, runts, rnaPg, cdc, anacDel, perlapa, odgHist, beniConf, euFts, ratingLeg, inpaConc, euLobby, biSanz, rnaMis] = await Promise.all([
       window.CINQUEMILLE_SEARCH ? safe(window.CINQUEMILLE_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       window.GIURISPRUDENZA_SEARCH ? safe(window.GIURISPRUDENZA_SEARCH.search(q, { limit: 10 })) : Promise.resolve(null),
       FA ? safe(FA.searchPartecipate(q, { limit: 8 })) : Promise.resolve(null),
@@ -693,6 +693,9 @@
       FA ? safe(FA.searchEuFts(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchRatingLegalita(q, { limit: 8 })) : Promise.resolve(null),
       FA ? safe(FA.searchInpaConcorsi(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchEuLobby(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchBancaItalia(q, { limit: 8 })) : Promise.resolve(null),
+      FA ? safe(FA.searchRnaMisure(q, { limit: 6 })) : Promise.resolve(null),
     ]);
     if (seq !== asyncEnrichSeq || curTab !== 'aleph' || curQuery.trim() !== q) return;
 
@@ -795,7 +798,7 @@
       for (const r of rnaPg.rows) {
         extra.push({
           src: 'eu_rna',
-          badge: `AIUTI DI STATO RNA INDIVIDUALI (2025–26 · 345k IMPRESE PG)`,
+          badge: `AIUTI DI STATO RNA INDIVIDUALI (2017–26 · 611k IMPRESE PG)`,
           sev: r.adhoc > 0 ? 'high' : 'med', prio: 73,
           title: `${r.ben} · P.IVA ${r.cf}`,
           sub: `${r.reg} · ${r.cnt} aiuti (${r.lastDt || '2025–26'}) · Concedente: ${r.topAuth || 'MiMIT/Regione'} · ${r.topStrum || ''}${r.adhoc ? ` · ${r.adhoc} Ad-Hoc` : ''}`,
@@ -884,12 +887,52 @@
       for (const f of euFts.rows) {
         extra.push({
           src: 'eu_rna',
-          badge: `FONDI UE DIRETTI BRUXELLES (FTS 2023–25 · €10,54 Mld)`,
+          badge: `FONDI UE DIRETTI BRUXELLES (FTS 2014–25 · €25,57 Mld)`,
           sev: f.eur >= 5e6 ? 'med' : 'info', prio: 68,
           title: `${f.nome}${f.cf ? ' · P.IVA ' + f.cf : ''}`,
           sub: `${f.city ? f.city + ', ' : ''}${f.reg} · ${f.cnt} grant (${f.years}) · ${f.prog}${f.anacEur ? ' · ANAC: ' + fmtEur(f.anacEur) : ''}`,
           meta: fmtEur(f.eur), metaLbl: 'UE FTS Diretti',
           action: () => window.OSS_API && window.OSS_API.jumpToPolitica('rna', f.cf || f.nome.slice(0, 22)),
+        });
+      }
+    }
+    if (euLobby && euLobby.rows) {
+      for (const l of euLobby.rows) {
+        extra.push({
+          src: 'lobby',
+          badge: `LOBBYING UE BRUXELLES (${l.ctry || 'EU'} · ${l.ep || 0} PASS PE)`,
+          sev: (l.anacEur > 0 || l.spendMid >= 500000) ? 'med' : 'info', prio: 72,
+          title: `${l.nome}${l.acro ? ' (' + l.acro + ')' : ''}`,
+          sub: `${l.cat} · ${l.city || l.ctry} · ID ${l.id}${l.anacEur ? ' · ANAC: ' + fmtEur(l.anacEur) : ''}${l.ftsEur ? ' · UE FTS: ' + fmtEur(l.ftsEur) : ''}`,
+          meta: l.spendMax > 0 ? fmtEur(l.spendMid) : 'Iscritto UE', metaLbl: 'Spesa Lobby/anno',
+          action: () => l.url ? window.open(l.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('lobby', l.nome.slice(0, 22))),
+        });
+      }
+    }
+    if (biSanz && biSanz.rows) {
+      for (const b of biSanz.rows) {
+        extra.push({
+          src: 'agcm',
+          badge: b.isAml ? `BANCA D'ITALIA · SANZIONE AML ANTIRICICLAGGIO (PG)` : `BANCA D'ITALIA · VIGILANZA BANCARIA (PG)`,
+          sev: b.isAml ? 'high' : 'med', prio: b.isAml ? 86 : 78,
+          title: `${b.ente} — ${b.tipo}`,
+          sub: `${b.cat} · ${b.tit}`,
+          meta: b.dt || String(b.yr || ''), metaLbl: 'Banca d\'Italia',
+          action: () => b.url ? window.open(b.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('agcm', b.ente.slice(0, 22))),
+        });
+      }
+    }
+    if (rnaMis && rnaMis.rows) {
+      for (const rm of rnaMis.rows) {
+        const isAh = String(rm.tipo || '').toLowerCase().includes('ad hoc');
+        extra.push({
+          src: 'eu_rna',
+          badge: isAh ? `MISURA RNA AD HOC FUORI BANDO (2017–26)` : `REGIME AIUTI DI STATO RNA (2017–26)`,
+          sev: isAh ? 'high' : 'info', prio: isAh ? 74 : 52,
+          title: `${rm.auth} — ${rm.tit}`,
+          sub: `CAR ${rm.car} · ${rm.tipo}${rm.ben ? ' · Beneficiario: ' + rm.ben : ''}`,
+          meta: rm.dt || '', metaLbl: 'RNA Misura',
+          action: () => rm.url ? window.open(rm.url, '_blank', 'noopener') : (window.OSS_API && window.OSS_API.jumpToPolitica('rna', rm.auth.slice(0, 22))),
         });
       }
     }
